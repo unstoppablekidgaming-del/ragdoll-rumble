@@ -5281,7 +5281,7 @@ function quickJoin() {
 //  Everyone connects straight to the server; the first player in a
 //  room hosts the match and the server passes messages along.
 // ================================================================
-const ROOM_SRV = (new URLSearchParams(location.search).get('rooms') || 'https://ragdoll-rumble-rooms.REPLACE.workers.dev').replace(/\/$/, '');
+const ROOM_SRV = (new URLSearchParams(location.search).get('rooms') || 'https://ragdoll-rumble.unstoppablekidgaming.workers.dev').replace(/\/$/, '');
 const ROOM_N = 20;
 const ROOM_WS = ROOM_SRV.replace(/^http/, 'ws') + '/ws';
 // a link to one friend, seen from the host (behaves like a PeerJS DataConnection)

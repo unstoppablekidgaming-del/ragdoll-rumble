@@ -41,7 +41,7 @@ Friends reach the host in one of two ways:
 
 The `server/` folder is a tiny Cloudflare Worker that runs 20 fixed rooms (up to 4 fighters each). Everyone connects straight to it, which is much faster than the public relays. The first player in a room hosts the match; the server just passes messages along. If the host leaves, the next player takes over the room.
 
-Deploy it from the Cloudflare dashboard: **Workers & Pages → Create → Import a repository** → pick this repo → set **Root directory** to `server` → **Deploy**. Cloudflare gives it an address like `https://ragdoll-rumble-rooms.<your-name>.workers.dev`; put that address into `ROOM_SRV` in `index.html`. Until then, Online Rooms shows "not set up yet" and Quick Join uses the public relays.
+Deploy it from the Cloudflare dashboard: **Workers & Pages → Create → Import a repository** → pick this repo → set **Root directory** to `server` → **Deploy**. Cloudflare gives it an address like `https://ragdoll-rumble-rooms.<your-name>.workers.dev`; that address is set as `ROOM_SRV` in `index.html` (currently `https://ragdoll-rumble.unstoppablekidgaming.workers.dev`). Until then, Online Rooms shows "not set up yet" and Quick Join uses the public relays.
 
 ## Putting it on the web
 
