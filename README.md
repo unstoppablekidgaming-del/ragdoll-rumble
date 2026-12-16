@@ -19,7 +19,12 @@ Controls: move **A/D**, jump **W**, drop **S**, aim guns with the **mouse** (pun
 
 ## How online play works
 
-The host's browser runs the match. Friends' browsers connect to it directly (WebRTC, via [PeerJS](https://peerjs.com)'s free public matchmaking server), send their key presses, and receive the game state about 30 times a second. There is no game server to run.
+The host's browser runs the match. Friends' browsers send their key presses and receive the game state about 30 times a second. There is no game server to run.
+
+Friends reach the host in one of two ways:
+
+1. **Relay (tried first):** traffic passes through free public MQTT servers (EMQX, HiveMQ and Eclipse Mosquitto) over secure websockets, compressed. This works on networks that block direct connections. The host listens on all three servers; a friend uses whichever one reaches the host.
+2. **Direct (fallback):** a WebRTC peer-to-peer link set up through [PeerJS](https://peerjs.com)'s free public server.
 
 - Up to 4 fighters per room (host + friends + bots).
 - A friend who joins mid-match drops in next round; a friend who leaves is replaced by a bot.
