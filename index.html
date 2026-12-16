@@ -1116,6 +1116,7 @@ class Player {
     this.limp = 0; this.muscle = 1; this.titan = null; this.w = 24; this.h = 74; this.pts = null; this.lastBX = x; this.lastBY = y;
     this.computePose(0); for (let i = 0; i < 11; i++) { this.joints[i].x = this.T[i].x; this.joints[i].y = this.T[i].y; }
     this.prevIn = readInput('');
+    this.kb = (this.kb || 0) + 1;
   }
   poll() {
     const s = this.cpu ? this.aiIn || readInput('') : this.mode === 'net' ? netInputFor(this) : readInput(this.mode);
@@ -1129,6 +1130,7 @@ class Player {
   get chestX() { return this.x; } get chestY() { return this.y - 46; }
   update(dt) {
     if (!this.alive) return;
+    if (this.mode === 'net' && NET.role === 'host') netRemoteMove(this);
     const m = G.map, inp = this.in, gS = m.grav;
     this.cool -= dt; this.jumpBuf -= dt; this.atkBuf -= dt; this.thrBuf = (this.thrBuf || 0) - dt; this.coyote -= dt; this.wallT -= dt; this.dropT = Math.max(0, this.dropT - dt);
     this.hitT -= dt; this.kick = Math.max(0, this.kick - dt * 8); if (G.state !== 'countdown' || G.attract) this.spawnInv -= dt; this.wepPop -= dt; this.landSquash = Math.max(0, this.landSquash - dt * 5);
@@ -1156,7 +1158,7 @@ class Player {
           this.ledge = null; this.x = cx + L.d * 18; this.y = s.y - 2; this.vy = -360; this.vx = L.d * 170; this.ledgeCd = .3; Snd.jump(); dust(cx + L.d * 10, s.y, 4);
           for (const i of [7, 8, 9, 10]) this.off[i].vy += 140;
         } else if (L.t > .1 && (inp.down || dir === -L.d)) { this.ledge = null; this.ledgeCd = .4; this.vx = -L.d * 80; }
-        if (this.ledge) { this.coyote = 0; this.wasGrounded = false; this.cling = 0; this.combat(dt, ctl); this.computePose(dt); return; }
+        if (this.ledge) { this.coyote = 0; this.wasGrounded = false; this.cling = 0; if (this.netLocal) this.localAim(dt); else this.combat(dt, ctl); this.computePose(dt); return; }
       }
     }
     // guard
@@ -1217,8 +1219,14 @@ class Player {
     this.wasGrounded = this.grounded;
     // out of bounds
     if (this.y > m.killY || this.x < -600 || this.x > m.W + 600 || this.y < -3000) { this.die(0, 0, null, '', { fell: true }); return; }
-    this.combat(dt, ctl);
+    if (this.netLocal) this.localAim(dt); else this.combat(dt, ctl);
     this.computePose(dt);
+  }
+  localAim(dt) {   // the online friend's own copy: aim follows their input right away
+    const inp = this.in, f = this.face; let target;
+    if (inp.aim) { target = Math.atan2(inp.ay, inp.ax); if (Math.abs(inp.ax) > .15) this.face = inp.ax > 0 ? 1 : -1; }
+    else if (inp.up && !inp.down) target = f > 0 ? -Math.PI / 4 : -3 * Math.PI / 4; else if (inp.down && !this.grounded) target = f > 0 ? Math.PI / 4 : 3 * Math.PI / 4; else target = f > 0 ? 0 : Math.PI;
+    this.aim += angDiff(this.aim, target) * Math.min(1, dt * 28);
   }
   // ---------- combat ----------
   muzzle() { const w = this.weapon, a = this.aim, g = this.gripPos(); const l = w ? w.len : 0; return { x: g.x + Math.cos(a) * l, y: g.y + Math.sin(a) * l, gx: g.x, gy: g.y }; }
@@ -1416,6 +1424,7 @@ class Player {
     Snd.pickup(); ring(this.x, this.y - 40, 40, this.color, .3, 4);
   }
   hurt(dmg, kx, ky, src, wname, o = {}) {
+    if (NET.role === 'client') return;
     if (!this.alive || this.spawnInv > 0) return;
     if (G.mode === 'boss' && !G.attract && src && src.isPlayer && src !== this) return;
     if (G.mode === 'tag' && !G.attract) { if (src && src.isPlayer && src !== this) { tagPass(src, this); dmg = 0; } else if (dmg < 300) dmg = 0; }
@@ -1426,7 +1435,7 @@ class Player {
         const parry = this.blockT < .2;
         if (o.melee) {
           const at = o.attacker;
-          if (parry && at) { at.stun = .8; at.vx = -at.face * 600; at.vy = -250; at.swingT = 0; Snd.parry(); ring(this.x + this.face * 20, this.y - 50, 40, '#ffffff', .25, 5); popText(this.x, this.y - 100, 'PARRY!', '#fff', 22); hitStop(.12); this.guard = Math.min(1, this.guard + .4); }
+          if (parry && at) { at.stun = .8; at.vx = -at.face * 600; at.vy = -250; at.kb = (at.kb || 0) + 1; at.swingT = 0; Snd.parry(); ring(this.x + this.face * 20, this.y - 50, 40, '#ffffff', .25, 5); popText(this.x, this.y - 100, 'PARRY!', '#fff', 22); hitStop(.12); this.guard = Math.min(1, this.guard + .4); }
           else { Snd.clang(); this.guard -= dmg / 110; this.vx += kx * .35; }
           sparks(this.x + this.face * 18, this.y - 50, this.face > 0 ? 0 : Math.PI, 1.2, 12, 200, 600, '#fff');
           return;
@@ -1437,7 +1446,7 @@ class Player {
     }
     if (this.frozen > 0) { dmg *= 1.5; if (dmg >= 18) { this.frozen = 0; Snd.shatter(); debris(this.x, this.y - 40, 18, '#bff4ff', 6, 400); } }
     if (this.titan) { kx *= .2; ky *= .2; dmg *= .6; if (src === this) return; if (!src && dmg >= 500) { dmg = o.burn ? 1.5 : 2.6; this.burn = 0; } }
-    this.hp -= dmg; this.vx += kx; this.vy += ky;
+    this.hp -= dmg; this.vx += kx; this.vy += ky; if (kx || ky) this.kb = (this.kb || 0) + 1;
     if (Math.hypot(kx, ky) > 250) { this.ledge = null; this.cling = 0; this.ledgeCd = .5; if (this.mv && this.mv.k !== 'hay') this.mv = null; this.chg = 0; this.hold = 0; }
     const kmag = Math.hypot(kx, ky); this.muscle = Math.min(this.muscle, clamp(1 - kmag / 600, .05, .45));
     if (kmag > 470 && !this.titan && this.hp > 0) { this.limp = Math.max(this.limp, clamp(kmag / 1500, .35, 1.25)); this.blocking = false; }
@@ -1452,6 +1461,7 @@ class Player {
     if (this.hp <= 0) this.die(kx, ky, src, wname, o);
   }
   die(kx, ky, src, wname, o = {}) {
+    if (NET.role === 'client') return;
     if (!this.alive) return;
     this.alive = false; this.hp = 0; this.deathT = G.t; this.blocking = false; this.beamSegs = null;
     let killer = src && src !== this ? src : (this.lastHit && G.t - this.lastHitT < 5 ? this.lastHit : null);
@@ -4539,6 +4549,7 @@ function deser(v) {
 // ---------- effect events (host records, clients replay) ----------
 function netWrap(name, fn) {
   return function (...a) {
+    if (NET.localSim) return name === 'part' ? {} : undefined;   // the host sends these effects; don't play them twice
     if (NET.role === 'host' && NET.started && NET.depth === 0 && NET.conns.length) {
       if (NET.ev.length < 900 || name !== 'part') NET.ev.push([name, a.map(x => ser(x, 1))]);
     }
@@ -4612,6 +4623,7 @@ function netApplySnap(s) {
   s.p.forEach((d, i) => {
     const p = G.players[i]; if (!p) return; const o = deser(d), wasAlive = p.alive;
     const fj = o.joints; o.joints = []; for (let k = 0; k < fj.length; k += 2) o.joints.push({ x: fj[k], y: fj[k + 1] });
+    if (p.idx === NET.mySlot && G.mode !== 'boss' || p.netLocal) { netApplyMine(p, o, wasAlive); return; }
     const prevJ = p.joints.map(j => ({ x: j.x, y: j.y }));
     Object.assign(p, o);
     // smooth limbs between snapshots
@@ -4623,15 +4635,46 @@ function netApplySnap(s) {
   G.tgts = []; NET.ready = true;
   if (s.ev && s.ev.length) netReplay(s.ev);
 }
+// ---------- the online friend's own fighter moves on their own screen right away ----------
+const NET_LOCAL_KEEP = ['x', 'y', 'vx', 'vy', 'grounded', 'ground', 'wasGrounded', 'coyote', 'jumpBuf', 'atkBuf', 'thrBuf', 'wallT', 'wallDir', 'cling', 'ledge', 'ledgeCd', 'dropT', 'airMoves', 'flipT', 'flipDir',
+  'face', 'aim', 'joints', 'phase', 'landSquash', 'limp', 'muscle', 'off', 'lastBY', 'in', 'prevIn', 'downPressed', 'bounced', 'kbSeen', 'netLocal', 'pts', 'T'];
+function netLocalMe() { return NET.role === 'client' ? G.players.find(p => p.idx === NET.mySlot) || null : null; }
+function netApplyMine(p, o, wasAlive) {
+  // the host's copy trails ours by the round trip, so only a long, large disagreement counts as being out of step
+  const far = Math.hypot((o.x || 0) - p.x, (o.y || 0) - p.y) > 500 + Math.hypot(p.vx || 0, p.vy || 0) * .6;
+  p.farN = far ? (p.farN || 0) + 1 : 0;
+  const snap = !p.netLocal || !wasAlive || !o.alive || (o.kb | 0) !== (p.kbSeen | 0) || p.farN > 20;
+  if (snap) p.farN = 0;
+  if (!snap) { for (const k of NET_LOCAL_KEEP) delete o[k]; Object.assign(p, o); return; }
+  Object.assign(p, o); p.kbSeen = o.kb | 0; p.netJ = null; p.netLocal = true; p.mode = 'kb';
+  if (p.pts) for (let i = 0; i < 11 && i < p.joints.length; i++) { const q = p.pts[i], j = p.joints[i]; q.x = q.px = j.x; q.y = q.py = j.y; }
+  if (p.off) for (const q of p.off) { q.vx = 0; q.vy = 0; }
+}
+function netLocalSim(rdt) {
+  const me = netLocalMe(); if (!me || !me.alive || !me.netLocal || NET.hostPaused || !G.map) { NET.lacc = 0; return; }
+  if (!me.prevIn) me.prevIn = readInput('');
+  NET.lacc = Math.min(.2, (NET.lacc || 0) + rdt * (G.timeScale || 1));
+  NET.localSim = true;
+  try { while (NET.lacc >= STEP) { NET.lacc -= STEP; me.poll(); me.update(STEP); } } finally { NET.localSim = false; }
+}
+// host: put the friend's fighter where their own screen says it is, unless the host has since knocked it around
+function netRemoteMove(p) {
+  const I = NET.inputs[p.idx]; if (!I || !I.pos || !I.posNew) return; I.posNew = false;
+  const q = I.pos; if ((q[5] | 0) !== (p.kb | 0)) return;
+  p.x = q[0]; p.y = q[1]; p.vx = q[2]; p.vy = q[3]; if (q[4] === 1 || q[4] === -1) p.face = q[4];
+}
 function netClientFrame(rdt) {
   NET.pingT = (NET.pingT || 0) - rdt; if (NET.pingT <= 0 && NET.host && NET.host.open) { NET.pingT = 1; try { NET.host.send(JSON.stringify({ t: 'pg', ts: performance.now() })); } catch (e) { } }
   // inputs
   const s = readInput('kb');
   if (s.jump && !NET.prevJ) NET.jN++; if (s.attack && !NET.prevA) NET.aN++; NET.prevJ = s.jump; NET.prevA = s.attack; if (s.throw && !NET.prevT) NET.tN = (NET.tN || 0) + 1; NET.prevT = s.throw;
-  const msg = { t: 'in', s: { left: s.left, right: s.right, up: s.up, jump: s.jump, down: s.down, attack: s.attack, block: s.block, aim: s.aim, ax: netNum(s.ax), ay: netNum(s.ay) }, j: NET.jN, a: NET.aN, h: NET.tN || 0 };
-  const js = JSON.stringify(msg); NET.inT -= rdt;
-  if ((js !== NET.lastIn || NET.inT <= 0) && NET.host && NET.host.open) { NET.lastIn = js; NET.inT = .1; try { NET.host.send(js); } catch (e) { } }
+  const me = netLocalMe();
+  const msg = { t: 'in', s: { left: s.left, right: s.right, up: s.up, jump: s.jump, down: s.down, attack: s.attack, block: s.block, aim: s.aim, ax: netNum(s.ax), ay: netNum(s.ay) }, j: NET.jN, a: NET.aN, h: NET.tN || 0,
+    m: me && me.alive && me.netLocal ? [Math.round(me.x * 10) / 10, Math.round(me.y * 10) / 10, Math.round(me.vx), Math.round(me.vy), me.face, me.kbSeen | 0] : null };
+  const js = JSON.stringify(msg); NET.inT -= rdt; NET.inGap = (NET.inGap || 0) - rdt;
+  if (((js !== NET.lastIn && NET.inGap <= 0) || NET.inT <= 0) && NET.host && NET.host.open) { NET.lastIn = js; NET.inT = .1; NET.inGap = 1 / 30; try { NET.host.send(js); } catch (e) { } }
   if (!NET.ready) return;
+  netLocalSim(rdt);
   const ts = rdt * (G.timeScale || 1);
   if (!NET.hostPaused) {
     G.t += ts;
@@ -4639,7 +4682,7 @@ function netClientFrame(rdt) {
     updateParts(ts);
   }
   const k = 1 - Math.exp(-28 * rdt);
-  for (const p of G.players) if (p.netJ && p.alive) for (let i = 0; i < p.joints.length; i++) { p.joints[i].x = lerp(p.joints[i].x, p.netJ[i].x, k); p.joints[i].y = lerp(p.joints[i].y, p.netJ[i].y, k); }
+  for (const p of G.players) if (p.netJ && p.alive && !p.netLocal) for (let i = 0; i < p.joints.length; i++) { p.joints[i].x = lerp(p.joints[i].x, p.netJ[i].x, k); p.joints[i].y = lerp(p.joints[i].y, p.netJ[i].y, k); }
   if (G.impact > 0) { G.impact -= rdt; if (G.impact <= 0) G.impact = 0; }
 }
 
@@ -4688,7 +4731,7 @@ function netAccept(c) {
     const I = NET.inputs[c.slot]; if (!I) return; I.lastT = performance.now();
     if (m.t === 'bye') { netDropConn(c); try { c.close(); } catch (e) { } return; }
     if (m.t === 'pg') { try { c.send(JSON.stringify({ t: 'po', ts: m.ts })); } catch (e) { } return; }
-    if (m.t === 'in') { I.s = m.s; if (m.j > I.j) I.pj = 1; if (m.a > I.a) I.pa = 1; I.j = m.j; I.a = m.a; if ((m.h || 0) > (I.h || 0)) I.pt = 1; I.h = m.h || 0; }
+    if (m.t === 'in') { if (m.m) { I.pos = m.m; I.posNew = true; } I.s = m.s; if (m.j > I.j) I.pj = 1; if (m.a > I.a) I.pa = 1; I.j = m.j; I.a = m.a; if ((m.h || 0) > (I.h || 0)) I.pt = 1; I.h = m.h || 0; }
     else if (m.t === 'hello') {
       const s = SET.slots[c.slot]; s.name = String(m.name || '').replace(/[^\w \-.!?]/g, '').slice(0, 12) || s.name;
       const p = G.players.find(p => p.idx === c.slot && p.mode === 'net'); if (p) p.name = s.name;
