@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#07070c;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
-canvas#c{position:fixed;inset:0;display:block;cursor:crosshair}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
 #ui{position:fixed;inset:0;pointer-events:none}
 .screen{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:auto;animation:fadeIn .25s ease}
 .screen.on{display:flex}
@@ -1260,10 +1260,10 @@ function impactFrame(x, y, col, kind) {
   G.impactCd = .7; hitStop(dur * .95); Snd.smash(kind === 'hit' ? .5 : kind === 'kill' ? .8 : 1.2);
 }
 function slowmo(amt, dur) { if (!SET.slowmo) return; if (G.slow <= 0 || amt <= G.slowAmt) { G.slowAmt = amt; G.slow = Math.max(G.slow, dur); G.slowDur = Math.max(G.slow, dur); } }
-function addDecal(x, y, r, col, a = .9) {
+function addDecal(x, y, r, col, a = .9, ang, st) {
   const m = G.map; if (!m) return;
   for (const s of m.plats) { if (!s.alive) continue; if (x >= s.x - 2 && x <= s.x + s.w + 2 && y >= s.y - 4 && y <= s.y + Math.min(s.h, 900) + 2) {
-    G.decals.push({ pl: s, rx: clamp(x, s.x, s.x + s.w) - s.x, ry: clamp(y, s.y, s.y + s.h) - s.y, r, col, a, rot: rand(0, TAU) }); if (G.decals.length > 1200) G.decals.shift(); return true; } }
+    G.decals.push({ pl: s, rx: clamp(x, s.x, s.x + s.w) - s.x, ry: clamp(y, s.y, s.y + s.h) - s.y, r, col, a, rot: rand(0, TAU), ang, st: st || 0, born: G.t, sd: (Math.random() * 1e6) | 0 }); if (G.decals.length > 1200) G.decals.shift(); return true; } }
   return false;
 }
 function popText(x, y, txt, col, size = 20) { G.pops.push({ x, y, txt, col, size, t: 0, life: 1.1 }); }
@@ -1695,7 +1695,7 @@ class Player {
         this.swingHits.add(p);
         const kx = Math.cos(this.aim) * w.kb, ky = Math.sin(this.aim) * w.kb * .5 - w.kb * .35;
         p.hurt(w.dmg, kx, ky, this, w.name, { melee: true, fx: this.x, attacker: this });
-        sparks((b.hx + b.tx) / 2, (b.hy + b.ty) / 2, this.aim, 1, 10, 200, 700, w.glow || '#fff'); Snd.punch(); hitStop(.06); addShake(w.shake || 5);
+        { const h = p._hit; if (w.glow) sparks((b.hx + b.tx) / 2, (b.hy + b.ty) / 2, this.aim, 1, 10, 200, 700, w.glow); if (!p.titan) slashSpray(h ? h.x : (b.hx + b.tx) / 2, h ? h.y : (b.hy + b.ty) / 2, b.a + this.face * Math.PI / 2, w.dmg); } Snd.punch(); hitStop(.06); addShake(w.shake || 5);
       }
     }
     if (w.deflect) for (const q of G.projs) { if (q.owner === this || q.type === 'hole' && q.active) continue; if (ptSegDist(q.x, q.y, b.hx, b.hy, b.tx, b.ty) < 24) reflectProj(q, this); }
@@ -1736,7 +1736,7 @@ class Player {
     }
     if (this.frozen > 0) { dmg *= 1.5; if (dmg >= 18) { this.frozen = 0; Snd.shatter(); debris(this.x, this.y - 40, 18, '#bff4ff', 6, 400); } }
     if (this.titan) { kx *= .35; ky *= .35; dmg *= .85; if (src === this) return; if (!src && dmg >= 500) { dmg = o.burn ? 1.5 : 2.6; this.burn = 0; } }
-    this.hp -= dmg; this.vx += kx; this.vy += ky; if (kx || ky) this.kb = (this.kb || 0) + 1; if (!o.burn && !o.noBlood) bloodHit(this, dmg, kx, ky); if (this.dummy && dmg >= 1) popText(this.x + rand(-14, 14), this.y - 110, String(Math.round(dmg)), dmg >= 50 ? '#ff4b4b' : dmg >= 25 ? '#ffd23a' : '#ffffff', 16 + Math.min(14, dmg / 5)); if (!o.noBlood && dmg >= 3 && !this.titan) addWound(this, woundType(dmg, src, wname, o), dmg, Math.floor(Math.random() * 1e9));
+    this.hp -= dmg; this.vx += kx; this.vy += ky; if (kx || ky) this.kb = (this.kb || 0) + 1; const hit = this.titan ? null : hitLoc(this, o); this._hit = hit; if (!o.burn && !o.noBlood) bloodHit(this, dmg, kx, ky, hit); if (this.dummy && dmg >= 1) popText(this.x + rand(-14, 14), this.y - 110, String(Math.round(dmg)), dmg >= 50 ? '#ff4b4b' : dmg >= 25 ? '#ffd23a' : '#ffffff', 16 + Math.min(14, dmg / 5)); if (!o.noBlood && dmg >= 3 && !this.titan) { const kl = Math.hypot(kx, ky) || 1; addWound(this, woundType(dmg, src, wname, o), dmg, Math.floor(Math.random() * 1e9), hit ? BONE2W[hit.bone] : -1, hit ? hit.t : -1, Math.round(kx / kl * 100) / 100, Math.round(ky / kl * 100) / 100); }
     if (Math.hypot(kx, ky) > 250) { this.ledge = null; this.cling = 0; this.ledgeCd = .5; if (this.mv && this.mv.k !== 'hay') this.mv = null; this.chg = 0; this.hold = 0; }
     const kmag = Math.hypot(kx, ky); this.muscle = Math.min(this.muscle, clamp(1 - kmag / 600, .05, .45));
     if (kmag > 470 && !this.titan && this.hp > 0) { this.limp = Math.max(this.limp, clamp(kmag / 1500, .35, 1.25)); this.blocking = false; }
@@ -1745,7 +1745,7 @@ class Player {
     if (src && src !== this) { this.lastHit = src; this.lastHitT = G.t; this.lastW = wname; src.stats.dmg += Math.min(dmg, this.hp + dmg); }
     const im = Math.min(3, (Math.abs(kx) + Math.abs(ky)) / 400);
     for (let i = 0; i < 11; i++) { const o2 = this.off[i], k = i === 0 ? 1.4 : i < 3 ? 1 : .8; o2.vx += kx * .45 * k * rand(.6, 1.2) * Math.min(1, im + .3); o2.vy += ky * .45 * k * rand(.6, 1.2); }
-    paint(this.x, this.y - 46, kx || rand(-1, 1), ky - 100, this.color, Math.round(clamp(dmg / 3, 3, 16) * (SET.fx ? 1 : .5)));
+    if (o.burn || o.noBlood || this.titan) paint(this.x, this.y - 46, kx || rand(-1, 1), ky - 100, this.color, Math.round(clamp(dmg / 3, 3, 16) * (SET.fx ? 1 : .5)));
     Snd.hurt(); addShake(Math.min(9, dmg / 9));
     if (this.hp > 0 && src && src !== this && src.isPlayer && (dmg >= 45 || kmag >= 1050)) impactFrame(this.x, this.y - 46, this.color, 'hit');
     if (this.hp <= 0) this.die(kx, ky, src, wname, o);
@@ -1764,9 +1764,11 @@ class Player {
     this.weapon = null;
     if (this.titan) { this.titan = null; for (let i = 0; i < 3; i++) explodeFx(this.x + rand(-60, 60), this.y - 50 + rand(-60, 40), rand(90, 150)); G.flash = .5; G.flashCol = '#fff3c0'; G.titanBanner = { text: 'THE TITAN HAS FALLEN', col: '#ffffff', t: 0 }; }
     if (!o.fell) {
-      const rg = new Ragdoll(this, kx, ky, o); makeGibs(rg, this, kx || 0, ky || 0);
+      const rg = new Ragdoll(this, kx, ky, o), partial = (o.bullet || o.melee) && !o.explosion, h = this._hit;
+      const cut = partial ? (h ? h.bone : pick([0, 2, 3, 4, 5, 6, 7, 8, 9])) : undefined;
+      makeGibs(rg, this, kx || 0, ky || 0, cut);
       G.rags.push(rg); if (G.rags.length > 14) G.rags.shift();
-      goreBurst(this.x, this.y - 46, this.color, kx, ky);
+      if (partial) cutBurst(h ? h.x : this.x, h ? h.y : this.y - 46, kx, ky); else goreBurst(this.x, this.y - 46, this.color, kx, ky);
       maybeFinisher(this, killer);
       for (let i = 0; i < 3; i++) ring(this.x, this.y - 46, 30 + i * 30, this.color, .3 + i * .1, 6 - i);
       light(this.x, this.y - 46, 260, this.color, .3, .9);
@@ -2183,7 +2185,7 @@ function projHitPlayer(b, p) {
   }
   // bullets / balls
   p.hurt(b.dmg, ux * w.kb, uy * w.kb * .7 - w.kb * .18, b.owner, w.name, { bullet: true, fx: b.x - ux * 30, path: projPath(b), tracer: w.tracer });
-  sparks(b.x, b.y, Math.atan2(uy, ux), .5, 4, 200, 600, '#fff', .2);
+  if (ENERGY.has(w.id)) sparks(b.x, b.y, Math.atan2(uy, ux), .5, 4, 200, 600, '#fff', .2);
   if (b.pierce > 0) { b.pierce--; b.hit.add(p); } else b.dead = true;
 }
 function projHitWall(b, h) {
@@ -2240,15 +2242,15 @@ function hitscan(owner, x, y, ang, w, depth) {
     const hx = x + (x2 - x) * h.t, hy = y + (y2 - y) * h.t;
     if (h.p.reflects() && depth < 2) { endT = h.t; sparks(hx, hy, ang + Math.PI, .6, 16, 300, 900, '#fff'); Snd.parry(); popText(h.p.x, h.p.y - 100, 'PARRY!', '#fff', 22); hitscan(h.p, hx - Math.cos(ang) * 10, hy - Math.sin(ang) * 10, h.p.aim, w, depth + 1); n = 0; break; }
     h.p.hurt(w.dmg, Math.cos(ang) * w.kb, Math.sin(ang) * w.kb * .6 - w.kb * .2, owner, w.name, { bullet: true, fx: x, path: [[x, y], [hx, hy]], tracer: w.tracer });
-    sparks(hx, hy, ang, .4, 10, 300, 900, '#fff', .25);
+    if (ENERGY.has(w.id)) sparks(hx, hy, ang, .4, 10, 300, 900, '#fff', .25);
     n--; if (n <= 0) endT = h.t;
   }
   for (const B of G.tgts) if (B.alive() && owner !== B.o) { const tb = segCircle(x, y, x2, y2, B.x, B.y, B.r); if (tb !== null && tb <= endT) { B.hit(w.dmg, owner, Math.cos(ang) * (w.kb || 300) * 1.4, Math.sin(ang) * (w.kb || 300) * 1.4); sparks(x + (x2 - x) * tb, y + (y2 - y) * tb, ang + Math.PI, .8, 12, 200, 700, '#fff'); if (!w.pierce) endT = tb; } }
   const ex = x + (x2 - x) * endT, ey = y + (y2 - y) * endT;
   if (!kc0 && G.kc) return;   // the kill cam draws this shot itself
-  G.tracers.push({ x1: x, y1: y, x2: ex, y2: ey, life: w.id === 'rail' ? .5 : .28, t: w.id === 'rail' ? .5 : .28, col: w.tracer, w: w.id === 'rail' ? 10 : 5 });
+  { const real = !ENERGY.has(w.id), lf = w.id === 'rail' ? .5 : real ? .11 : .28; G.tracers.push({ x1: x, y1: y, x2: ex, y2: ey, life: lf, t: lf, col: w.tracer, w: w.id === 'rail' ? 10 : 5, real }); }
   if (w.id === 'rail') { for (let i = 0; i < 40; i++) { const k = Math.random(); part(lerp(x, ex, k), lerp(y, ey, k), rand(-40, 40), rand(-40, 40), rand(.3, .7), rand(2, 4), '#9ff6ff', 'dot', { add: true }); } light(x, y, 200, '#6af0ff', .2, 1); }
-  if (wh && endT === tW && !w.wallPierce) { sparks(ex, ey, Math.atan2(wh.ny, wh.nx), 1, 14, 200, 800, '#fff', .35); smoke(ex, ey, 3, '#999', 10, .8); light(ex, ey, 80, '#fff', .08); hitObj(wh.obj, !!wh.prop, w.dmg, ex, ey, Math.cos(ang) * 1200, Math.sin(ang) * 1200, owner); if (!wh.prop) addDecal(ex - wh.nx * 3, ey - wh.ny * 3, 4, 'rgba(0,0,0,.8)', 1); }
+  if (wh && endT === tW && !w.wallPierce) { sparks(ex, ey, Math.atan2(wh.ny, wh.nx), .9, 8, 200, 800, '#ffd890', .22); smoke(ex, ey, 2, '#8a847c', 7, .7); debris(ex, ey, 3, '#5a554e', 2.4, 260); light(ex, ey, 80, '#fff', .08); hitObj(wh.obj, !!wh.prop, w.dmg, ex, ey, Math.cos(ang) * 1200, Math.sin(ang) * 1200, owner); if (!wh.prop) addDecal(ex - wh.nx * 3, ey - wh.ny * 3, 4, 'rgba(0,0,0,.8)', 1); }
 }
 function fireBeam(o, dt) {
   const w = o.weapon, mz = o.muzzle(); let x = mz.x, y = mz.y, ang = o.aim; const segs = [];
@@ -3429,7 +3431,7 @@ function goreTick(rdt) {
   if (!G.map || G.attract && !SET.fx) return;
   // flying pieces bleed for a few seconds and leave trails
   for (const r of G.rags) {
-    if (!r.gib || !r.pts) continue; r.bleedT = (r.bleedT === undefined ? 3 : r.bleedT) - rdt; if (r.bleedT <= 0) continue;
+    if (!r.gib || !r.pts || r.cut !== undefined) continue; r.bleedT = (r.bleedT === undefined ? 3 : r.bleedT) - rdt; if (r.bleedT <= 0) continue;
     const rate = 16 * Math.min(1, r.bleedT / 1.5);
     for (let k = 0; k + 1 < r.pts.length; k += 2) if (Math.random() < rate * rdt) {
       const a = r.pts[k], b = r.pts[k + 1], t = Math.random(), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
@@ -3703,14 +3705,15 @@ function woundType(dmg, src, wname, o) {
   if (w.cat === 'explosive') return 'blast';
   return 'bullet';
 }
-function addWound(p, type, dmg, seed) {
+function addWound(p, type, dmg, seed, seg = -1, tt = -1, dx = 0, dy = 0) {
   if (!p || !p.joints) return; const R = mulberry(seed | 0);
   if (!p.wounds) p.wounds = []; if (!p.dent) p.dent = new Array(22).fill(0);
   const n = type === 'pellet' ? 2 + Math.floor(R() * 2) : 1;
   for (let k = 0; k < n; k++) {
     let tot = 0; for (const s of WSEGS) tot += s[2]; let r = R() * tot, si = 0; for (; si < WSEGS.length; si++) { r -= WSEGS[si][2]; if (r <= 0) break; }
-    const [a, b] = WSEGS[Math.min(si, WSEGS.length - 1)];
-    const w = { a, b, t: .15 + R() * .7, side: (R() - .5) * 1.4, type, sz: clamp(dmg / 14, .7, 2.4) * (type === 'big' ? 1.5 : type === 'blast' ? 1.8 : 1), ang: (R() - .5) * 1.2, born: G.t, drip: R() * 4 + 3, sd: (seed * 13 + k * 7) | 0 };
+    if (seg >= 0 && k === 0) si = seg;
+    const [a, b] = WSEGS[Math.min(si, WSEGS.length - 1)], t0 = .15 + R() * .7;
+    const w = { a, b, t: seg >= 0 && k === 0 && tt >= 0 ? clamp(tt, .08, .95) : t0, dx, dy, spurt: SPURT[type] || 0, side: (R() - .5) * 1.4, type, sz: clamp(dmg / 14, .7, 2.4) * (type === 'big' ? 1.5 : type === 'blast' ? 1.8 : 1), ang: (R() - .5) * 1.2, born: G.t, drip: R() * 4 + 3, sd: (seed * 13 + k * 7) | 0 };
     p.wounds.push(w); if (p.wounds.length > 26) p.wounds.shift();
     // misshape: push the joints of the hit bone (and the bone's far joint harder)
     const mag = clamp(dmg / 7, 1, 7) * (type === 'blunt' ? 1.5 : type === 'blast' ? 1.7 : type === 'big' ? 1.3 : 1);
@@ -4228,7 +4231,7 @@ function drawItem(g, it) {
 function drawProj(g, b) {
   const w = b.w;
   switch (b.type) {
-    case 'bullet': { const l = Math.min(60, Math.hypot(b.vx, b.vy) * .022), sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
+    case 'bullet': if (!ENERGY.has(w.id)) { drawRealBullet(g, b); break; } { const l = Math.min(60, Math.hypot(b.vx, b.vy) * .022), sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
       g.globalCompositeOperation = 'lighter'; glow(g, b.x, b.y, 10 + w.size * 4, w.tracer, .55); g.strokeStyle = w.tracer; g.lineCap = 'round'; g.lineWidth = w.size * 1.6; g.globalAlpha = .5; g.beginPath(); g.moveTo(b.x - ux * l, b.y - uy * l); g.lineTo(b.x, b.y); g.stroke();
       g.globalAlpha = 1; g.strokeStyle = '#fff'; g.lineWidth = w.size * .6; g.beginPath(); g.moveTo(b.x - ux * l * .5, b.y - uy * l * .5); g.lineTo(b.x, b.y); g.stroke(); g.globalCompositeOperation = 'source-over'; break; }
     case 'grenade': case 'nade': { g.fillStyle = '#111'; g.beginPath(); g.arc(b.x, b.y, 7.5, 0, TAU); g.fill(); g.fillStyle = '#4a5a2e'; g.beginPath(); g.arc(b.x, b.y, 6, 0, TAU); g.fill(); const bl = (b.fuse < .6 ? 18 : 6); if (Math.floor(b.t * bl) % 2) { g.globalCompositeOperation = 'lighter'; glow(g, b.x, b.y - 3, 14, '#ff3030', 1); g.globalCompositeOperation = 'source-over'; } break; }
@@ -4479,7 +4482,7 @@ function render(rdt) {
   for (const s of m.plats) if (s.spiky || s.heat) drawDeadly(ctx, s);
   for (const h of m.hangers) drawHanger(ctx, h);
   for (const b of m.balls) drawBall(ctx, b);
-  for (const d of G.decals) { if (!d.pl.alive) continue; ctx.globalAlpha = d.a; ctx.fillStyle = d.col; ctx.beginPath(); if (d.pool) ctx.ellipse(d.pl.x + d.rx, d.pl.y + d.ry + 1.5, d.r, Math.min(4.5, d.r * .22), 0, 0, TAU); else ctx.ellipse(d.pl.x + d.rx, d.pl.y + d.ry, d.r, d.r * .8, d.rot, 0, TAU); ctx.fill(); if (d.pool && d.r > 6) { ctx.globalAlpha = .25; ctx.fillStyle = '#ff6a6a'; ctx.beginPath(); ctx.ellipse(d.pl.x + d.rx - d.r * .3, d.pl.y + d.ry + .8, d.r * .35, 1, 0, 0, TAU); ctx.fill(); } }
+  drawDecals(ctx);
   ctx.globalAlpha = 1;
   for (const s of m.saws) drawSaw(ctx, s);
   for (const p of G.props) if (p.alive) drawProp(ctx, p);
@@ -4495,7 +4498,7 @@ function render(rdt) {
   drawKillCam(ctx);
   // additive pass
   ctx.globalCompositeOperation = 'lighter';
-  for (const t of G.tracers) { const k = t.life / t.t; ctx.lineCap = 'round'; ctx.strokeStyle = t.col; ctx.globalAlpha = k * .55; ctx.lineWidth = t.w * k * 1.8; ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke(); ctx.globalAlpha = k; ctx.strokeStyle = '#fff'; ctx.lineWidth = t.w * k * .5; ctx.stroke(); if (SET.fx) glow(ctx, t.x2, t.y2, 10 + t.w * 5, t.col, k * .7); }
+  for (const t of G.tracers) { if (t.real) { drawRealTracer(ctx, t); continue; } const k = t.life / t.t; ctx.lineCap = 'round'; ctx.strokeStyle = t.col; ctx.globalAlpha = k * .55; ctx.lineWidth = t.w * k * 1.8; ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke(); ctx.globalAlpha = k; ctx.strokeStyle = '#fff'; ctx.lineWidth = t.w * k * .5; ctx.stroke(); if (SET.fx) glow(ctx, t.x2, t.y2, 10 + t.w * 5, t.col, k * .7); }
   for (const b of G.bolts) { const k = b.life / b.t; ctx.strokeStyle = b.col; ctx.lineJoin = 'round'; ctx.globalAlpha = k * .5; ctx.lineWidth = b.w * 3.5; ctx.beginPath(); b.pts.forEach((pt, i) => i ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1])); ctx.stroke(); ctx.globalAlpha = k; ctx.strokeStyle = '#fff'; ctx.lineWidth = b.w; ctx.stroke(); }
   for (const p of G.players) if (p.beamSegs) for (const s of p.beamSegs) { const f = 1 + Math.sin(G.t * 60) * .2; ctx.lineCap = 'round'; ctx.strokeStyle = '#ff3355'; ctx.globalAlpha = .45; ctx.lineWidth = 16 * f; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 6 * f; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); }
   ctx.globalAlpha = 1;
@@ -4525,6 +4528,7 @@ function render(rdt) {
 }
 function drawPart(q) {
   if ((q.k === 'kexp' || q.k === 'kspr') && drawKPart(q)) return;
+  if ((q.k === 'paint' || q.k === 'mist') && drawBloodPart(q)) return;
   const k = q.t / q.life;
   switch (q.k) {
     case 'spark': { const l = Math.min(.04, .02 + Math.hypot(q.vx, q.vy) * .00002); ctx.strokeStyle = q.col; ctx.globalAlpha = Math.min(1, k * 1.5); ctx.lineWidth = q.sz; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * l, q.y - q.vy * l); ctx.stroke(); break; }
@@ -5013,6 +5017,240 @@ function muzzleGlow(x, y, a, col, sz) {
   kspr(x + Math.cos(a) * sz * .5, y + Math.sin(a) * sz * .5, Math.random() < .5 ? 'p_muzzle_01' : 'p_muzzle_02', col, sz, .07, { rot: a + Math.PI / 2, fade: 3 });
   kspr(x, y, 'p_light_01', col, sz * 2.2, .1, { fade: 2 });
 }
+// ================================================================
+//  REALISTIC BLOOD: hits are located on the exact body part, blood
+//  sprays from that spot, kills only blow apart the part that was hit
+//  (the stump keeps pumping), droplets stretch as they fly, splats
+//  land as directional spatter that darkens and runs down walls.
+//  Bullets are thin hot streaks, blades leave a steel motion smear.
+// ================================================================
+const BONE2W = [3, 0, 4, 5, 6, 7, 8, 9, 10, 11];          // BONES index -> WSEGS index
+const SPURT = { bullet: .45, big: .7, pellet: .3, slash: .65, stab: .55, blunt: .12, blast: .4 };
+const BLOOD_SH = ['#9c101c', '#8a0d18', '#760a14', '#620810', '#50060c', '#42050a'];   // fresh -> dried
+
+// ---------- where on the body did it land? ----------
+function _nearBone(J, x1, y1, x2, y2) {
+  let best = 1e9, bi = 1, bt = .5;
+  for (let k = 0; k < BONES.length; k++) {
+    const [a, b] = BONES[k];
+    if (k === 0) { const d = ptSegDist(J[0].x, J[0].y, x1, y1, x2, y2) - 7; if (d < best) { best = d; bi = 0; bt = .5; } continue; }
+    for (let i = 0; i <= 6; i++) { const t = i / 6, x = J[a].x + (J[b].x - J[a].x) * t, y = J[a].y + (J[b].y - J[a].y) * t, d = ptSegDist(x, y, x1, y1, x2, y2); if (d < best) { best = d; bi = k; bt = t; } }
+  }
+  const [a, b] = BONES[bi], hx = bi === 0 ? J[0].x : J[a].x + (J[b].x - J[a].x) * bt, hy = bi === 0 ? J[0].y : J[a].y + (J[b].y - J[a].y) * bt;
+  return { bone: bi, t: bt, x: hx, y: hy };
+}
+function hitLoc(p, o) {
+  const J = p.joints; if (!J || !o) return null;
+  if (o.path && o.path.length) {
+    const P = o.path, B = P[P.length - 1], A = P.length > 1 ? P[P.length - 2] : [o.fx ?? B[0] - 30, B[1]];
+    let dx = B[0] - A[0], dy = B[1] - A[1]; const d = Math.hypot(dx, dy); if (d < 1) return _nearBone(J, B[0] - 60, B[1], B[0] + 60, B[1]);
+    dx /= d; dy /= d; return _nearBone(J, B[0] - dx * 40, B[1] - dy * 40, B[0] + dx * 90, B[1] + dy * 90);
+  }
+  const at = o.attacker;
+  if (at && at.joints) {
+    if (at.weapon && at.weapon.kind === 'melee' && at.bladeSeg) { const b = at.bladeSeg(); return _nearBone(J, b.hx, b.hy, b.tx, b.ty); }
+    const foot = at.mv && at.mv.d && at.mv.d.limb === 'f', A = at.joints[foot ? 9 : 5], B = at.joints[foot ? 10 : 6];
+    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1; return _nearBone(J, A.x, A.y, B.x + dx / d * 26, B.y + dy / d * 26);
+  }
+  return null;
+}
+
+// ---------- spray at the hit spot ----------
+bloodHit = function (p, dmg, kx, ky, hit) {
+  if (!p || dmg < 3) return; const fx = SET.fx ? 1 : .5, n = Math.round(clamp(dmg / 1.6, 5, 30) * fx);
+  const x = hit ? hit.x : p.x, y = hit ? hit.y : p.y - 48, kl = Math.hypot(kx, ky), ux = kl ? kx / kl : -p.face, uy = kl ? ky / kl : 0;
+  paint(x, y, ux, uy - .25, BLOOD, n);                                 // exit spray, carried along with the hit
+  paint(x, y, -ux * .6, -uy * .6 - .7, BLOOD, Math.max(1, Math.round(n * .28)));   // back-spatter toward the attacker
+  part(x, y, ux * 70, uy * 70 - 15, .5, 4 + Math.min(10, dmg * .12), '#7a0a12', 'mist', { grow: 14 + Math.min(20, dmg * .25), dr: 3.5 });
+  if (dmg >= 25) { part(x + ux * 10, y + uy * 10, ux * 140, uy * 140 - 30, .6, 6, '#86101a', 'mist', { grow: 24, dr: 3 }); const gb = groundBelow(x, y, 200); if (gb) addDecal(x + ux * rand(10, 40), gb.y + 1, rand(6, 13), BLOOD, .92, 0, 1.2); }
+};
+// a blade hit flings a sheet of blood along the swing
+function slashSpray(x, y, ang, dmg) {
+  const n = Math.round(clamp(dmg / 2, 6, 22) * (SET.fx ? 1 : .5));
+  for (let i = 0; i < n; i++) { const a = ang + rand(-.35, .35), s = rand(220, 760); part(x + rand(-4, 4), y + rand(-4, 4), Math.cos(a) * s, Math.sin(a) * s - rand(40, 160), rand(.5, 1), rand(1.6, 4.2), Math.random() < .3 ? '#7a0c16' : BLOOD, 'paint', { g: 1500, dr: .5 }); }
+  part(x, y, Math.cos(ang) * 90, Math.sin(ang) * 90, .45, 6, '#7a0a12', 'mist', { grow: 20, dr: 3.5 });
+}
+// a kill only blows open the part that was hit
+function cutBurst(x, y, kx, ky) {
+  const fx = SET.fx ? 1 : .5, kl = Math.hypot(kx || 0, ky || 0) || 1, ux = (kx || 0) / kl, uy = (ky || 0) / kl;
+  paint(x, y, ux, uy - .35, BLOOD, Math.round(34 * fx)); paint(x, y, -ux * .4, -.9, BLOOD, Math.round(12 * fx));
+  for (let i = 0; i < 3; i++) part(x + rand(-6, 6), y + rand(-6, 6), ux * rand(40, 160), uy * rand(40, 160) - 30, rand(.5, .8), rand(6, 10), i ? '#7a0a12' : '#9c101c', 'mist', { grow: rand(22, 34), dr: 3 });
+  debris(x, y, Math.round(5 * fx), '#5e0710', 3, 420);
+  const gb = groundBelow(x, y, 300); if (gb) { addDecal(x + ux * 20, gb.y + 1, rand(14, 22), BLOOD, .92, 0, 1.4); addDecal(x + ux * rand(40, 90), gb.y + 1, rand(6, 11), '#7a0c16', .9, 0, 1); }
+}
+
+// ---------- partial dismemberment ----------
+// glue joins the loose pieces back into a body: [pointA, pointB]
+const GLUE = [[1, 2], [2, 4], [2, 8], [3, 12], [3, 16], [12, 16], [5, 6], [9, 10], [13, 14], [17, 18]];
+const CUTS = [[[1, 2]], [[3, 12], [3, 16]], [[2, 4]], [[5, 6]], [[2, 8]], [[9, 10]], [[3, 12], [12, 16]], [[13, 14]], [[3, 16], [12, 16]], [[17, 18]]];
+const BRACE = [[0, 3, 0], [3, 15, 31], [3, 19, 31], [2, 7, 19], [2, 11, 19], [0, 13, 34], [0, 17, 34]];
+const _key = (a, b) => a < b ? a * 64 + b : b * 64 + a;
+const _makeGibsFull = makeGibs;
+makeGibs = function (rag, p, kx, ky, cut) {
+  if (cut === undefined) return _makeGibsFull(rag, p, kx, ky);
+  const J = rag.pts, P = piecesFromJoints(J), pts = [], cons = [];
+  P.forEach(([x1, y1, x2, y2], k) => {
+    const [ja, jb, h] = GIB_PIECES[k], A = J[h ? 0 : ja], B = J[h ? 0 : jb];
+    pts.push({ x: x1, y: y1, px: x1 - (A.x - A.px), py: y1 - (A.y - A.py) }, { x: x2, y: y2, px: x2 - (B.x - B.px), py: y2 - (B.y - B.py) });
+    cons.push([2 * k, 2 * k + 1, Math.max(4, Math.hypot(x2 - x1, y2 - y1))]);
+  });
+  const gone = new Set(CUTS[cut].map(([a, b]) => _key(a, b))), glue = GLUE.filter(([a, b]) => !gone.has(_key(a, b)));
+  // which points still hang together
+  const par = pts.map((_, i) => i), find = i => par[i] === i ? i : (par[i] = find(par[i])), uni = (a, b) => { par[find(a)] = find(b); };
+  for (let k = 0; k < P.length; k++) uni(2 * k, 2 * k + 1);
+  for (const [a, b] of glue) { uni(a, b); cons.push([a, b, Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y)]); }
+  const soft = [];
+  for (const [a, b, mn] of BRACE) if (find(a) === find(b)) { const d = Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y); if (mn) soft.push([a, b, mn]); else cons.push([a, b, d]); }
+  // the severed part (smaller group) is flung with the hit
+  const sizes = {}; for (let i = 0; i < pts.length; i++) { const r = find(i); sizes[r] = (sizes[r] || 0) + 1; }
+  const main = Object.keys(sizes).reduce((m, r) => sizes[r] > sizes[m] ? r : m);
+  const kick = Math.min(1400, Math.hypot(kx || 0, ky || 0)), kl = Math.hypot(kx || 0, ky || 0) || 1, spin = rand(-1, 1);
+  for (let i = 0; i < pts.length; i++) if (String(find(i)) !== main) {
+    const q = pts[i], s = (260 + kick * .45) * STEP, vx = ((kx || 0) / kl * s) + rand(-60, 60) * STEP, vy = ((ky || 0) / kl * s) - rand(220, 420) * STEP;
+    q.px -= vx + (i % 2 ? spin : -spin) * 1.2; q.py -= vy;
+  }
+  rag.pts = pts; rag.cons = cons; rag.soft = soft; rag.gib = 1; rag.segs = GIB_SEGS; rag.cut = cut;
+};
+const _drawGibsFull = drawGibs;
+drawGibs = function (g, r) {
+  if (r.cut === undefined || !CUTS[r.cut]) return _drawGibsFull(g, r);
+  const col = r.burnt ? '#2a2422' : mix(r.col, '#000000', .12), P = r.pts, out = 'rgba(8,8,16,.92)', lw = 7.4, tw = 8.6, hr = 10.6;
+  const cutPts = []; for (const [a, b] of CUTS[r.cut]) cutPts.push(a, b);
+  const headOn = !CUTS[r.cut].some(([a, b]) => a === 1 && b === 2);
+  const segs = (w) => { g.lineWidth = w; };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const pass = (o) => {
+    for (let k = 1; k < GIB_PIECES.length; k++) { const a = P[2 * k], b = P[2 * k + 1]; segs((k === 1 ? tw : lw) + o); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+    if (headOn) { segs(tw + o); g.beginPath(); g.moveTo(P[2].x, P[2].y); g.lineTo(P[0].x, P[0].y); g.stroke(); }
+  };
+  g.strokeStyle = out; pass(2.2); g.fillStyle = out; g.beginPath(); g.arc(P[0].x, P[0].y, hr + 1.1, 0, TAU); g.fill();
+  g.strokeStyle = col; pass(0); g.fillStyle = col; g.beginPath(); g.arc(P[0].x, P[0].y, hr, 0, TAU); g.fill();
+  // ragged stumps: torn flesh, dark core, a bit of bone
+  for (const i of cutPts) {
+    const q = P[i], o = P[i ^ 1], dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    const x = i === 1 ? P[0].x + (P[1].x - P[0].x) * 1.25 : q.x, y = i === 1 ? P[0].y + (P[1].y - P[0].y) * 1.25 : q.y;
+    g.fillStyle = '#8a0d18'; g.beginPath(); g.arc(x, y, 4.6, 0, TAU); g.fill();
+    g.fillStyle = '#b3162a'; for (let j = 0; j < 4; j++) { const an = j * 1.6 + i; g.beginPath(); g.arc(x + Math.cos(an) * 3.6, y + Math.sin(an) * 3.6, 1.7, 0, TAU); g.fill(); }
+    g.fillStyle = '#3a0308'; g.beginPath(); g.arc(x, y, 2.4, 0, TAU); g.fill();
+    g.fillStyle = '#eadfcf'; g.beginPath(); g.arc(x + ux * 1.6, y + uy * 1.6, 1.5, 0, TAU); g.fill();
+  }
+};
+
+// ---------- pumping stumps and fresh wounds ----------
+function bloodTick(dt) {
+  if (!G.map || dt <= 0) return; const fx = SET.fx ? 1 : .45;
+  for (const r of G.rags) {
+    if (r.cut === undefined || !CUTS[r.cut] || r.burnt || !r.pts || r.t > 3.4) continue;
+    const fade = 1 - r.t / 3.4, beat = Math.pow(.5 + .5 * Math.sin(r.t * TAU * 1.7), 3);
+    for (const [a, b] of CUTS[r.cut]) for (const i of [a, b]) {
+      const q = r.pts[i], o = r.pts[i ^ 1]; if (!q || !o) continue;
+      const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, main = i === b ? 1 : .55;
+      const rate = 120 * beat * fade * main * fx, vx = (q.x - (q.px ?? q.x)) / STEP, vy = (q.y - (q.py ?? q.y)) / STEP;
+      let n = rate * dt; while (n > 0) { if (n >= 1 || Math.random() < n) { const s = rand(120, 420) * (.5 + beat * .7); bloodDrop(q.x, q.y, ux * s + rand(-50, 50) + vx * .3, uy * s - rand(20, 120) + vy * .3, rand(1.4, 3.6)); } n -= 1; }
+    }
+  }
+  for (const p of G.players) {
+    if (!p.alive || !p.wounds || !p.joints) continue; const J = p.joints;
+    for (const w of p.wounds) {
+      const age = G.t - w.born; if (!w.spurt || age > w.spurt || age < 0) continue;
+      const A = J[w.a], B = J[w.b], x = A.x + (B.x - A.x) * w.t, y = A.y + (B.y - A.y) * w.t, k = 1 - age / w.spurt;
+      let ux = w.dx || 0, uy = w.dy || 0; if (!ux && !uy) { ux = -p.face; uy = -.3; }
+      const slash = w.type === 'slash'; let n = (slash ? 70 : 55) * k * fx * dt * Math.min(2, w.sz);
+      while (n > 0) { if (n >= 1 || Math.random() < n) { const s = rand(90, 360) * (.4 + k), sd = slash && Math.random() < .5 ? -1 : 1; bloodDrop(x, y, ux * s * sd + rand(-60, 60) + p.vx * .5, uy * s - rand(40, 160) + p.vy * .3, rand(1.2, 2.8)); } n -= 1; }
+    }
+  }
+}
+
+// ---------- drawing: droplets and mist ----------
+function drawBloodPart(q) {
+  const k = q.t / q.life;
+  if (q.k === 'mist') {
+    const a = Math.min(1, k * 1.6) * .22; if (a < .01) return true;
+    ctx.globalAlpha = a; ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x, q.y, q.sz, 0, TAU); ctx.fill();
+    ctx.globalAlpha = a * .7; ctx.beginPath(); ctx.arc(q.x + q.sz * .35, q.y - q.sz * .2, q.sz * .65, 0, TAU); ctx.fill(); return true;
+  }
+  // a liquid drop stretches along its path: dark body, lit head
+  const v = Math.hypot(q.vx, q.vy), r = q.sz * .55, L = Math.min(q.sz * 5, v * .016);
+  ctx.globalAlpha = 1; ctx.lineCap = 'round';
+  if (L > r) { ctx.strokeStyle = q.col; ctx.lineWidth = r * 1.05; ctx.beginPath(); ctx.moveTo(q.x - q.vx / v * L, q.y - q.vy / v * L); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+  ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill();
+  if (r > 1.4) { ctx.globalAlpha = .45; ctx.fillStyle = '#ff7a7a'; ctx.beginPath(); ctx.arc(q.x - r * .3, q.y - r * .35, r * .35, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1; return true;
+}
+// ---------- drawing: splats, pools, bullet holes ----------
+function drawDecals(g) {
+  const now = G.t;
+  for (const d of G.decals) {
+    if (!d.pl.alive) continue; const x = d.pl.x + d.rx, y = d.pl.y + d.ry;
+    if (typeof d.col === 'string' && d.col.startsWith('rgba(0,0,0')) {   // bullet hole: chipped rim around a dark pit
+      g.globalAlpha = .55; g.fillStyle = '#d8d2c4'; g.beginPath(); g.arc(x, y, d.r * .95, 0, TAU); g.fill();
+      g.globalAlpha = .95; g.fillStyle = '#141210'; g.beginPath(); g.arc(x, y, d.r * .62, 0, TAU); g.fill(); continue;
+    }
+    const isBlood = d.col === BLOOD || d.col === '#7a0c16' || d.col === '#a3121e';
+    if (!isBlood) { g.globalAlpha = d.a; g.fillStyle = d.col; g.beginPath(); g.ellipse(x, y, d.r, d.r * .8, d.rot, 0, TAU); g.fill(); continue; }
+    const age = now - (d.born ?? now), sh = BLOOD_SH[Math.min(5, Math.floor(age / 7) + (d.col === '#7a0c16' ? 1 : 0))];
+    g.globalAlpha = d.a; g.fillStyle = sh;
+    if (d.pool) {
+      g.beginPath(); g.ellipse(x, y + 1.5, d.r, Math.min(4.5, d.r * .22), 0, 0, TAU); g.fill();
+      if (d.r > 6 && age < 20) { g.globalAlpha = .22; g.fillStyle = '#ff8a8a'; g.beginPath(); g.ellipse(x - d.r * .3, y + .8, d.r * .35, .9, 0, 0, TAU); g.fill(); }
+      continue;
+    }
+    const top = d.ry < 3, st = d.st || 0, ang = d.ang ?? d.rot, dir = top ? (Math.cos(ang) >= 0 ? 0 : Math.PI) : ang;
+    const R = mulberry(d.sd || 1), rx = d.r * (1 + st * .7), ry = top ? Math.min(d.r * .32, 3.4) : d.r * (.8 - st * .15);
+    g.beginPath(); g.ellipse(x, y, rx, ry, top ? 0 : dir, 0, TAU); g.fill();
+    // satellite spatter thrown ahead of the splat
+    if (d.r > 2.2) { const ns = 1 + Math.floor(R() * 3 + st * 2); for (let i = 0; i < ns; i++) { const dd = d.r * (1.4 + R() * 1.6 + st), sr = Math.max(.6, d.r * (.14 + R() * .2)), aa = dir + (R() - .5) * .7, sx = x + Math.cos(aa) * dd, sy = top ? y + (R() - .5) * 1.4 : y + Math.sin(aa) * dd; g.beginPath(); g.ellipse(sx, sy, sr * (1 + st * .5), top ? sr * .45 : sr, top ? 0 : aa, 0, TAU); g.fill(); } }
+    // on a wall the blood runs down
+    if (!top && d.r > 2.4) { if (d.drip === undefined) d.drip = R() < .6 ? d.r * (2 + R() * 5) : 0; if (d.drip > 0) { const L = Math.min(d.drip, age * 9, d.pl.h - d.ry - 2); if (L > 1) { g.fillRect(x - d.r * .18, y, d.r * .36, L); g.beginPath(); g.arc(x, y + L, d.r * .26, 0, TAU); g.fill(); } } }
+    if (age < 10 && d.r > 3) { g.globalAlpha = .18 * (1 - age / 10); g.fillStyle = '#ffb0b0'; g.beginPath(); g.ellipse(x - rx * .25, y - ry * .3, rx * .3, Math.max(.6, ry * .25), top ? 0 : dir, 0, TAU); g.fill(); }
+  }
+  g.globalAlpha = 1;
+}
+
+// ---------- bullets: thin hot streaks, not glowing balls ----------
+function drawRealBullet(g, b) {
+  const w = b.w, sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp, L = Math.min(90, sp * .03 + 10), wd = Math.max(1.2, (w.size || 2) * .7);
+  g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  const gr = g.createLinearGradient(b.x - ux * L, b.y - uy * L, b.x, b.y); gr.addColorStop(0, 'rgba(255,170,60,0)'); gr.addColorStop(.7, 'rgba(255,196,110,.5)'); gr.addColorStop(1, 'rgba(255,240,200,.95)');
+  g.strokeStyle = gr; g.lineWidth = wd; g.beginPath(); g.moveTo(b.x - ux * L, b.y - uy * L); g.lineTo(b.x, b.y); g.stroke();
+  if (SET.fx) glow(g, b.x, b.y, 7 + wd * 2, '#ffb060', .22);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#c8913a'; g.beginPath(); g.ellipse(b.x, b.y, wd * 1.3, wd * .7, Math.atan2(uy, ux), 0, TAU); g.fill();   // the slug itself
+  g.restore();
+}
+function drawRealTracer(g, t) {
+  const k = t.life / t.t, a = k * k, dx = t.x2 - t.x1, dy = t.y2 - t.y1, L = Math.hypot(dx, dy) || 1, s = Math.min(1, 220 / L);
+  // a short bright streak near the impact, fading along the whole path
+  const gr = g.createLinearGradient(t.x1, t.y1, t.x2, t.y2); gr.addColorStop(0, 'rgba(255,190,110,0)'); gr.addColorStop(Math.max(0, 1 - s), 'rgba(255,200,120,' + (.22 * a) + ')'); gr.addColorStop(1, 'rgba(255,244,214,' + (.9 * a) + ')');
+  g.lineCap = 'round'; g.globalAlpha = 1; g.strokeStyle = gr; g.lineWidth = 1.6 + t.w * .12; g.beginPath(); g.moveTo(t.x1, t.y1); g.lineTo(t.x2, t.y2); g.stroke();
+  if (SET.fx) glow(g, t.x2, t.y2, 9, '#ffc070', .3 * a);
+}
+
+// ---------- blades: a steel motion smear instead of a glowing arc ----------
+drawSwingArc = function (g, p, b, w) {
+  const pr = 1 - p.swingT / p.swingDur, s = p.T[1], f = p.face, cx = s.x, cy = s.y + 3;
+  const aNow = b.a, aStart = p.aim + f * -1.95, span = Math.min(Math.abs(angDiff(aStart, aNow)), 1.5); if (span < .05) return;
+  const fade = pr < .7 ? 1 : Math.max(0, (1 - pr) / .3), rIn = 15 + w.len * .3, rOut = 15 + w.len + 2;
+  const aA = f > 0 ? aNow - span : aNow, aB = f > 0 ? aNow : aNow + span;
+  g.save();
+  let fill;
+  if (g.createConicGradient) {
+    fill = g.createConicGradient(aA, cx, cy); const e = span / TAU, steel = w.glow ? mix(w.glow, '#ffffff', .5) : '#dfe6ee';
+    const c0 = 'rgba(220,228,236,0)', c1 = hexA(steel, .42 * fade);
+    if (f > 0) { fill.addColorStop(0, c0); fill.addColorStop(e, c1); fill.addColorStop(Math.min(1, e + .001), c0); }
+    else { fill.addColorStop(0, c1); fill.addColorStop(e, c0); fill.addColorStop(1, c0); }
+  } else fill = 'rgba(220,228,236,' + (.25 * fade) + ')';
+  g.fillStyle = fill; g.beginPath(); g.arc(cx, cy, rOut, aA, aB); g.arc(cx, cy, rIn, aB, aA, true); g.closePath(); g.fill();
+  // crisp glint along the edge near the blade
+  const gl0 = f > 0 ? aNow - span * .35 : aNow, gl1 = f > 0 ? aNow : aNow + span * .35;
+  g.strokeStyle = 'rgba(255,255,255,' + (.75 * fade) + ')'; g.lineWidth = 1.3; g.beginPath(); g.arc(cx, cy, rOut - 1, gl0, gl1); g.stroke();
+  if (p.wBlood > .08) { g.strokeStyle = 'rgba(120,8,18,' + (Math.min(.6, p.wBlood) * fade) + ')'; g.lineWidth = 2.4; g.beginPath(); g.arc(cx, cy, rOut - 4, aA + (f > 0 ? span * .4 : 0), aB - (f > 0 ? 0 : span * .4)); g.stroke(); }
+  g.restore();
+};
+function hexA(c, a) {
+  if (c[0] !== '#') return c; const n = c.length === 4 ? c.slice(1).split('').map(h => parseInt(h + h, 16)) : [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  return 'rgba(' + n[0] + ',' + n[1] + ',' + n[2] + ',' + clamp(a, 0, 1).toFixed(3) + ')';
+}
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
 // ================================================================
@@ -5161,7 +5399,7 @@ function updateParts(dt) {
     q.t -= dt; if (q.g) q.vy += q.g * dt; if (q.dr) { const f = Math.max(0, 1 - q.dr * dt); q.vx *= f; q.vy *= f; }
     if (q.burn && Math.random() < .5) part(q.x, q.y, rand(-20, 20), rand(-60, -10), rand(.2, .4), rand(4, 8), pick(['#ffb347', '#ff6a1a']), 'fire', { add: true, grow: -14 });
     q.x += q.vx * dt; q.y += q.vy * dt; if (q.vr) q.rot += q.vr * dt; if (q.grow) q.sz = Math.max(.1, q.sz + q.grow * dt);
-    if (q.k === 'paint') { if (solidAt(q.x, q.y, true)) { addDecal(q.x, q.y, q.sz * rand(.9, 1.8), q.col, .95); q.t = 0; } }
+    if (q.k === 'paint') { if (solidAt(q.x, q.y, true)) { const v = Math.hypot(q.vx, q.vy); addDecal(q.x, q.y, q.sz * rand(.8, 1.5), q.col, .95, Math.round(Math.atan2(q.vy, q.vx) * 100) / 100, Math.round(Math.min(1.6, v / 500) * 100) / 100); q.t = 0; } }
     else if (q.k === 'shell' || q.k === 'debris' || q.k === 'confetti') { if (q.vy > 0) { const s = solidAt(q.x, q.y, true); if (s) { q.y = s.y - 1; q.vy *= -.3; q.vx *= .6; q.vr *= .5; if (q.k === 'confetti') { q.vy = 0; q.vx = 0; q.g = 0; q.vr = 0; } } } }
   }
   G.parts = G.parts.filter(q => q.t > 0);
@@ -5191,7 +5429,7 @@ function frame(now) {
     for (const b of G.bolts) b.life -= ts; G.bolts = G.bolts.filter(b => b.life > 0);
     for (const l of G.lights) l.life -= ts; G.lights = G.lights.filter(l => l.life > 0);
     for (const p of G.pops) p.t += rdt; G.pops = G.pops.filter(p => p.t < p.life);
-    if (!G.paused && ts > 0) { goreTick(ts); goreTick2(ts); woundTick(); f3Tick(ts); trackTick(); }
+    if (!G.paused && ts > 0) { goreTick(ts); goreTick2(ts); woundTick(); bloodTick(ts); f3Tick(ts); trackTick(); }
     // round flow (real time) — the host / offline game owns this
     const alive = G.players.filter(p => p.alive).length;
     if (NET.role === 'client' && NET.started) { }
@@ -5661,7 +5899,7 @@ function netBuildSnap(full) {
   s.g = {}; for (const k of NET_GKEYS) s.g[k] = ser(G[k], 1);
   if (G.tag) s.g.tag = { it: ser(G.tag.it, 1), t: netNum(G.tag.t), tick: G.tag.tick };
   s.p = G.players.map(p => { const d = ser(p, 0, NETSKIP_P); delete d.T; delete d.in; delete d._tmp; d.joints = []; for (const j of p.joints) d.joints.push(Math.round(j.x * 10) / 10, Math.round(j.y * 10) / 10); return d; });
-  s.rags = G.rags.map(r => ({ gib: r.gib || 0, col: r.col, burnt: r.burnt, frozen: r.frozen, t: netNum(r.t), name: r.name, pl: ser(r.pl, 1), pts: r.pts.map(q => [netNum(q.x), netNum(q.y)]) }));
+  s.rags = G.rags.map(r => ({ gib: r.gib || 0, cut: r.cut, col: r.col, burnt: r.burnt, frozen: r.frozen, t: netNum(r.t), name: r.name, pl: ser(r.pl, 1), pts: r.pts.map(q => [netNum(q.x), netNum(q.y)]) }));
   s.projs = G.projs.map(b => ser(b, 1)); s.items = G.items.map(i => ser(i, 1));
   // crates and barrels: a compact row each, and only the ones that changed
   const pr = {}; if (full || !NET.propLast || NET.propN !== G.props.length) { NET.propLast = []; NET.propN = G.props.length; }
