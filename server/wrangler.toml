@@ -1,4 +1,4 @@
-name = "ragdoll-rumble-rooms"
+name = "ragdoll-rumble"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 
