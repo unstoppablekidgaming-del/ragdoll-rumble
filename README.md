@@ -13,7 +13,7 @@ Open the site and pick a mode:
 - **Join Online** — type the host's code (or just open their invite link).
 - **Tag vs Bots** and **Boss Fight** — the other modes, offline.
 
-Fighters burst apart when they die. When the round ends, everyone is carried into the next stage: the pieces float back to the spawn points and snap together. 39 weapons and 35 stages. The round-deciding kill plays a slow-motion kill cam that rides the bullet, fist or blade into the hit (Settings: final kill, every kill, or off).
+Fighters burst apart when they die. When the round ends, everyone is carried into the next stage: the pieces float back to the spawn points and snap together. 39 weapons and 35 stages. The round-deciding kill plays a slow-motion kill cam that rides the bullet, fist or blade into the hit (Settings: final kill, every kill, or off). Bots come in four skill levels (Easy, Normal, Hard, Expert) that each aim, react and block a step better than the last. Online friends see their ping in the corner.
 
 Controls: move **A/D**, jump **W**, drop **S**, aim guns with the **mouse** (punches and melee weapons hit the way you walk), hit/shoot with **left click**, block with **right click**, throw your weapon with **T**. Arrow keys, F/Space and G/Shift also work, and so do gamepads. `Esc` pauses, `M` mutes.
 

@@ -124,7 +124,7 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
     <button class="btn primary" data-mode="solo"><span>SOLO VS BOTS</span></button>
     <div class="menuRow2"><button class="btn" id="hostBtn"><span>HOST ONLINE</span></button><button class="btn" data-go="scrJoin"><span>JOIN ONLINE</span></button></div>
     <div class="menuRow2"><button class="btn" data-mode="tag"><span>TAG VS BOTS</span></button><button class="btn" data-mode="boss"><span>BOSS FIGHT</span></button></div>
-    <div class="menuRow"><button class="btn small" data-go="scrWeapons"><span>WEAPONS</span></button><button class="btn small" data-go="scrMaps"><span>STAGES</span></button><button class="btn small" data-go="scrSettings"><span>SETTINGS</span></button><button class="btn small" data-go="scrControls"><span>CONTROLS</span></button></div>
+    <div class="menuRow"><button class="btn small" data-go="scrWeapons"><span>WEAPONS</span></button><button class="btn small" data-go="scrMaps"><span>STAGES</span></button><button class="btn small" data-go="scrSettings"><span>SETTINGS</span></button><button class="btn small" data-go="scrControls"><span>CONTROLS</span></button><button class="btn small" id="fsBtn"><span>FULLSCREEN</span></button></div>
    </div>
   </div>
   <div class="foot">ENTER TO PLAY SOLO · M TO MUTE · WASD OR ARROWS · GAMEPADS SUPPORTED</div>
@@ -2143,13 +2143,21 @@ function dangerAt(x, y) {
   for (const b of m.balls) for (const dt of [0, .25, .5]) { const P = ballPos(b, m.t + dt); if (Math.hypot(x - P.x, y - 40 - P.y) < b.r + 70) return true; }
   return false;
 }
+// bot skill levels: aim error (radians, re-picked every ~half second), hand sway, how fast the aim can swing,
+// how much they lead a moving target, reaction time, trigger tap interval, blocking and haymaker use
+const AI_LV = [
+  { name: 'EASY', err: .3, sway: .11, turn: 3.2, lead: 0, react: .55, tap: .42, block: .03, hay: 0 },
+  { name: 'NORMAL', err: .17, sway: .065, turn: 5.5, lead: .35, react: .33, tap: .28, block: .12, hay: .05 },
+  { name: 'HARD', err: .085, sway: .035, turn: 9, lead: .7, react: .19, tap: .18, block: .3, hay: .08 },
+  { name: 'EXPERT', err: .035, sway: .015, turn: 16, lead: 1, react: .1, tap: .12, block: .5, hay: .1 },
+];
 function aiThink(p, dt) {
   const s = { left: 0, right: 0, up: 0, jump: 0, down: 0, attack: 0, block: 0, aim: false, ax: 0, ay: 0 }; p.aiIn = s;
   if (!p.alive || G.state === 'countdown' && !G.attract) { if (G.state === 'countdown') { } return; }
   if (p.titan) { titanAI(p, dt); return; }
-  const A = p.ai, lvl = G.attract ? 1 : SET.cpu, m = G.map;
+  const A = p.ai, lvl = G.attract ? 1 : clamp(SET.cpu | 0, 0, 3), m = G.map, L = AI_LV[lvl];
   A.jumpCd -= dt; A.react -= dt; A.t += dt; A.strafeT = (A.strafeT || 0) - dt;
-  const reactTime = [.42, .22, .1][lvl], acc = [.22, .1, .035][lvl];
+  const reactTime = L.react, acc = L.err;
   // target
   let tgt = null, td = 1e9; const BB = G.boss; if (G.mode === 'boss' && BB && BB.alive) { tgt = { x: BB.x, y: BB.y + 42, vx: BB.vx, weapon: 1, swingT: 0, punchT: 0 }; td = Math.hypot(BB.x - p.x, BB.y - p.y); }
   else for (const q of G.players) { if (q === p || !q.alive) continue; const d = Math.hypot(q.x - p.x, q.y - p.y) * (q.weapon ? .9 : 1); if (d < td) { td = d; tgt = q; } }
@@ -2198,11 +2206,15 @@ function aiThink(p, dt) {
   if (dir > 0) s.right = 1; else if (dir < 0) s.left = 1;
   // combat
   if (tgt) {
-    const tx = tgt.x + tgt.vx * .08, ty = tgt.y - 42, mx = p.x, my = p.y - 52;
+    const tx = tgt.x + tgt.vx * .08 * L.lead, ty = tgt.y - 42, mx = p.x, my = p.y - 52;
     let ang = Math.atan2(ty - my, tx - mx);
     if (w && (w.proj === 'grenade' || w.kind === 'throw')) ang -= clamp(adx / 2200, 0, .5) * (Math.cos(ang) > 0 ? 1 : -1);
-    A.aimErr = A.aimErr === undefined ? 0 : lerp(A.aimErr, rand(-acc, acc), .05);
-    const fa = ang + A.aimErr;
+    // a wrong-ish aim point that changes every so often, plus sway, plus a limited turn speed
+    A.errT = (A.errT || 0) - dt; if (A.errT <= 0) { A.errT = rand(.35, .8); A.errTo = (Math.random() + Math.random() - 1) * acc * 1.6; }
+    A.aimErr = A.aimErr === undefined ? A.errTo : lerp(A.aimErr, A.errTo, Math.min(1, dt * 6));
+    const aimWant = ang + A.aimErr + (Math.sin(A.t * 2.3 + p.idx * 1.7) + Math.sin(A.t * 5.1 + p.idx) * .4) * L.sway;
+    A.aimAng = A.aimAng === undefined ? aimWant : A.aimAng + clamp(angDiff(A.aimAng, aimWant), -L.turn * dt, L.turn * dt);
+    const fa = A.aimAng;
     const dist = Math.hypot(tx - mx, ty - my), los = !rayWalls(mx, my, tx, ty, true);
     if (!goingItem || adx < 250) { s.aim = true; s.ax = Math.cos(fa); s.ay = Math.sin(fa); }
     if (s.aim && Math.abs(s.ax) > .15 && !dir) { }
@@ -2210,7 +2222,7 @@ function aiThink(p, dt) {
     if (!w || (w.kind === 'melee')) { const reach = w ? w.reach : 46; if (Math.abs(tgt.x - p.x) < reach && Math.abs(tgt.y - p.y) < 60) fire = true; if (!w) s.aim = false; if (!w || w.kind === 'melee') { s.aim = false; if (dir === 0 && tgt) { if (tgt.x > p.x) s.right = p.face < 0 ? 1 : 0; else s.left = p.face > 0 ? 1 : 0; } } }
     else if (p.ammo <= 0) fire = dist < 600 && los;
     else if (los && dist < (w.kind === 'flame' ? 330 : w.kind === 'tesla' ? w.range : 1500)) fire = true;
-    if (fire) { if (A.react <= 0) { if (w && (w.auto || w.kind === 'beam' || w.kind === 'flame' || w.spin)) s.attack = 1; else s.attack = (A.t % .2) < .1 ? 1 : 0; } }
+    if (fire) { if (A.react <= 0) { if (w && (w.auto || w.kind === 'beam' || w.kind === 'flame' || w.spin)) s.attack = 1; else s.attack = (A.t % L.tap) < .06 ? 1 : 0; } }
     else A.react = reactTime * rand(.7, 1.4);
     if (!w) {   // unarmed variety: uppercuts, dive kicks, sweeps, charged haymakers
       const dy = tgt.y - p.y;
@@ -2220,17 +2232,18 @@ function aiThink(p, dt) {
         if (dy < -45) s.up = 1;
         else if (!p.grounded && dy > 30) s.down = 1;
         else if (p.grounded && r < .16) s.down = 1;
-        else if (lvl > 0 && r > .92) { A.hay = .85; s.attack = 1; }
+        else if (r > 1 - L.hay) { A.hay = .85; s.attack = 1; }
       }
       if (!fire && !(A.hay > 0) && !p.grounded && Math.abs(tgt.x - p.x) < 260 && Math.abs(dy) < 80 && Math.abs(p.vx) > 320 && sgn(p.vx) === sgn(tgt.x - p.x) && Math.random() < .08) s.attack = 1;   // flying kick
     }
     // blocking
-    if (lvl > 0) {
+    {
       let threat = false;
       for (const q of G.projs) { if (q.owner === p) continue; const ddx = p.x - q.x, ddy = p.y - 40 - q.y, d = Math.hypot(ddx, ddy); if (d < 220 && (ddx * q.vx + ddy * q.vy) > 0) threat = true; }
       if (tgt.swingT > 0 && Math.abs(tgt.x - p.x) < 110) threat = true;
       if (tgt.punchT > 0 && Math.abs(tgt.x - p.x) < 60) threat = true;
-      if (threat && Math.random() < [0, .2, .5][lvl] && p.guard > .3) { s.block = 1; s.attack = 0; if (tgt.x > p.x) { s.right = 1; s.left = 0; } else { s.left = 1; s.right = 0; } A.blockT = .25; }
+      if (threat && !(A.blockCd > 0) && p.guard > .3 && (A.blockCd = .35, Math.random() < L.block * 2.5)) { s.block = 1; s.attack = 0; if (tgt.x > p.x) { s.right = 1; s.left = 0; } else { s.left = 1; s.right = 0; } A.blockT = .25; }
+      A.blockCd = (A.blockCd || 0) - dt;
       if (A.blockT > 0) { A.blockT -= dt; s.block = 1; s.attack = 0; }
     }
   }
@@ -4079,6 +4092,11 @@ function drawAnnouncements(rdt) {
     if (k >= 1) G.slide = null; else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(s.img, -k * cv.width, 0); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(cv.width * (1 - k) - 14, 0, 14, cv.height); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
   }  drawReform(rdt);
   drawKillCamOverlay(rdt);
+  if (NET.role === 'client' && NET.started && NET.ping) { // connection quality for online friends
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); const q = NET.ping < 90 ? '#4ccf3a' : NET.ping < 180 ? '#ffc81e' : '#ff3c3c';
+    ctx.font = '800 12px "Segoe UI",sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(VW - 108, VH - 26, 100, 20);
+    ctx.fillStyle = q; ctx.beginPath(); ctx.arc(VW - 98, VH - 16, 4, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText('PING ' + NET.ping + ' ms', VW - 14, VH - 9);
+  }
 
 }
 function easeInOut(t) { return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
@@ -4393,7 +4411,7 @@ function buildSettings() {
     ['Rounds to win', 'First to this many round wins takes the match', 'winScore', [[3, '3'], [5, '5'], [7, '7'], [10, '10']]],
     ['Starting health', '', 'hp', [[50, '50'], [100, '100'], [150, '150'], [250, '250']]],
     ['Crate drops', 'How often weapon crates fall from the sky', 'crate', [[.55, 'RARE'], [1, 'NORMAL'], [1.7, 'FREQUENT'], [3, 'CHAOS']]],
-    ['CPU skill', '', 'cpu', [[0, 'EASY'], [1, 'NORMAL'], [2, 'HARD']]],
+    ['CPU skill', 'How well bots aim, react and block. Each level is a step up', 'cpu', [[0, 'EASY'], [1, 'NORMAL'], [2, 'HARD'], [3, 'EXPERT']]],
     ['Slow-motion kills', 'Bullet-time on every kill, kill-cam on the last one', 'slowmo', [[true, 'ON'], [false, 'OFF']]],
     ['Kill cam', 'Slow-motion camera that rides the bullet, fist or blade into the kill', 'killcam', [['final', 'FINAL KILL'], ['every', 'EVERY KILL'], [false, 'OFF']]],
     ['Impact frames', 'Ink-style black & white flash frames on kills and huge hits (turn off if sensitive to flashing)', 'impact', [[true, 'HARD'], ['soft', 'SOFT'], [false, 'OFF']]],
@@ -4589,6 +4607,7 @@ function netApplySnap(s) {
   if (s.ev && s.ev.length) netReplay(s.ev);
 }
 function netClientFrame(rdt) {
+  NET.pingT = (NET.pingT || 0) - rdt; if (NET.pingT <= 0 && NET.host && NET.host.open) { NET.pingT = 1; try { NET.host.send(JSON.stringify({ t: 'pg', ts: performance.now() })); } catch (e) { } }
   // inputs
   const s = readInput('kb');
   if (s.jump && !NET.prevJ) NET.jN++; if (s.attack && !NET.prevA) NET.aN++; NET.prevJ = s.jump; NET.prevA = s.attack; if (s.throw && !NET.prevT) NET.tN = (NET.tN || 0) + 1; NET.prevT = s.throw;
@@ -4641,6 +4660,7 @@ function netAccept(c) {
     let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
     const I = NET.inputs[c.slot]; if (!I) return; I.lastT = performance.now();
     if (m.t === 'bye') { netDropConn(c); try { c.close(); } catch (e) { } return; }
+    if (m.t === 'pg') { try { c.send(JSON.stringify({ t: 'po', ts: m.ts })); } catch (e) { } return; }
     if (m.t === 'in') { I.s = m.s; if (m.j > I.j) I.pj = 1; if (m.a > I.a) I.pa = 1; I.j = m.j; I.a = m.a; if ((m.h || 0) > (I.h || 0)) I.pt = 1; I.h = m.h || 0; }
     else if (m.t === 'hello') {
       const s = SET.slots[c.slot]; s.name = String(m.name || '').replace(/[^\w \-.!?]/g, '').slice(0, 12) || s.name;
@@ -4691,6 +4711,7 @@ function netJoin(code, name) {
 function netClientMsg(m) {
   if (m.t === 'lobby') { NET.lobby = m; NET.mySlot = m.you; if (!NET.started) { renderClientLobby(); if (curScreen !== 'scrLobby') showScreen('scrLobby'); } }
   else if (m.t === 'bye') { netKicked('The host left the room.'); }
+  else if (m.t === 'po') { const r = performance.now() - m.ts; NET.ping = NET.ping ? Math.round(lerp(NET.ping, r, .4)) : Math.round(r); }
   else if (m.t === 'full') { netKicked('That room is full (4 fighters max).'); }
   else if (m.t === 'start') { NET.mySlot = m.slot ?? NET.mySlot; netClientStart(); }
   else if (m.t === 's') { if (!NET.started) netClientStart(); netApplySnap(m); }
@@ -4735,3 +4756,6 @@ window.__RR = { NET, netHost, netJoin, G, SET, startMatch, MAPS, WEAPONS, resetW
 </script>
 </body>
 </html>
+
+$('fsBtn').onclick = () => { Snd.ui(); if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { }); };
+document.addEventListener('fullscreenchange', () => { $('fsBtn').firstChild.textContent = document.fullscreenElement ? 'WINDOWED' : 'FULLSCREEN'; });
