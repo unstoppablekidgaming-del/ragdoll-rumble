@@ -281,7 +281,7 @@ const COLORS = [
   { n: 'PURPLE', c: '#b56bff' }, { n: 'ORANGE', c: '#ff9a2e' }, { n: 'PINK', c: '#ff6bd0' }, { n: 'WHITE', c: '#eef2f6' }
 ];
 const DEFAULT_SET = {
-  mode: 'versus', titan: true, bomb: true, winScore: 5, crate: 1, hp: 100, cpu: 1, slowmo: true, impact: true, shake: 1, volume: 0.6, fx: 1, order: 'cycle', hud: true,
+  mode: 'versus', titan: true, bomb: true, winScore: 5, crate: 1, hp: 100, cpu: 1, slowmo: true, killcam: 'final', impact: true, shake: 1, volume: 0.6, fx: 1, order: 'cycle', hud: true,
   slots: [{ mode: 'k1', color: 0 }, { mode: 'k2', color: 1 }, { mode: 'off', color: 2 }, { mode: 'off', color: 3 }],
   wOff: {}, mOff: {}
 };
@@ -1419,6 +1419,7 @@ class Player {
     if (!this.alive || this.spawnInv > 0) return;
     if (G.mode === 'boss' && !G.attract && src && src.isPlayer && src !== this) return;
     if (G.mode === 'tag' && !G.attract) { if (src && src.isPlayer && src !== this) { tagPass(src, this); dmg = 0; } else if (dmg < 300) dmg = 0; }
+    if (kcWants(this, src, dmg, o)) { startKillCam(this, src, o, () => this.hurt(dmg, kx, ky, src, wname, Object.assign({}, o, { kc: 1 }))); return; }
     if (this.blocking) {
       const fx = o.fx === undefined ? this.x + this.face : o.fx, front = sgn(fx - this.x) === this.face || Math.abs(fx - this.x) < 8;
       if (front) {
@@ -1783,7 +1784,7 @@ function updateProjs(dt) {
   const m = G.map;
   for (const b of G.projs) {
     if (b.dead) continue;
-    b.t += dt;
+    b.t += dt; projTrack(b);
     if (b.t > b.life && !(b.type === 'mine' && b.stuck)) { if (b.type === 'flame') { b.dead = true; continue; } projEnd(b, b.x, b.y); b.dead = true; continue; }
     if (b.fuse !== undefined && b.type !== 'mine') { b.fuse -= dt; if (b.fuse <= 0) { projEnd(b, b.x, b.y); continue; } }
     const gS = m.grav;
@@ -1846,17 +1847,17 @@ function updateProjs(dt) {
 function projHitPlayer(b, p) {
   const w = b.w, sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
   switch (b.type) {
-    case 'fireball': p.burn = Math.max(p.burn, 2); p.hurt(b.dmg, ux * w.kb, uy * w.kb - 120, b.owner, w.name, { bullet: true, burn: true, fx: b.x - ux * 30 }); projEnd(b, b.x, b.y); return;
+    case 'fireball': p.burn = Math.max(p.burn, 2); p.hurt(b.dmg, ux * w.kb, uy * w.kb - 120, b.owner, w.name, { bullet: true, burn: true, fx: b.x - ux * 30, path: projPath(b), tracer: w.tracer }); projEnd(b, b.x, b.y); return;
     case 'sunball': projEnd(b, b.x, b.y); return;
-    case 'rocket': case 'seeker': case 'grenade': p.hurt(b.dmg, ux * 200, uy * 200, b.owner, w.name, { bullet: true, fx: b.x - ux * 30 }); projEnd(b, b.x, b.y); return;
+    case 'rocket': case 'seeker': case 'grenade': p.hurt(b.dmg, ux * 200, uy * 200, b.owner, w.name, { bullet: true, fx: b.x - ux * 30, path: projPath(b), tracer: w.tracer }); projEnd(b, b.x, b.y); return;
     case 'nade': b.vx *= -.4; b.vy = -Math.abs(b.vy) * .4; b.hit.add(p); setTimeout(() => b.hit.delete(p), 200); return;
     case 'mine': b.vx *= -.3; b.hit.add(p); return;
     case 'hole': activateHole(b); return;
-    case 'flame': b.hit.add(p); if (!(p.blocking && sgn(b.x - p.x) === p.face)) { p.burn = Math.max(p.burn, 2.6); p.lastHit = b.owner; p.lastHitT = G.t; p.lastW = w.name; p.hurt(w.dmg, ux * 60, -20, b.owner, w.name, { bullet: true, fx: b.x - ux * 30 }); } return;
-    case 'ice': p.hurt(b.dmg, ux * w.kb, uy * w.kb - 80, b.owner, w.name, { bullet: true, fx: b.x - ux * 30 }); if (!p.blocking && p.alive) { p.frozen = w.freeze; p.vx *= .3; Snd.freeze(); } debris(b.x, b.y, 10, '#bff4ff', 4, 300); b.dead = true; return;
+    case 'flame': b.hit.add(p); if (!(p.blocking && sgn(b.x - p.x) === p.face)) { p.burn = Math.max(p.burn, 2.6); p.lastHit = b.owner; p.lastHitT = G.t; p.lastW = w.name; p.hurt(w.dmg, ux * 60, -20, b.owner, w.name, { bullet: true, fx: b.x - ux * 30, path: projPath(b), tracer: w.tracer }); } return;
+    case 'ice': p.hurt(b.dmg, ux * w.kb, uy * w.kb - 80, b.owner, w.name, { bullet: true, fx: b.x - ux * 30, path: projPath(b), tracer: w.tracer }); if (!p.blocking && p.alive) { p.frozen = w.freeze; p.vx *= .3; Snd.freeze(); } debris(b.x, b.y, 10, '#bff4ff', 4, 300); b.dead = true; return;
   }
   // bullets / balls
-  p.hurt(b.dmg, ux * w.kb, uy * w.kb * .7 - w.kb * .18, b.owner, w.name, { bullet: true, fx: b.x - ux * 30 });
+  p.hurt(b.dmg, ux * w.kb, uy * w.kb * .7 - w.kb * .18, b.owner, w.name, { bullet: true, fx: b.x - ux * 30, path: projPath(b), tracer: w.tracer });
   sparks(b.x, b.y, Math.atan2(uy, ux), .5, 4, 200, 600, '#fff', .2);
   if (b.pierce > 0) { b.pierce--; b.hit.add(p); } else b.dead = true;
 }
@@ -1902,7 +1903,7 @@ function holePull(b, dt) {
 
 // ---------------- hitscan / beams / tesla ----------------
 function hitscan(owner, x, y, ang, w, depth) {
-  const R = 3600, x2 = x + Math.cos(ang) * R, y2 = y + Math.sin(ang) * R;
+  const R = 3600, x2 = x + Math.cos(ang) * R, y2 = y + Math.sin(ang) * R, kc0 = G.kc;
   let tW = 1, wh = null;
   if (!w.wallPierce) { wh = rayWalls(x, y, x2, y2); if (wh) tW = wh.t; }
   const hits = [];
@@ -1913,12 +1914,13 @@ function hitscan(owner, x, y, ang, w, depth) {
     if (n <= 0) break;
     const hx = x + (x2 - x) * h.t, hy = y + (y2 - y) * h.t;
     if (h.p.reflects() && depth < 2) { endT = h.t; sparks(hx, hy, ang + Math.PI, .6, 16, 300, 900, '#fff'); Snd.parry(); popText(h.p.x, h.p.y - 100, 'PARRY!', '#fff', 22); hitscan(h.p, hx - Math.cos(ang) * 10, hy - Math.sin(ang) * 10, h.p.aim, w, depth + 1); n = 0; break; }
-    h.p.hurt(w.dmg, Math.cos(ang) * w.kb, Math.sin(ang) * w.kb * .6 - w.kb * .2, owner, w.name, { bullet: true, fx: x });
+    h.p.hurt(w.dmg, Math.cos(ang) * w.kb, Math.sin(ang) * w.kb * .6 - w.kb * .2, owner, w.name, { bullet: true, fx: x, path: [[x, y], [hx, hy]], tracer: w.tracer });
     sparks(hx, hy, ang, .4, 10, 300, 900, '#fff', .25);
     n--; if (n <= 0) endT = h.t;
   }
   for (const B of G.tgts) if (B.alive() && owner !== B.o) { const tb = segCircle(x, y, x2, y2, B.x, B.y, B.r); if (tb !== null && tb <= endT) { B.hit(w.dmg, owner, Math.cos(ang) * (w.kb || 300) * 1.4, Math.sin(ang) * (w.kb || 300) * 1.4); sparks(x + (x2 - x) * tb, y + (y2 - y) * tb, ang + Math.PI, .8, 12, 200, 700, '#fff'); if (!w.pierce) endT = tb; } }
   const ex = x + (x2 - x) * endT, ey = y + (y2 - y) * endT;
+  if (!kc0 && G.kc) return;   // the kill cam draws this shot itself
   G.tracers.push({ x1: x, y1: y, x2: ex, y2: ey, life: w.id === 'rail' ? .5 : .28, t: w.id === 'rail' ? .5 : .28, col: w.tracer, w: w.id === 'rail' ? 10 : 5 });
   if (w.id === 'rail') { for (let i = 0; i < 40; i++) { const k = Math.random(); part(lerp(x, ex, k), lerp(y, ey, k), rand(-40, 40), rand(-40, 40), rand(.3, .7), rand(2, 4), '#9ff6ff', 'dot', { add: true }); } light(x, y, 200, '#6af0ff', .2, 1); }
   if (wh && endT === tW && !w.wallPierce) { sparks(ex, ey, Math.atan2(wh.ny, wh.nx), 1, 14, 200, 800, '#fff', .35); smoke(ex, ey, 3, '#999', 10, .8); light(ex, ey, 80, '#fff', .08); hitObj(wh.obj, !!wh.prop, w.dmg, ex, ey, Math.cos(ang) * 1200, Math.sin(ang) * 1200, owner); if (!wh.prop) addDecal(ex - wh.nx * 3, ey - wh.ny * 3, 4, 'rgba(0,0,0,.8)', 1); }
@@ -3029,6 +3031,115 @@ function mixHex(a, b, t) { const A = hexRgb(a), B = hexRgb(b); return '#' + [0, 
 })();
 
 // ================================================================
+//  v11: cinematic kill cam. When a hit would make the deciding kill,
+//  the hit is held back: time nearly stops and the camera rides the
+//  bullet (or fist / blade) along its path into the victim, then the
+//  hit lands with the full impact frame.
+// ================================================================
+const PHIST = new WeakMap();   // projectile -> recent positions (kept out of the network snapshot)
+function projTrack(b) {
+  let h = PHIST.get(b); if (!h) { h = { pts: [[b.x, b.y]], t: 0 }; PHIST.set(b, h); }
+  if (b.t - h.t >= .016) { h.t = b.t; h.pts.push([b.x, b.y]); if (h.pts.length > 90) h.pts.shift(); }
+}
+function projPath(b) { const h = PHIST.get(b), pts = h ? h.pts.slice() : []; pts.push([b.x, b.y]); return pts; }
+function kcWants(v, src, dmg, o) {
+  if (!SET.killcam || G.kc || G.attract || o.kc || o.explosion || (o.burn && !o.path)) return false;
+  if (!src || !src.isPlayer || src === v || !src.alive || v.titan || v.blocking) return false;
+  if (!(o.path || o.melee)) return false;
+  if (G.mode !== 'versus' || G.state !== 'play') return false;
+  const d = dmg * (v.frozen > 0 ? 1.5 : 1); if (v.hp - d > 0) return false;
+  if (SET.killcam === 'every') return true;
+  return G.players.filter(p => p.alive).length === 2;   // the round-deciding kill
+}
+function thinPath(pts, max) {
+  if (pts.length <= max) return pts; const out = [];
+  for (let i = 0; i < max; i++) out.push(pts[Math.round(i * (pts.length - 1) / (max - 1))]);
+  return out;
+}
+function startKillCam(v, src, o, apply) {
+  let path;
+  if (o.melee) { // from behind the attacker's shoulder, through the strike, into the victim
+    const sh = src.joints[1], f = src.face || 1, vx = v.x, vy = v.y - 50;
+    path = [[sh.x - f * 70, sh.y - 30], [sh.x, sh.y], [lerp(sh.x, vx, .6), lerp(sh.y, vy, .6) - 10], [vx, vy]];
+  } else path = thinPath(o.path, 40);
+  // drop points that sit on top of each other, keep at least a short run-up
+  const P = [path[0]]; for (const q of path) { const l = P[P.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 2) P.push(q); }
+  if (P.length < 2) { const e = P[0], a = Math.atan2(v.y - 50 - e[1], v.x - e[0]); P.unshift([e[0] - Math.cos(a) * 120, e[1] - Math.sin(a) * 120]); }
+  const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const total = cum[cum.length - 1] || 1;
+  G.kc = { path: P, cum, total, t: 0, dur: o.melee ? .85 : clamp(.55 + total / 1400, .75, 1.6), apply, col: o.melee ? '#ffffff' : (o.tracer || '#ffe9a0'), melee: !!o.melee, victim: v };
+  Snd.whoosh();
+  kcSync();
+}
+function kcPos(k) {
+  const u = clamp(k.t / k.dur, 0, 1), s = (k.melee ? u * u * (3 - 2 * u) : 1 - Math.pow(1 - u, 1.6)) * k.total;
+  let i = 1; while (i < k.cum.length - 1 && k.cum[i] < s) i++;
+  const a = k.path[i - 1], b = k.path[i], seg = (k.cum[i] - k.cum[i - 1]) || 1, f = clamp((s - k.cum[i - 1]) / seg, 0, 1);
+  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), ang: Math.atan2(b[1] - a[1], b[0] - a[0]), i, s };
+}
+// host: advance in real time; returns true while the world should crawl
+function kcUpdate(rdt) {
+  const k = G.kc; if (!k) return false;
+  k.t += rdt;
+  if (k.t >= k.dur || !k.victim.alive) { G.kc = null; G.kcView = null; if (k.victim.alive) k.apply(); return false; }
+  kcSync(); return true;
+}
+function kcSync() {
+  const k = G.kc; if (!k) { G.kcView = null; return; }
+  const p = kcPos(k);
+  G.kcView = { x: Math.round(p.x), y: Math.round(p.y), ang: +p.ang.toFixed(2), col: k.col, melee: k.melee, u: +(k.t / k.dur).toFixed(3), path: k.path.slice(0, p.i).map(q => [Math.round(q[0]), Math.round(q[1])]).concat([[Math.round(p.x), Math.round(p.y)]]) };
+}
+// drawn in world space
+function drawKillCam(g) {
+  const v = G.kcView; if (!v) return;
+  const P = v.path; if (!P || P.length < 2) return;
+  g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.lineJoin = 'round';
+  // the trail it leaves behind
+  for (const [w, a] of [[16, .12], [7, .3], [2.5, .9]]) {
+    g.strokeStyle = a > .5 ? '#ffffff' : v.col; g.globalAlpha = a; g.lineWidth = w;
+    g.beginPath(); g.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) g.lineTo(P[i][0], P[i][1]); g.stroke();
+  }
+  // air rings along the bullet's path
+  if (!v.melee) { g.globalAlpha = .35; g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; let acc = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]), a = Math.atan2(P[i][1] - P[i - 1][1], P[i][0] - P[i - 1][0]); acc += d; if (acc > 70 && i < P.length - 1) { acc = 0; g.save(); g.translate(P[i][0], P[i][1]); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 4, 13, 0, 0, TAU); g.stroke(); g.restore(); } } }
+  g.globalAlpha = 1;
+  glow(g, v.x, v.y, v.melee ? 70 : 46, v.col, .8);
+  g.globalCompositeOperation = 'source-over';
+  g.translate(v.x, v.y); g.rotate(v.ang);
+  if (v.melee) { // a white strike streak
+    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(14, 0); g.lineTo(-30, -6); g.lineTo(-44, 0); g.lineTo(-30, 6); g.closePath(); g.fill();
+  } else { // a stretched bullet with a hot core
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(0, 0, 12, 4.5, 0, 0, TAU); g.fill();
+    g.fillStyle = v.col; g.beginPath(); g.ellipse(-2, 0, 11, 3.5, 0, 0, TAU); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(3, 0, 5, 2, 0, 0, TAU); g.fill();
+  }
+  g.restore();
+}
+// drawn in screen space: letterbox, darkened edges, speed lines and a label
+let kcA = 0;
+function drawKillCamOverlay(rdt) {
+  kcA = G.kcView ? Math.min(1, kcA + rdt * 6) : Math.max(0, kcA - rdt * 4);
+  if (kcA <= 0) return;
+  const v = G.kcView, h = VH * .11 * kcA;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const gr = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .25, VW / 2, VH / 2, Math.max(VW, VH) * .7);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,' + (.55 * kcA) + ')'); ctx.fillStyle = gr; ctx.fillRect(0, 0, VW, VH);
+  if (v) { // speed lines streaming past the camera
+    ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.globalAlpha = .22 * kcA; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+    const r = mulberry((Math.floor((performance.now() / 1000) * 30) | 0) + 7);
+    for (let i = 0; i < 22; i++) { const a = v.ang + Math.PI + (r() - .5) * 1.4, d0 = Math.min(VW, VH) * (.32 + r() * .2), d1 = d0 + 90 + r() * 200; ctx.beginPath(); ctx.moveTo(Math.cos(a) * d0, Math.sin(a) * d0); ctx.lineTo(Math.cos(a) * d1, Math.sin(a) * d1); ctx.stroke(); }
+    ctx.restore();
+  }
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, h); ctx.fillRect(0, VH - h, VW, h);
+  if (v) {
+    ctx.globalAlpha = kcA; ctx.font = '900 16px "Segoe UI",sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    if (Math.floor((performance.now() / 1000) * 3) % 2 === 0) { ctx.fillStyle = '#ff3c3c'; ctx.beginPath(); ctx.arc(28, h / 2, 6, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#ffffff'; ctx.fillText('KILL CAM', 42, h / 2);
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(VW - 220, h / 2 - 2, 180, 4); ctx.fillStyle = '#ffffff'; ctx.fillRect(VW - 220, h / 2 - 2, 180 * v.u, 4);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ================================================================
 //  RENDERING
 // ================================================================
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -3498,6 +3609,8 @@ function updateCamera(rdt) {
   const hw = VW / z / 2, hh = VH / z / 2;
   cx = (m.W + 240) > hw * 2 ? clamp(cx, -120 + hw, m.W + 120 - hw) : m.W / 2;
   cy = (m.H + 200) > hh * 2 ? clamp(cy, -150 + hh, m.H + 50 - hh) : m.H / 2 - 25;
+  const kv = G.kcView;
+  if (kv && !G.snapCam) { const kz = Math.max(fit, Math.min(VW / 640, VH / 390)), k = 1 - Math.exp(-9 * rdt); G.cam.z = lerp(G.cam.z, kz, k); G.cam.x = lerp(G.cam.x, kv.x, k); G.cam.y = lerp(G.cam.y, kv.y, k); return; }
   if (G.snapCam) { G.cam.x = cx; G.cam.y = cy; G.cam.z = z; G.snapCam = false; return; }
   const kz = 1 - Math.exp(-3.2 * rdt), kp = 1 - Math.exp(-5 * rdt);
   G.cam.z = lerp(G.cam.z, z, kz); G.cam.x = lerp(G.cam.x, cx, kp); G.cam.y = lerp(G.cam.y, cy, kp);
@@ -3507,6 +3620,7 @@ function updateCamera(rdt) {
 function worldTransform(extra) {
   const c = G.cam, sh = G.trauma * G.trauma * 26, sx = rand(-sh, sh), sy = rand(-sh, sh);
   ctx.setTransform(DPR * c.z, 0, 0, DPR * c.z, DPR * (VW / 2 - c.x * c.z + sx), DPR * (VH / 2 - c.y * c.z + sy));
+  if (G.kcView) { ctx.translate(c.x, c.y); ctx.rotate(-.035); ctx.translate(-c.x, -c.y); }
   if (G.trauma > .3) { ctx.translate(c.x, c.y); ctx.rotate(rand(-1, 1) * G.trauma * G.trauma * .025); ctx.translate(-c.x, -c.y); }
 }
 function render(rdt) {
@@ -3539,6 +3653,7 @@ function render(rdt) {
   if (!G.noFig) for (const p of G.players) if (p.alive && !p.reform) drawPlayer(ctx, p);
   drawBoss(ctx, G.boss);
   for (const b of G.projs) drawProj(ctx, b);
+  drawKillCam(ctx);
   // additive pass
   ctx.globalCompositeOperation = 'lighter';
   for (const t of G.tracers) { const k = t.life / t.t; ctx.lineCap = 'round'; ctx.strokeStyle = t.col; ctx.globalAlpha = k * .55; ctx.lineWidth = t.w * k * 1.8; ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke(); ctx.globalAlpha = k; ctx.strokeStyle = '#fff'; ctx.lineWidth = t.w * k * .5; ctx.stroke(); }
@@ -3963,6 +4078,7 @@ function drawAnnouncements(rdt) {
     const s = G.slide; s.t += rdt; const k = easeInOut(clamp(s.t / .75, 0, 1));
     if (k >= 1) G.slide = null; else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(s.img, -k * cv.width, 0); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(cv.width * (1 - k) - 14, 0, 14, cv.height); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
   }  drawReform(rdt);
+  drawKillCamOverlay(rdt);
 
 }
 function easeInOut(t) { return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
@@ -3979,7 +4095,7 @@ function nextMapDef() {
 function resetWorld(def) {
   G.map = loadMap(def); PIDX = new Map(G.map.plats.map((p, i) => [p, i])); G.projs = []; G.parts = []; G.tracers = []; G.bolts = []; G.decals = []; G.items = []; G.rags = []; G.lights = []; G.pops = [];
   G.props = (def.props || []).map(([k, x, y]) => makeProp(k, x, y));
-  G.slow = 0; G.timeScale = 1; G.hitstop = 0; G.trauma = 0; G.impact = 0; G.killcam = null; G.roundOver = 0; G.crateT = 1.2; G.feed = []; G.boss = null; G.card = null; G.quip = null; G.bossBanner = null; G.bombs = []; G.tgts = []; G.winLine = null; G.titanBanner = null; G.coreT = -1; G.bombT = -1; G.coreCd = null;
+  G.slow = 0; G.timeScale = 1; G.hitstop = 0; G.trauma = 0; G.impact = 0; G.killcam = null; G.kc = null; G.kcView = null; G.roundOver = 0; G.crateT = 1.2; G.feed = []; G.boss = null; G.card = null; G.quip = null; G.bossBanner = null; G.bombs = []; G.tgts = []; G.winLine = null; G.titanBanner = null; G.coreT = -1; G.bombT = -1; G.coreCd = null;
   const raw = shuffle(def.spawns.slice()), sp = [];
   for (const s of raw) { const q = safeSpawn(s[0], s[1], sp); if (q) sp.push(q); }
   if (!sp.length) sp.push(...raw.map(s => s.slice()));
@@ -4110,9 +4226,10 @@ function frame(now) {
     // input
     for (const p of G.players) { if (p.cpu) aiThink(p, rdt); p.poll(); }
     if (G.impact > 0) { G.impact -= rdt; if (G.impact <= 0) G.impact = 0; } G.impactCd = Math.max(0, (G.impactCd || 0) - rdt);
+    const kcOn = kcUpdate(rdt);
     if (G.hitstop > 0) G.hitstop -= rdt;
     else {
-      if (G.slow > 0) { G.slow -= rdt; const k = clamp(G.slow / .35, 0, 1); G.timeScale = lerp(1, G.slowAmt, k); } else G.timeScale = 1;
+      if (kcOn) G.timeScale = .025; else if (G.slow > 0) { G.slow -= rdt; const k = clamp(G.slow / .35, 0, 1); G.timeScale = lerp(1, G.slowAmt, k); } else G.timeScale = 1;
       acc += rdt * G.timeScale; let n = 0;
       while (acc >= STEP && n < 10) { step(STEP); acc -= STEP; n++; }
       if (n >= 10) acc = 0;
@@ -4278,6 +4395,7 @@ function buildSettings() {
     ['Crate drops', 'How often weapon crates fall from the sky', 'crate', [[.55, 'RARE'], [1, 'NORMAL'], [1.7, 'FREQUENT'], [3, 'CHAOS']]],
     ['CPU skill', '', 'cpu', [[0, 'EASY'], [1, 'NORMAL'], [2, 'HARD']]],
     ['Slow-motion kills', 'Bullet-time on every kill, kill-cam on the last one', 'slowmo', [[true, 'ON'], [false, 'OFF']]],
+    ['Kill cam', 'Slow-motion camera that rides the bullet, fist or blade into the kill', 'killcam', [['final', 'FINAL KILL'], ['every', 'EVERY KILL'], [false, 'OFF']]],
     ['Impact frames', 'Ink-style black & white flash frames on kills and huge hits (turn off if sensitive to flashing)', 'impact', [[true, 'HARD'], ['soft', 'SOFT'], [false, 'OFF']]],
     ['Screen shake', '', 'shake', [[0, 'OFF'], [.5, 'LOW'], [1, 'NORMAL'], [1.6, 'WILD']]],
     ['Effects detail', 'Particles, weather and paint splatter', 'fx', [[0, 'LOW'], [1, 'HIGH']]],
@@ -4410,7 +4528,7 @@ function netReplay(evs) {
 }
 
 // ---------- snapshots ----------
-const NET_GKEYS = ['state', 'cd', 'round', 'mode', 't', 'roundOver', 'endT', 'slow', 'slowAmt', 'timeScale', 'killcam', 'banner', 'card', 'quip', 'bossBanner', 'titanBanner', 'winLine', 'feed', 'coreCd', 'tag', 'boss', 'bombs', 'trans', 'flash', 'flashCol', 'winner', 'bossLevel', 'tracers', 'bolts', 'paused'];
+const NET_GKEYS = ['kcView', 'state', 'cd', 'round', 'mode', 't', 'roundOver', 'endT', 'slow', 'slowAmt', 'timeScale', 'killcam', 'banner', 'card', 'quip', 'bossBanner', 'titanBanner', 'winLine', 'feed', 'coreCd', 'tag', 'boss', 'bombs', 'trans', 'flash', 'flashCol', 'winner', 'bossLevel', 'tracers', 'bolts', 'paused'];
 const NET_MAPARR = ['saws', 'lasers', 'geysers', 'hangers', 'balls', 'crushers', 'strikes'];
 function netBuildSnap(full) {
   const m = G.map, s = { t: 's', seq: ++NET.seq, map: m.def.id, roster: G.players.map(p => [p.idx, p.name, p.slot.color, p.cpu ? 1 : 0, p.score]) };
