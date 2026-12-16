@@ -110,6 +110,14 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
 .nameRow input{font:inherit;font-weight:800;font-size:17px;width:190px;text-align:center;padding:8px;border-radius:5px;border:2px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#ffc81e;letter-spacing:.06em}
 .nameRow input:focus{outline:none;border-color:#ffc81e}
 .btn.quick{background:linear-gradient(180deg,#3fd07a,#178a45);border-color:#a8ffc8;box-shadow:0 6px 0 #0b4a24,0 0 34px rgba(60,220,120,.3)}
+.roomGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+@media (max-width:760px){.roomGrid{grid-template-columns:repeat(3,1fr)}}
+.room{pointer-events:auto;cursor:pointer;font:inherit;color:#fff;text-align:left;padding:10px 12px;border-radius:8px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+.room b{font-weight:900;letter-spacing:.08em;font-size:15px}.room .rp{font-weight:900;color:#9fe8ff}
+.room small{grid-column:1/3;font-size:11px;opacity:.6;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room:hover{border-color:#ffc81e;background:rgba(255,200,30,.12)}
+.room.busy{border-color:rgba(60,220,120,.55);background:rgba(60,220,120,.1)}.room.busy small{opacity:.85}
+.room.full{opacity:.45;cursor:not-allowed}
 .locker{display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center}
 .locker canvas{width:260px;height:260px;border-radius:10px;background:radial-gradient(circle at 50% 70%,rgba(255,255,255,.09),rgba(0,0,0,.3))}
 .lockRows{display:flex;flex-direction:column;gap:14px;min-width:300px}
@@ -139,7 +147,7 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
    <div class="menuCol">
     <button class="btn primary" data-mode="solo"><span>SOLO VS BOTS</span></button>
     <button class="btn quick" id="quickBtn"><span>QUICK JOIN</span></button>
-    <div class="menuRow2"><button class="btn" id="hostBtn"><span>HOST ONLINE</span></button><button class="btn" data-go="scrJoin"><span>JOIN BY CODE</span></button></div>
+    <div class="menuRow2"><button class="btn" id="roomsBtn"><span>ONLINE ROOMS</span></button><button class="btn" id="hostBtn"><span>PRIVATE ROOM</span></button></div>
     <div class="menuRow3"><button class="btn" data-mode="cage"><span>CAGE FIGHT</span></button><button class="btn" data-mode="tag"><span>TAG</span></button><button class="btn" data-mode="boss"><span>BOSS FIGHT</span></button></div>
     <div class="menuRow"><button class="btn small" data-go="scrWeapons"><span>WEAPONS</span></button><button class="btn small" data-go="scrMaps"><span>STAGES</span></button><button class="btn small" data-go="scrSettings"><span>SETTINGS</span></button><button class="btn small" data-go="scrControls"><span>CONTROLS</span></button><button class="btn small" id="fsBtn"><span>FULLSCREEN</span></button></div>
    </div>
@@ -159,6 +167,11 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
   <h2>LOCKER</h2><div class="hint" id="lockHint">Mix and match: 20 hats, 20 outfits and 20 pairs of shoes.</div>
   <div class="locker"><canvas id="lockCv" width="520" height="520"></canvas><div class="lockRows" id="lockRows"></div></div>
   <div class="row"><button class="btn small" id="lockRand"><span>RANDOM</span></button><button class="btn small" id="lockClear"><span>CLEAR</span></button><div class="grow"></div><button class="btn small" id="lockDone"><span>DONE</span></button></div>
+ </div></div>
+ <div class="screen" id="scrRooms"><div class="panel" style="width:min(980px,95vw)">
+  <h2>ONLINE ROOMS</h2><div class="hint" id="roomsNote">Loading rooms…</div>
+  <div class="roomGrid" id="roomGrid"></div>
+  <div class="row"><button class="btn small" data-go="scrMain"><span>BACK</span></button><div class="grow"></div><button class="btn small" id="hostBtn2"><span>PRIVATE ROOM (CODE)</span></button><button class="btn small" data-go="scrJoin"><span>JOIN BY CODE</span></button></div>
  </div></div>
  <div class="screen" id="scrJoin"><div class="panel" style="width:min(560px,94vw)">
   <h2>JOIN ONLINE</h2><div class="hint">Ask the host for their 5-letter room code (or just open their invite link).</div>
@@ -4514,7 +4527,7 @@ function buildSlots() {
   const el = $('slots'); el.innerHTML = ''; previews = [];
   netLobbyBroadcast();
   $('scrPlayers').classList.toggle('netOn', NET.role === 'host');
-  const nb = $('netBar'); if (nb) { nb.style.display = NET.role === 'host' ? '' : 'none'; if (NET.role === 'host') { $('netCode').textContent = NET.code; $('netLink').value = netShareLink(); $('pubBtn').querySelector('span').textContent = NET.public ? 'PUBLIC: ON' : 'PUBLIC: OFF'; } }
+  const nb = $('netBar'); if (nb) { nb.style.display = NET.role === 'host' ? '' : 'none'; if (NET.role === 'host') { $('netCode').textContent = NET.code; $('netLink').value = netShareLink(); $('pubBtn').querySelector('span').textContent = NET.public ? 'PUBLIC: ON' : 'PUBLIC: OFF'; $('pubBtn').style.display = NET.srvRoom ? 'none' : ''; $('netCode').textContent = NET.srvRoom ? 'ROOM ' + NET.srvRoom : NET.code; } }
   $('startBtn').querySelector('span').textContent = NET.role === 'host' ? 'START ONLINE MATCH' : 'FIGHT!';
   const mh = $('modeHint'); if (mh) mh.textContent = MODE_HINT[SET.mode || 'versus'] || MODE_HINT.versus;
   const ms = $('modeSeg'); if (ms) { ms.innerHTML = ''; [['versus', 'VERSUS'], ['cage', 'CAGE FIGHT'], ['tag', 'TAG'], ['boss', 'BOSS FIGHT (CO-OP)']].forEach(([v, l]) => { const b = document.createElement('button'); b.textContent = l; if ((SET.mode || 'versus') === v) b.className = 'on'; b.onclick = () => { SET.mode = v; saveSet(); Snd.ui(); buildSlots(); }; ms.appendChild(b); }); }
@@ -4702,7 +4715,8 @@ $('lockerBtn').onclick = () => { Snd.ui(); openLocker(0, 'scrMain'); };
 { const mn = $('mainName'); mn.value = SET.slots[0].name || SET.netName || '';
   mn.oninput = () => { const v = mn.value.replace(/[^\w \-.!?]/g, '').slice(0, 12); SET.slots[0].name = v.trim(); SET.netName = v.trim(); $('joinName').value = v.trim(); saveSet(); };
 }
-$('quickBtn').onclick = () => { Snd.ui(); quickJoin(); };
+$('quickBtn').onclick = () => { Snd.ui(); roomsQuick(); };
+$('roomsBtn').onclick = () => { Snd.ui(); roomsShow(); };
 $('pubBtn').onclick = () => { Snd.ui(); NET.public = !NET.public; relayAnnounce(); buildSlots(); };
 
 // ================================================================
@@ -4812,7 +4826,7 @@ function netBuildSnap(full) {
   mm.plats = pl; s.m = mm; s.ev = NET.ev; NET.ev = [];
   return s;
 }
-function netSendAll(o) { const js = JSON.stringify(o); for (const c of NET.conns) if (c.open) try { c.send(js); } catch (e) { } }
+function netSendAll(o) { const js = JSON.stringify(o); if (srvBroadcast(js)) return; for (const c of NET.conns) if (c.open) try { c.send(js); } catch (e) { } }
 function netHostTick(rdt) {
   if (NET.role === 'host') { const now = performance.now(); for (const c of NET.conns.slice()) { const I = NET.inputs[c.slot]; if (I && now - I.lastT > 6000) netDropConn(c); } }
   if (NET.role !== 'host' || !NET.started || !G.map || G.attract) return;
@@ -4987,7 +5001,7 @@ function netInputFor(p) {
   if (I.pj) { p.jumpBuf = .13; I.pj = 0; } if (I.pa) { p.atkBuf = .14; I.pa = 0; } if (I.pt) { p.thrBuf = .35; I.pt = 0; }
   return Object.assign(readInput(''), I.s);
 }
-function netShareLink() { return location.origin + location.pathname + '#join=' + NET.code; }
+function netShareLink() { return location.origin + location.pathname + (NET.srvRoom ? '#room=' + NET.srvRoom : '#join=' + NET.code); }
 
 // ---------- client side ----------
 function netJoin(code, name) {
@@ -5038,7 +5052,7 @@ function netJoinP2P(code, name, relayReached) {
 }
 function netClientMsg(m) {
   if (m.t === 'lobby') { NET.lobby = m; NET.mySlot = m.you; if (!NET.started) { renderClientLobby(); if (curScreen !== 'scrLobby') showScreen('scrLobby'); } }
-  else if (m.t === 'bye') { netKicked('The host left the room.'); }
+  else if (m.t === 'bye') { if (!NET.srvRoom) netKicked('The host left the room.'); }   // in a server room everyone rejoins instead
   else if (m.t === 'po') { const r = performance.now() - m.ts; NET.ping = NET.ping ? Math.round(lerp(NET.ping, r, .4)) : Math.round(r); }
   else if (m.t === 'full') { netKicked('That room is full (4 fighters max).'); }
   else if (m.t === 'start') { NET.mySlot = m.slot ?? NET.mySlot; netClientStart(); }
@@ -5052,13 +5066,14 @@ function netClientStart() {
 }
 function renderClientLobby() {
   const L = NET.lobby, el = $('lobbyList'); if (!el || !L) return;
-  $('lobbyCode').textContent = L.code; $('lobbyMode').textContent = { versus: 'VERSUS', cage: 'CAGE FIGHT', tag: 'TAG', boss: 'BOSS FIGHT (CO-OP)' }[L.mode] || 'VERSUS';
+  $('lobbyCode').textContent = String(L.code).replace(/^R(\d+)$/, '$1'); $('lobbyMode').textContent = { versus: 'VERSUS', cage: 'CAGE FIGHT', tag: 'TAG', boss: 'BOSS FIGHT (CO-OP)' }[L.mode] || 'VERSUS';
   el.innerHTML = L.slots.map((s, i) => s.m === 'off' ? '' : `<div class="lob" style="--c:${COLORS[s.c].c}"><b></b>${esc(s.n || 'Friend')}${i === L.you ? ' <i>(YOU)</i>' : ''}<span>${s.m === 'host' ? 'HOST' : s.m === 'cpu' ? 'BOT' : 'ONLINE'}</span></div>`).join('');
 }
 function netKicked(msg) { netLeave(); startAttract(); showScreen('scrJoin'); netSetStatus(msg, true); }
 function netLeave(quiet) {
   if (NET.role === 'host' && NET.listed) relayAnnounce(true);
   if (NET.autoT) { clearTimeout(NET.autoT); NET.autoT = null; } NET.quick = false; NET.public = false; NET.quickNext = null;
+  { const w = NET.srvWs; NET.srvWs = null; NET.srvRoom = null; if (w) setTimeout(() => { try { w.close(1000); } catch (e) { } }, 200); }
   if (NET.role === 'host') { netSendAll({ t: 'bye' }); SET.slots.forEach(s => { if (s.mode === 'net') { s.mode = 'off'; s.netId = null; } }); saveSet(); }
   for (const c of NET.conns) try { c.close(); } catch (e) { }
   try { if (NET.host) { if (NET.host.open) NET.host.send(JSON.stringify({ t: 'bye' })); const h = NET.host; setTimeout(() => { try { h.close(); } catch (e) { } }, 150); } } catch (e) { }
@@ -5261,13 +5276,128 @@ function quickJoin() {
     next();
   });
 }
+// ================================================================
+//  ONLINE ROOMS: 20 fixed rooms on our own server (Cloudflare).
+//  Everyone connects straight to the server; the first player in a
+//  room hosts the match and the server passes messages along.
+// ================================================================
+const ROOM_SRV = (new URLSearchParams(location.search).get('rooms') || 'https://ragdoll-rumble-rooms.REPLACE.workers.dev').replace(/\/$/, '');
+const ROOM_N = 20;
+const ROOM_WS = ROOM_SRV.replace(/^http/, 'ws') + '/ws';
+// a link to one friend, seen from the host (behaves like a PeerJS DataConnection)
+class SrvConn {
+  constructor(ws, id) { this.ws = ws; this.id = id; this.peer = 'srv-' + id; this.open = false; this.h = {}; this.relay = true; this.srv = true; this.closed = false; }
+  on(ev, fn) { (this.h[ev] || (this.h[ev] = [])).push(fn); return this; }
+  emit(ev, a) { for (const f of this.h[ev] || []) try { f(a); } catch (e) { console.error(e); } }
+  send(t) { if (!this.closed && this.ws.readyState === 1) this.ws.send(this.id + '|' + t); }
+  close() { if (this.closed) return; this.send('{"t":"bye"}'); this.closed = true; this.open = false; this.emit('close'); }
+  remoteClosed() { if (this.closed) return; this.closed = true; this.open = false; this.emit('close'); }
+}
+// the link to the host, seen from a friend
+class SrvHostConn {
+  constructor(ws) { this.ws = ws; this.peer = 'srv-host'; this.open = false; this.h = {}; this.relay = true; this.srv = true; this.closed = false; }
+  on(ev, fn) { (this.h[ev] || (this.h[ev] = [])).push(fn); return this; }
+  emit(ev, a) { for (const f of this.h[ev] || []) try { f(a); } catch (e) { console.error(e); } }
+  send(t) { if (!this.closed && this.ws.readyState === 1) this.ws.send(t); }
+  close() { if (this.closed) return; this.closed = true; this.open = false; try { this.ws.close(1000); } catch (e) { } this.emit('close'); }
+  remoteClosed() { if (this.closed) return; this.closed = true; this.open = false; this.emit('close'); }
+}
+// one message to the server reaches every friend
+function srvBroadcast(js) {
+  const ws = NET.srvWs; if (!ws || ws.readyState !== 1 || NET.role !== 'host') return false;
+  if (NET.conns.some(c => c.open && !c.srv)) return false;
+  ws.send('*|' + js); return true;
+}
+function srvMeta() {
+  const ws = NET.srvWs; if (!ws || ws.readyState !== 1 || NET.role !== 'host') return;
+  const humans = 1 + SET.slots.filter(s => s.mode === 'net').length;
+  ws.send('@meta|' + JSON.stringify({ n: (SET.slots[0].name || 'Host').slice(0, 12), s: NET.started ? 1 : 0, m: SET.mode || 'versus', h: humans, f: SET.slots.filter((s, i) => i > 0 && s.mode === 'off').length }));
+}
+setInterval(srvMeta, 2000);
+function roomJoin(r, opts = {}) {
+  const name = (SET.slots[0].name || SET.netName || '').trim();
+  netLeave(true); NET.srvRoom = r; netSetStatus('Connecting to Room ' + r + '…');
+  if (curScreen !== 'scrRooms' && curScreen !== 'scrJoin') showScreen('scrJoin');
+  let ws; try { ws = new WebSocket(ROOM_WS + '?room=' + r); } catch (e) { netSetStatus('Could not reach the game server.', true); return; }
+  NET.srvWs = ws; const myWs = ws; let role = null, hc = null; const conns = new Map();
+  const giveUp = setTimeout(() => { if (!role && NET.srvWs === myWs) { try { ws.close(); } catch (e) { } NET.srvWs = null; netSetStatus("Can't reach the game server right now. Try again in a moment.", true); if (opts.onFail) opts.onFail(); } }, 6000);
+  ws.onmessage = e => {
+    if (NET.srvWs !== myWs) return; const m = String(e.data);
+    if (m.startsWith('@role|')) {
+      clearTimeout(giveUp); const [, rl, id] = m.split('|'); role = rl; NET.srvId = id;
+      if (rl === 'host') {
+        NET.role = 'host'; NET.code = 'R' + r; NET.inputs = {}; NET.quick = true; NET.public = false; NET.hostOpen = true;
+        SET.slots.forEach((s, i) => { if (i === 0) s.mode = 'kb'; else s.mode = 'off'; }); if (SET.mode === 'boss') SET.mode = 'versus'; saveSet();
+        showScreen('scrPlayers'); netSetStatus('You are hosting Room ' + r + '. The match starts 5 s after someone joins (or press START).'); srvMeta();
+      } else {
+        NET.role = 'client'; NET.code = 'R' + r; hc = new SrvHostConn(ws); NET.host = hc; netWireClient(hc, name, NET.code); hc.open = true; hc.emit('open');
+        if (curScreen !== 'scrLobby') showScreen('scrJoin');
+      }
+      return;
+    }
+    if (m === '@full') { clearTimeout(giveUp); netSetStatus('Room ' + r + ' is full. Pick another room.', true); if (opts.onFail) opts.onFail(); return; }
+    if (m === '@hostleft') {   // the host left: everyone comes back to the room and the first one in hosts
+      NET.srvWs = null; netSetStatus('The host left. Rejoining Room ' + r + '…');
+      roomRejoin(r); return;
+    }
+    if (m === '@pong') return;
+    if (role === 'client') { if (hc) hc.emit('data', m); return; }
+    if (role === 'host') {
+      const bar = m.indexOf('|'); if (bar < 1) return; const id = m.slice(0, bar), body = m.slice(bar + 1);
+      if (body === '__open') { const c = new SrvConn(ws, id); conns.set(id, c); netAccept(c); setTimeout(() => { c.open = true; c.emit('open'); }, 0); return; }
+      const c = conns.get(id); if (!c) return;
+      if (body === '__bye') { conns.delete(id); c.remoteClosed(); return; }
+      c.emit('data', body);
+    }
+  };
+  ws.onclose = ev => {
+    clearTimeout(giveUp);
+    if (NET.srvWs !== myWs) return; NET.srvWs = null;
+    if (role === 'client' && hc) { if (ev.code === 4000) roomRejoin(r); else hc.remoteClosed(); return; }
+    if (role === 'host') { for (const c of conns.values()) c.remoteClosed(); netSetStatus('Lost the connection to the game server.', true); return; }
+    if (!role) { netSetStatus("Can't reach the game server right now. Try again in a moment.", true); if (opts.onFail) opts.onFail(); }
+  };
+}
+function roomRejoin(r) {
+  if (NET.rejoining) return; NET.rejoining = true; NET.srvWs = null;
+  setTimeout(() => { NET.rejoining = false; if (NET.srvRoom !== r) return; if (!G.attract) startAttract(); showScreen('scrJoin'); NET.srvRoom = r; roomJoin(r); netSetStatus('The host left. Rejoining Room ' + r + '…'); }, 300 + Math.random() * 900);
+}
+// ---------- the room list ----------
+let roomsT = null;
+async function roomsFetch() { const r = await fetch(ROOM_SRV + '/rooms', { cache: 'no-store' }); if (!r.ok) throw new Error('rooms ' + r.status); return r.json(); }
+function roomsShow() { showScreen('scrRooms'); roomsRefresh(); clearInterval(roomsT); roomsT = setInterval(() => { if (curScreen === 'scrRooms') roomsRefresh(); else clearInterval(roomsT); }, 2000); }
+async function roomsRefresh() {
+  const el = $('roomGrid'); let list;
+  try { list = await roomsFetch(); $('roomsNote').textContent = 'Pick a room. Empty room? You host it, and friends can join the same room number.'; $('roomsNote').style.color = ''; }
+  catch (e) { $('roomsNote').textContent = /REPLACE/.test(ROOM_SRV) ? 'The room server is not set up yet. Use a private room code below for now.' : "Can't reach the game server right now. You can still use a private room code below."; $('roomsNote').style.color = '#ff6a6a'; if (!el.children.length) list = Array.from({ length: ROOM_N }, (_, i) => ({ r: i + 1, p: 0 })); else return; }
+  el.innerHTML = '';
+  for (const o of list) {
+    const d = document.createElement('button'), m = o.m || {}, full = o.p >= 4;
+    d.className = 'room' + (o.p ? ' busy' : '') + (full ? ' full' : '');
+    const st = !o.p ? 'EMPTY · YOU HOST' : full ? 'FULL' : m.s ? 'PLAYING ' + String(m.m || 'versus').toUpperCase() : 'WAITING';
+    d.innerHTML = `<b>ROOM ${o.r}</b><span class="rp">${o.p}/4</span><small>${st}${o.p && m.n ? ' · ' + esc(m.n) : ''}</small>`;
+    d.onclick = () => { if (full) return; Snd.ui(); roomJoin(o.r); };
+    el.appendChild(d);
+  }
+}
+// Quick Join: the busiest room with space, else an empty one; falls back to the relay rooms
+async function roomsQuick() {
+  netLeave(true); showScreen('scrJoin'); $('joinCode').value = ''; netSetStatus('Looking for a game…');
+  let list; try { list = await roomsFetch(); } catch (e) { quickJoin(); return; }
+  const open = list.filter(o => o.p > 0 && o.p < 4 && (!o.m || o.m.f !== 0)).sort((a, b) => b.p - a.p || ((a.m && a.m.s) - (b.m && b.m.s)));
+  const empty = list.filter(o => o.p === 0);
+  const tries = open.concat(empty.slice(0, 1));
+  const next = () => { const o = tries.shift(); if (!o) { netSetStatus('All rooms are full right now. Try again soon.', true); return; } roomJoin(o.r, { onFail: next }); };
+  next();
+}
 // ---------------- boot ----------------
 SET.slots.forEach((s, i) => { if (i === 0) s.mode = 'kb'; else if (s.mode !== 'off' && s.mode !== 'cpu') s.mode = 'cpu'; });
-$('hostBtn').onclick = () => { Snd.ui(); netHost(); };
+$('hostBtn').onclick = $('hostBtn2').onclick = () => { Snd.ui(); netHost(); };
 $('joinBtn').onclick = () => { Snd.ui(); SET.netName = $('joinName').value.trim(); saveSet(); netJoin($('joinCode').value, SET.netName); };
 $('copyLink').onclick = () => { const i = $('netLink'); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } $('copyLink').querySelector('span').textContent = 'COPIED!'; setTimeout(() => $('copyLink').querySelector('span').textContent = 'COPY LINK', 1400); };
 $('joinName').value = SET.netName || '';
 startAttract(); showScreen('scrMain');
+{ const m = /room=(\d+)/.exec(location.hash); if (m && +m[1] >= 1 && +m[1] <= ROOM_N) roomJoin(+m[1]); }
 { const m = /join=([A-Za-z0-9]+)/.exec(location.hash); if (m) { $('joinCode').value = m[1].toUpperCase(); showScreen('scrJoin'); netSetStatus('Type your name and press JOIN.'); } }
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 window.__RR = { NET, netHost, netJoin, G, SET, startMatch, MAPS, WEAPONS, resetWorld, step, Player, spawnBomb, spawnCore, becomeTitan, startRound, afterRound };
