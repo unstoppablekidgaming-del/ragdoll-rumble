@@ -1061,7 +1061,7 @@ function slowmo(amt, dur) { if (!SET.slowmo) return; if (G.slow <= 0 || amt <= G
 function addDecal(x, y, r, col, a = .9) {
   const m = G.map; if (!m) return;
   for (const s of m.plats) { if (!s.alive) continue; if (x >= s.x - 2 && x <= s.x + s.w + 2 && y >= s.y - 4 && y <= s.y + Math.min(s.h, 900) + 2) {
-    G.decals.push({ pl: s, rx: clamp(x, s.x, s.x + s.w) - s.x, ry: clamp(y, s.y, s.y + s.h) - s.y, r, col, a, rot: rand(0, TAU) }); if (G.decals.length > 420) G.decals.shift(); return true; } }
+    G.decals.push({ pl: s, rx: clamp(x, s.x, s.x + s.w) - s.x, ry: clamp(y, s.y, s.y + s.h) - s.y, r, col, a, rot: rand(0, TAU) }); if (G.decals.length > 1200) G.decals.shift(); return true; } }
   return false;
 }
 function popText(x, y, txt, col, size = 20) { G.pops.push({ x, y, txt, col, size, t: 0, life: 1.1 }); }
@@ -1531,8 +1531,8 @@ class Player {
       }
     }
     if (this.frozen > 0) { dmg *= 1.5; if (dmg >= 18) { this.frozen = 0; Snd.shatter(); debris(this.x, this.y - 40, 18, '#bff4ff', 6, 400); } }
-    if (this.titan) { kx *= .2; ky *= .2; dmg *= .6; if (src === this) return; if (!src && dmg >= 500) { dmg = o.burn ? 1.5 : 2.6; this.burn = 0; } }
-    this.hp -= dmg; this.vx += kx; this.vy += ky; if (kx || ky) this.kb = (this.kb || 0) + 1;
+    if (this.titan) { kx *= .35; ky *= .35; dmg *= .85; if (src === this) return; if (!src && dmg >= 500) { dmg = o.burn ? 1.5 : 2.6; this.burn = 0; } }
+    this.hp -= dmg; this.vx += kx; this.vy += ky; if (kx || ky) this.kb = (this.kb || 0) + 1; if (!o.burn && !o.noBlood) bloodHit(this, dmg, kx, ky);
     if (Math.hypot(kx, ky) > 250) { this.ledge = null; this.cling = 0; this.ledgeCd = .5; if (this.mv && this.mv.k !== 'hay') this.mv = null; this.chg = 0; this.hold = 0; }
     const kmag = Math.hypot(kx, ky); this.muscle = Math.min(this.muscle, clamp(1 - kmag / 600, .05, .45));
     if (kmag > 470 && !this.titan && this.hp > 0) { this.limp = Math.max(this.limp, clamp(kmag / 1500, .35, 1.25)); this.blocking = false; }
@@ -2662,12 +2662,16 @@ function spawnCore() {
 }
 function becomeTitan(p) {
   const others = G.players.filter(q => q.alive && q !== p).length;
-  p.titan = { phase: -1, wait: 1.4, pt: 0, cool: 0, ring: 0, ringA: 0, col: '#ffffff', hits: new Map(), lance: null, label: 'AWAKENING' };
+  p.titan = { phase: -1, wait: 1.4, pt: 0, cool: 0, ring: 0, ringA: 0, col: '#ffffff', hits: new Map(), lance: null, label: 'AWAKENING', life: 22 };
   p.kb = (p.kb || 0) + 1;
-  p.maxhp = p.hp = 300 + 200 * Math.max(1, others); p.w = 34; p.h = 96; p.limp = 0; p.weapon = null; p.vy = -320; p.burn = 0; p.frozen = 0; p.spawnInv = .6;
+  p.maxhp = p.hp = 160 + 80 * Math.max(1, others); p.w = 34; p.h = 96; p.limp = 0; p.weapon = null; p.vy = -320; p.burn = 0; p.frozen = 0; p.spawnInv = .6;
   G.flash = .6; G.flashCol = '#fff3c0'; Snd.go(); addShake(14); slowmo(.4, .5);
   for (let i = 0; i < 3; i++) ring(p.x, p.y - 50, 40 + i * 50, '#fff3c0', .35 + i * .12, 7 - i);
   G.titanBanner = { text: p.name.toUpperCase() + ' IS THE TITAN', col: p.color, t: 0 };
+}
+function titanFade(p) {
+  p.titan = null; p.w = 24; p.h = 74; p.maxhp = SET.hp; p.hp = Math.min(p.hp, SET.hp); p.kb = (p.kb || 0) + 1; p.vy = -200; p.limp = .4; p.muscle = .15; p.spawnInv = .5;
+  G.titanBanner = { text: 'THE TITAN POWER FADES', col: '#ffffff', t: 0 }; ring(p.x, p.y - 50, 120, '#fff3c0', .4, 6); Snd.zap();
 }
 function titanShot(p, a, spd = 640, dmg = 13) {
   const c = p.chestX + Math.cos(a) * 34, d = p.chestY - 10 + Math.sin(a) * 34;
@@ -2701,11 +2705,13 @@ function titanMove(p, dt) {
   const want = tg ? Math.atan2(tg.y - 45 - (p.chestY - 10), tg.x - p.chestX) : (p.face > 0 ? .3 : Math.PI - .3);
   p.aim += angDiff(p.aim, want) * Math.min(1, dt * 10); if (tg) p.face = tg.x > p.x ? 1 : -1;
   if (Math.random() < .5) part(p.x + rand(-22, 22), p.y - rand(10, 100), rand(-30, 30), rand(-90, -20), rand(.3, .7), rand(2, 4), pick([T.col, '#fff3c0', p.color]), 'dot', { add: true });
+  // the power runs out after a while and the fighter goes back to normal
+  if (G.state === 'play') { T.life -= dt; if (T.life <= 0) { titanFade(p); return; } }
   // phases
   if (G.state !== 'countdown') {
     if (T.wait > 0) {
       T.wait -= dt; T.label = 'RECHARGING'; T.ring = approach(T.ring, 0, dt * 2.5);
-      if (T.wait <= 0) { T.phase = (T.phase + 1) % 4; T.pt = 7.5; T.col = TITAN_PHASES[T.phase][1]; T.label = TITAN_PHASES[T.phase][0]; T.cool = .5; T.lance = null; T.hits.clear(); G.titanBanner = { text: 'NEW PHASE · ' + T.label, col: T.col, t: 0 }; Snd.go(); ring(p.chestX, p.chestY, 120, T.col, .4, 8); }
+      if (T.wait <= 0) { T.phase = (T.phase + 1) % 4; T.pt = 7.5; T.col = TITAN_PHASES[T.phase][1]; T.label = TITAN_PHASES[T.phase][0]; T.cool = .5; T.lance = null; T.hits.clear(); G.titanBanner = { text: 'TITAN SHIFTS · ' + T.label, col: T.col, t: 0 }; Snd.go(); ring(p.chestX, p.chestY, 120, T.col, .4, 8); }
     } else {
       T.pt -= dt; if (T.pt <= 0 && !T.lance) { T.wait = 3; T.ring = Math.min(T.ring, 1); }
     }
@@ -2713,21 +2719,21 @@ function titanMove(p, dt) {
   T.cool -= dt;
   const firing = ctl && T.wait <= 0 && (inp.attack || p.cpu && p.aiIn && p.aiIn.attack);
   if (T.wait <= 0 && G.state !== 'countdown') {
-    if (T.phase === 0 && firing && T.cool <= 0) { T.cool = .28; for (let i = -2; i <= 2; i++) titanShot(p, p.aim + i * .14, 680, 15); Snd.shot(.8); light(p.chestX, p.chestY, 160, T.col, .12, .7); }
+    if (T.phase === 0 && firing && T.cool <= 0) { T.cool = .45; for (let i = -1; i <= 1; i++) titanShot(p, p.aim + i * .16, 640, 10); Snd.shot(.8); light(p.chestX, p.chestY, 160, T.col, .12, .7); }
     if (T.phase === 1 || T.phase === 3) {
       T.ring = approach(T.ring, 1, dt * 2); T.ringA += dt * (T.phase === 3 ? 3.4 : 2.7);
-      if (firing && T.cool <= 0) { T.cool = T.phase === 3 ? .45 : .7; titanShot(p, p.aim, 520, 15); Snd.shot(.6); }
+      if (firing && T.cool <= 0) { T.cool = T.phase === 3 ? .6 : .9; titanShot(p, p.aim, 520, 10); Snd.shot(.6); }
       for (const [x1, y1, x2, y2] of titanBars(p)) {
         for (const q of G.players) {
           if (!q.alive || q === p) continue;
           const d = Math.min(ptSegDist(q.x, q.y - 20, x1, y1, x2, y2), ptSegDist(q.x, q.y - 50, x1, y1, x2, y2), ptSegDist(q.x, q.y - 70, x1, y1, x2, y2));
-          if (d < 22 && G.t > (T.hits.get(q) || 0)) { T.hits.set(q, G.t + .5); const a = Math.atan2(q.y - 45 - (p.chestY - 10), q.x - p.chestX); q.hurt(34, Math.cos(a) * 1000, Math.sin(a) * 600 - 450, p, 'Blade Ring', { fx: p.x }); sparks(q.x, q.y - 45, a, 1, 14, 200, 700, T.col); Snd.saw(); }
+          if (d < 22 && G.t > (T.hits.get(q) || 0)) { T.hits.set(q, G.t + .5); const a = Math.atan2(q.y - 45 - (p.chestY - 10), q.x - p.chestX); q.hurt(20, Math.cos(a) * 800, Math.sin(a) * 500 - 380, p, 'Blade Ring', { fx: p.x }); sparks(q.x, q.y - 45, a, 1, 14, 200, 700, T.col); Snd.saw(); }
         }
         for (const pr of G.props) if (pr.alive && ptSegDist(pr.x, pr.y - pr.h / 2, x1, y1, x2, y2) < 26) breakProp(pr, p);
       }
     }
     if (T.phase === 2) {
-      if (firing && T.cool <= 0 && !T.lance) { T.lance = { warn: .6, life: 1.15, a: p.aim }; T.cool = 2.3; Snd.zap(); }
+      if (firing && T.cool <= 0 && !T.lance) { T.lance = { warn: .9, life: 1, a: p.aim }; T.cool = 3; Snd.zap(); }
     }
   }
   if (T.lance) {
@@ -2739,7 +2745,7 @@ function titanMove(p, dt) {
       for (const o of [-24, 0, 24]) L.segs.push(...titanBeam(cx + nx * o, cy + ny * o, L.a, 1));
       if (L.warn <= 0) {
         for (const [x1, y1, x2, y2] of L.segs) {
-          for (const q of G.players) if (q.alive && q !== p && segRect(x1, y1, x2, y2, q.x - q.w / 2, q.y - q.h, q.w, q.h)) q.hurt(330 * dt / 3, Math.cos(L.a) * 900 * dt, -400 * dt, p, 'Prism Lance', { bullet: true, fx: p.x });
+          for (const q of G.players) if (q.alive && q !== p && segRect(x1, y1, x2, y2, q.x - q.w / 2, q.y - q.h, q.w, q.h)) q.hurt(180 * dt / 3, Math.cos(L.a) * 900 * dt, -400 * dt, p, 'Prism Lance', { bullet: true, fx: p.x });
           if (Math.random() < .3) sparks(x2, y2, Math.atan2(y1 - y2, x1 - x2), 1, 1, 100, 500, T.col, .3);
         }
         addShake(1.2);
@@ -3036,12 +3042,13 @@ function makeGibs(rag, p, kx, ky) {
 }
 function goreBurst(x, y, col, kx, ky) {
   const n = SET.fx ? 1 : .5;
-  paint(x, y, kx || rand(-1, 1), (ky || 0) - 400, BLOOD, Math.round(40 * n));
-  paint(x, y, -(kx || rand(-1, 1)), -500, BLOOD, Math.round(18 * n));
+  paint(x, y, kx || rand(-1, 1), (ky || 0) - 400, BLOOD, Math.round(70 * n));
+  paint(x, y, -(kx || rand(-1, 1)), -500, BLOOD, Math.round(34 * n));
+  paint(x, y, rand(-1, 1), 300, BLOOD, Math.round(20 * n));
   paint(x, y, kx || rand(-1, 1), (ky || 0) - 300, col, Math.round(16 * n));
   for (let i = 0; i < 14 * n; i++) { const a = rand(0, TAU), s = rand(200, 900); part(x, y, Math.cos(a) * s, Math.sin(a) * s - 200, rand(.4, .9), rand(3, 6), BLOOD, 'paint', { g: 1500, dr: .6 }); }
   part(x, y, 0, 0, .35, 46, BLOOD, 'blob', { grow: 40 });
-  addDecal(x, y + 30, 26, BLOOD, .9);
+  addDecal(x, y + 30, 26, BLOOD, .9); addDecal(x + rand(-50, 50), y + 34, 18, '#7a0c16', .85); addDecal(x + rand(-90, 90), y + 34, 12, BLOOD, .8);
 }
 function drawGibs(g, r) {
   const col = r.burnt ? '#2a2422' : mix(r.col, '#000000', .1), P = r.pts;
@@ -3139,6 +3146,31 @@ function mixHex(a, b, t) { const A = hexRgb(a), B = hexRgb(b); return '#' + [0, 
     if (t.sun) { t.sun = Object.assign({}, t.sun, { glow: mix(t.sun.glow, '#ffffff', .4) }); }
   }
 })();
+
+// ---------- extra gore ----------
+// local-only blood drops (not sent over the network: every screen makes its own)
+const partRaw = part;
+function bloodDrop(x, y, vx, vy, sz) { partRaw(x, y, vx, vy, rand(.5, 1.1), sz || rand(2, 4.5), Math.random() < .25 ? '#7a0c16' : BLOOD, 'paint', { g: 1500, dr: .5 }); }
+// a hit sprays blood away from the attacker, more for harder hits
+function bloodHit(p, dmg, kx, ky) {
+  if (!p || dmg < 3) return; const n = Math.round(clamp(dmg / 2.5, 2, 26) * (SET.fx ? 1 : .5));
+  paint(p.x, p.y - 48, kx || p.face * -1, (ky || 0) - 200, BLOOD, n);
+  if (dmg >= 25) { paint(p.x, p.y - 48, -(kx || 0) * .3, -500, BLOOD, Math.round(n * .4)); addDecal(p.x + rand(-20, 20), p.y + 2, rand(10, 22), BLOOD, .9); }
+}
+function goreTick(rdt) {
+  if (!G.map || G.attract && !SET.fx) return;
+  // flying pieces bleed for a few seconds and leave trails
+  for (const r of G.rags) {
+    if (!r.gib || !r.pts) continue; r.bleedT = (r.bleedT === undefined ? 3 : r.bleedT) - rdt; if (r.bleedT <= 0) continue;
+    const rate = 16 * Math.min(1, r.bleedT / 1.5);
+    for (let k = 0; k + 1 < r.pts.length; k += 2) if (Math.random() < rate * rdt) {
+      const a = r.pts[k], b = r.pts[k + 1], t = Math.random(), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+      bloodDrop(x, y, ((a.x - (a.px ?? a.x)) / STEP) * .3 + rand(-40, 40), ((a.y - (a.py ?? a.y)) / STEP) * .3 + rand(-60, 20));
+    }
+  }
+  // badly hurt fighters drip
+  for (const p of G.players) if (p.alive && !p.titan && p.hp > 0 && p.hp < (p.maxhp || 100) * .35 && Math.random() < rdt * 7) bloodDrop(p.x + rand(-8, 8), p.y - rand(30, 60), p.vx * .2 + rand(-30, 30), rand(-40, 40), rand(1.8, 3.2));
+}
 
 // ================================================================
 //  v11: cinematic kill cam. When a hit would make the deciding kill,
@@ -4286,7 +4318,7 @@ function drawTitanHUD(rdt) {
   ctx.fillStyle = 'rgba(0,0,0,.55)'; roundRect(ctx, x - 6, y - 6, w + 12, 22, 6); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(x, y, w * T.shown, 10);
   const gr = ctx.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, p.color); gr.addColorStop(1, T.col); ctx.fillStyle = gr; ctx.fillRect(x, y, w * k, 10);
-  const lab = T.wait > 0 ? (T.phase < 0 ? 'AWAKENING' : 'RECHARGING…  ' + Math.ceil(T.wait)) : 'PHASE ' + (T.phase + 1) + ': ' + T.label;
+  const lab = (T.wait > 0 ? (T.phase < 0 ? 'AWAKENING' : 'RECHARGING…  ' + Math.ceil(T.wait)) : 'FORM ' + (T.phase + 1) + ' · ' + T.label) + (T.life !== undefined ? '   ·   POWER ' + Math.max(0, Math.ceil(T.life)) + 's' : '');
   txt('TITAN · ' + p.name.toUpperCase(), VW / 2, y - 12, 14, p.color, { lw: 4 });
   txt(lab, VW / 2, y + 28, 13, T.wait > 0 ? '#ffffff' : T.col, { w: 800, lw: 3 });
 }
@@ -4356,7 +4388,7 @@ function startMatch() {
   if (slots.length < (SET.mode === 'boss' ? 1 : 2)) return false;
   if (SET.mode === 'tag' && slots.length < 2) return false;
   G.players = slots.map(o => new Player(o.i, o.s));
-  G.reform = null; G.slide = null; G.attract = false; G.mode = SET.mode === 'boss' ? 'boss' : SET.mode === 'tag' ? 'tag' : SET.mode === 'cage' ? 'cage' : 'versus'; G.tag = null; G.bossLevel = 1; G.round = 0; G.mapIdx = Math.floor(Math.random() * 100); G.mapQueue = []; G.lastMap = null;
+  G.reform = null; G.slide = null; G.attract = false; G.mode = SET.mode === 'boss' ? 'boss' : SET.mode === 'tag' ? 'tag' : SET.mode === 'cage' ? 'cage' : 'versus'; G.tag = null; G.bossLevel = 1; G.round = 0; G.mapIdx = Math.floor(Math.random() * 100); G.lastCoreRound = -9; G.mapQueue = []; G.lastMap = null;
   showScreen(null); G.paused = false; G.helpT = 7;
   startRound(); Snd.go(); netOnMatchStart(); return true;
 }
@@ -4367,7 +4399,8 @@ function startRound() {
   if (boss) { G.boss = makeBoss(G.bossLevel); for (const p of G.players) p.score = G.bossLevel - 1; }
   else if (G.mode === 'tag') { G.tag = null; }
   else {
-    if (SET.titan && G.round >= 2 && Math.random() < .35) G.coreT = rand(7, 13);
+    // the Power Core is a rare treat: from round 3, about 1 round in 8, and never within 4 rounds of the last one
+    if (SET.titan && G.round >= 3 && G.round - (G.lastCoreRound || -9) >= 4 && Math.random() < .13) { G.coreT = rand(9, 15); G.lastCoreRound = G.round; }
     if (SET.bomb && !def.bomb && Math.random() < .16) G.bombT = rand(9, 16);
   }
   G.card = { name: def.name.toUpperCase(), sub: boss ? 'LEVEL ' + G.bossLevel + '  ·  THE WARDEN' : G.mode === 'tag' ? 'TAG · ROUND ' + G.round + '  ·  DON\'T BE IT WHEN THE FUSE RUNS OUT' : (G.mode === 'cage' ? 'CAGE FIGHT · ' : '') + 'ROUND ' + G.round + '  ·  ' + def.gim.toUpperCase(), col: boss ? '#ff3d6a' : '#ffd23a', t: 0, life: 3.5 };
@@ -4488,6 +4521,7 @@ function frame(now) {
     for (const b of G.bolts) b.life -= ts; G.bolts = G.bolts.filter(b => b.life > 0);
     for (const l of G.lights) l.life -= ts; G.lights = G.lights.filter(l => l.life > 0);
     for (const p of G.pops) p.t += rdt; G.pops = G.pops.filter(p => p.t < p.life);
+    if (!G.paused && ts > 0) goreTick(ts);
     // round flow (real time) — the host / offline game owns this
     const alive = G.players.filter(p => p.alive).length;
     if (NET.role === 'client' && NET.started) { }
