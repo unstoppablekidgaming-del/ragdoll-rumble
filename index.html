@@ -4481,10 +4481,26 @@ const NET = { role: null, peer: null, conns: [], host: null, code: '', inputs: {
   snapT: 0, seq: 0, platLast: [], mapId: null, rosterKey: '', mySlot: -1, lastIn: '', inT: 0, jN: 0, aN: 0, prevJ: 0, prevA: 0, status: '', lobby: null, hostPaused: false };
 const NET_PREFIX = 'ragdollrumble-v1-';
 const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// helpers for getting two home networks talking: STUN finds each player's public address, TURN relays the
+// game traffic when a direct link is impossible (some relays use the normal web ports, which strict networks allow)
+const NET_ICE = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
+];
 function netPeerOpts() {
-  const q = new URLSearchParams(location.search), o = { debug: 0 };
+  const q = new URLSearchParams(location.search), o = { debug: 0, config: { iceServers: NET_ICE } };
   if (q.get('peerhost')) { o.host = q.get('peerhost'); o.port = +(q.get('peerport') || 9000); o.path = q.get('peerpath') || '/'; o.secure = q.get('peersecure') === '1'; }
   return o;
+}
+const NET_NO_SERVER = "Can't reach the online server (0.peerjs.com). Your network, firewall or parental controls may be blocking it.";
+function netErrText(e) {
+  const t = e && e.type;
+  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return NET_NO_SERVER;
+  if (t === 'browser-incompatible') return 'This browser does not support online play. Try Chrome, Edge or Firefox.';
+  if (t === 'webrtc') return 'The direct connection failed. Try again, or try a different network.';
+  return 'Network error: ' + (t || (e && e.message) || 'unknown');
 }
 function netAvailable() { return typeof Peer !== 'undefined'; }
 function netSetStatus(t, bad) { NET.status = t; for (const id of ['netStatus', 'joinStatus', 'joinStatus2']) { const e = $(id); if (e) { e.textContent = t; e.style.color = bad ? '#ff6a6a' : '#9fe8ff'; } } }
@@ -4634,15 +4650,18 @@ function netHost() {
   SET.slots.forEach((s, i) => { if (i === 0) s.mode = 'kb'; else if (s.mode === 'net' || (s.mode !== 'off' && s.mode !== 'cpu')) s.mode = 'off'; });
   saveSet(); netSetStatus('Creating room…');
   const peer = NET.peer = new Peer(NET_PREFIX + NET.code, netPeerOpts());
-  peer.on('open', () => { netSetStatus('Room open. Share the code or link with friends.'); buildSlots(); });
+  const stuck = setTimeout(() => { if (NET.peer === peer && !peer.open) netSetStatus(NET_NO_SERVER, true); }, 10000);
+  peer.on('open', () => { clearTimeout(stuck); netSetStatus('Room open. Share the code or link with friends.'); buildSlots(); });
   peer.on('connection', c => netAccept(c));
-  peer.on('error', e => { if (e.type === 'unavailable-id') { NET.code = netRandCode(); netHost(); return; } netSetStatus('Network error: ' + (e.type || e.message), true); });
+  peer.on('error', e => { if (e.type === 'unavailable-id') { NET.code = netRandCode(); netHost(); return; } netSetStatus(netErrText(e), true); });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
   showScreen('scrPlayers');
 }
 function netAccept(c) {
   c.on('open', () => {
     if (NET.role !== 'host') { c.close(); return; }
+    const old = NET.conns.find(o => o.peer === c.peer);   // the same friend reconnecting: keep their slot
+    if (old) { old.replaced = true; try { old.close(); } catch (e) { } c.slot = old.slot; NET.conns[NET.conns.indexOf(old)] = c; if (NET.inputs[c.slot]) NET.inputs[c.slot].lastT = performance.now(); if (NET.started) { NET.needFull = true; c.send(JSON.stringify({ t: 'start', slot: c.slot })); } netLobbyBroadcast(); return; }
     const si = SET.slots.findIndex((s, i) => i > 0 && s.mode === 'off');
     if (si < 0) { c.send(JSON.stringify({ t: 'full' })); setTimeout(() => c.close(), 300); return; }
     c.slot = si; NET.conns.push(c);
@@ -4672,6 +4691,7 @@ function netAccept(c) {
   c.on('error', () => netDropConn(c));
 }
 function netDropConn(c) {
+  if (c.replaced) return;
   if (!NET.conns.includes(c)) return; NET.conns = NET.conns.filter(x => x !== c);
   const s = SET.slots[c.slot]; delete NET.inputs[c.slot];
   const p = G.players.find(p => p.idx === c.slot && p.mode === 'net');
@@ -4698,15 +4718,30 @@ function netJoin(code, name) {
   if (code.length < 4) { netSetStatus('Type the 5-letter room code.', true); return; }
   netLeave(true); NET.role = 'client'; NET.code = code; netSetStatus('Connecting to room ' + code + '…');
   const peer = NET.peer = new Peer(undefined, netPeerOpts());
-  peer.on('open', () => {
+  const stuck = setTimeout(() => { if (NET.peer === peer && !peer.open) netSetStatus(NET_NO_SERVER, true); }, 10000);
+  let tries = 0;
+  const attempt = () => {
+    if (NET.peer !== peer || NET.role !== 'client') return;
+    tries++; netSetStatus(tries === 1 ? 'Found the server. Connecting to room ' + code + '…' : 'Still trying to reach room ' + code + ' (attempt ' + tries + ' of 3)…');
     const c = NET.host = peer.connect(NET_PREFIX + code, { reliable: true });
-    const to = setTimeout(() => { if (!c.open) netSetStatus('Could not reach room ' + code + '. Check the code, or the host may be behind a strict network.', true); }, 12000);
+    let ice = '';
+    const watchIce = () => { const pc = c.peerConnection; if (!pc) return setTimeout(watchIce, 200); pc.addEventListener('iceconnectionstatechange', () => { ice = pc.iceConnectionState; }); };
+    watchIce();
+    const to = setTimeout(() => {
+      if (c.open || NET.host !== c) return;
+      try { c.close(); } catch (e) { }
+      if (tries < 3) { attempt(); return; }
+      netSetStatus(ice === 'failed' || ice === 'disconnected' ? 'Found room ' + code + ' but your two networks could not link up. Try a different Wi-Fi or a phone hotspot on one side.' : 'Could not reach room ' + code + '. Check the code, and make sure the host still has the room open.', true);
+    }, 9000);
     c.on('open', () => { clearTimeout(to); c.send(JSON.stringify({ t: 'hello', name })); netSetStatus('Connected! Waiting for the host to start…'); });
     c.on('data', raw => { let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; } netClientMsg(m); });
-    c.on('close', () => { if (NET.role === 'client') netKicked('The host closed the room.'); });
+    c.on('close', () => { if (NET.role === 'client' && NET.host === c && c.everOpen) netKicked('The host closed the room.'); });
+    c.on('open', () => { c.everOpen = true; });
     c.on('error', () => { });
-  });
-  peer.on('error', e => netSetStatus(e.type === 'peer-unavailable' ? 'No room with code ' + code + '.' : 'Network error: ' + (e.type || e.message), true));
+  };
+  peer.on('open', () => { clearTimeout(stuck); attempt(); });
+  peer.on('disconnected', () => { try { if (NET.peer === peer) peer.reconnect(); } catch (e) { } });
+  peer.on('error', e => netSetStatus(e.type === 'peer-unavailable' ? 'No room with code ' + code + '. Check the code with the host.' : netErrText(e), true));
 }
 function netClientMsg(m) {
   if (m.t === 'lobby') { NET.lobby = m; NET.mySlot = m.you; if (!NET.started) { renderClientLobby(); if (curScreen !== 'scrLobby') showScreen('scrLobby'); } }
