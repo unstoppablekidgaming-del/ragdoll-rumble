@@ -4932,6 +4932,9 @@ function netClientFrame(rdt) {
     m: me && me.alive && me.netLocal ? [Math.round(me.x * 10) / 10, Math.round(me.y * 10) / 10, Math.round(me.vx), Math.round(me.vy), me.face, me.kbSeen | 0] : null };
   const js = JSON.stringify(msg); NET.inT -= rdt; NET.inGap = (NET.inGap || 0) - rdt;
   if (((js !== NET.lastIn && NET.inGap <= 0) || NET.inT <= 0) && NET.host && NET.host.open) { NET.lastIn = js; NET.inT = .1; NET.inGap = 1 / 30; try { NET.host.send(js); } catch (e) { } }
+  // effect timers the host's own loop would count down (left alone they freeze lights, trails and impact frames)
+  if (G.hitstop > 0) G.hitstop = Math.max(0, G.hitstop - rdt);
+  if (G.impact > 0) G.impact = Math.max(0, G.impact - rdt); G.impactCd = Math.max(0, (G.impactCd || 0) - rdt);
   if (!NET.ready) return;
   netLocalSim(rdt);
   const ts = rdt * (G.timeScale || 1);
