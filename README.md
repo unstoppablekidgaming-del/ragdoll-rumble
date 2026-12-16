@@ -50,3 +50,7 @@ The game is a single static file (`index.html`), so any static host works. For e
 ## Running locally
 
 Open `index.html` in a browser. To test online play without the internet, run a local PeerJS server (`npx peer --port 9000`) and open the page with `?peerhost=localhost&peerport=9000` in two windows.
+
+## Art credits
+
+Weapon sprites, explosions, particles, crates and the liminal stage textures are from [Kenney](https://www.kenney.nl) (Weapon Pack, Particle Pack, Explosion Pack, Platformer Pack Remastered, Retro Textures Liminal), all released under CC0.
