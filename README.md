@@ -13,7 +13,7 @@ Open the site and pick a mode:
 - **Join Online** — type the host's code (or just open their invite link).
 - **Tag vs Bots** and **Boss Fight** — the other modes, offline.
 
-Controls: move **A/D or ←/→**, jump **W or ↑**, drop/aim down **S or ↓**, attack **F / Space / K**, block **G / Shift / L**. Gamepads work too. `Esc` pauses, `M` mutes.
+Controls: move **A/D**, jump **W**, drop **S**, aim with the **mouse**, hit/shoot with **left click**, block with **right click**, throw your weapon with **T**. Arrow keys, F/Space and G/Shift also work, and so do gamepads. `Esc` pauses, `M` mutes.
 
 ## How online play works
 

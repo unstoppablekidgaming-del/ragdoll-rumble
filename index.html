@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#07070c;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
-canvas#c{position:fixed;inset:0;display:block}
+canvas#c{position:fixed;inset:0;display:block;cursor:crosshair}
 #ui{position:fixed;inset:0;pointer-events:none}
 .screen{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:auto;animation:fadeIn .25s ease}
 .screen.on{display:flex}
@@ -171,12 +171,12 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
  </div></div>
 
  <div class="screen" id="scrControls"><div class="panel">
-  <h2>CONTROLS</h2><div class="hint">Weapons fire in the direction you face. Hold UP to aim diagonally up, or DOWN in mid-air to aim diagonally down.<br>Big hits knock you limp for a moment. Grab a falling <b>power core</b> to become the Titan: fly with move + jump/down, hold attack to use the current phase (it aims for you). Punch or shoot a <b>tick bomb</b> away before it hits zero. Shoot bridge supports to tip them, and shoot the hanging laser to swing its beam. Friends who join an online room mid-match drop in next round.</div>
+  <h2>CONTROLS</h2><div class="hint">With a mouse, weapons aim at the pointer. Without one, they fire the way you face (hold UP to aim up, DOWN in mid-air to aim down).<br>Big hits knock you limp for a moment. Grab a falling <b>power core</b> to become the Titan: fly with move + jump/down, hold attack to use the current phase (it aims for you). Punch or shoot a <b>tick bomb</b> away before it hits zero. Shoot bridge supports to tip them, and shoot the hanging laser to swing its beam. Friends who join an online room mid-match drop in next round.</div>
   <div class="ctrls">
    <div class="ctl"><h3 style="color:#35d6ff">KEYBOARD</h3><table>
     <tr><td>Move</td><td><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></td></tr><tr><td>Jump / aim up</td><td><kbd>W</kbd> or <kbd>↑</kbd></td></tr>
-    <tr><td>Drop down / aim down</td><td><kbd>S</kbd> or <kbd>↓</kbd></td></tr><tr><td>Attack</td><td><kbd>F</kbd> <kbd>Space</kbd> or <kbd>K</kbd></td></tr>
-    <tr><td>Block / parry</td><td><kbd>G</kbd> <kbd>L-Shift</kbd> or <kbd>L</kbd></td></tr><tr><td>Throw weapon</td><td>Down + attack</td></tr></table></div>
+    <tr><td>Drop down / aim down</td><td><kbd>S</kbd> or <kbd>↓</kbd></td></tr><tr><td>Aim weapon</td><td>Mouse</td></tr><tr><td>Hit / shoot</td><td><kbd>Left click</kbd> (or <kbd>F</kbd> / <kbd>Space</kbd>)</td></tr>
+    <tr><td>Block / parry</td><td><kbd>Right click</kbd> (or <kbd>G</kbd> / <kbd>L-Shift</kbd>)</td></tr><tr><td>Throw weapon</td><td><kbd>T</kbd></td></tr></table></div>
    <div class="ctl"><h3 style="color:#ffd23a">ONLINE</h3><table>
     <tr><td>Host</td><td>HOST ONLINE → share code</td></tr><tr><td>Join</td><td>JOIN ONLINE → type code</td></tr>
     <tr><td>Invite link</td><td>Friends open it to join</td></tr><tr><td>Bots</td><td>Fill empty slots with CPU</td></tr><tr><td>Leave mid-match</td><td>A bot takes over</td></tr></table></div>
@@ -292,7 +292,7 @@ function saveSet() { try { localStorage.setItem('rr_settings', JSON.stringify(SE
 // ---------------- input ----------------
 const keys = new Set();
 const SCHEMES = {
-  k1: { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], jump: ['KeyW'], down: ['KeyS'], attack: ['KeyF', 'Space'], block: ['KeyG', 'ShiftLeft'] },
+  k1: { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], jump: ['KeyW'], down: ['KeyS'], attack: ['KeyF', 'Space', 'Mouse0'], block: ['KeyG', 'ShiftLeft', 'Mouse2'], throw: ['KeyT'] },
   k2: { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], jump: ['ArrowUp'], down: ['ArrowDown'], attack: ['KeyK', 'Period', 'Numpad1', 'Numpad0'], block: ['KeyL', 'Slash', 'Numpad2', 'NumpadDecimal'] }
 };
 const BLOCK_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Period', 'Quote']);
@@ -304,13 +304,32 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('pointerdown', () => Snd.unlock());
+// mouse: left click attacks, right click blocks, the pointer aims weapons
+const MOUSE = { x: 0, y: 0, on: false };
+addEventListener('mousemove', e => { MOUSE.x = e.clientX; MOUSE.y = e.clientY; if (e.target && e.target.id === 'c') MOUSE.on = true; });
+addEventListener('mousedown', e => { if (!e.target || e.target.id !== 'c') return; MOUSE.on = true; MOUSE.x = e.clientX; MOUSE.y = e.clientY; if (e.button === 0) keys.add('Mouse0'); else if (e.button === 2) keys.add('Mouse2'); e.preventDefault(); });
+addEventListener('mouseup', e => { if (e.button === 0) keys.delete('Mouse0'); else if (e.button === 2) keys.delete('Mouse2'); });
+addEventListener('contextmenu', e => { if (e.target && e.target.id === 'c') e.preventDefault(); });
+function myPlayer() {
+  if (typeof G === 'undefined' || !G.players) return null;
+  if (typeof NET !== 'undefined' && NET.role === 'client') return G.players.find(p => p.idx === NET.mySlot) || null;
+  return G.players.find(p => p.mode === 'kb') || null;
+}
+function mouseAim(s) {
+  if (!MOUSE.on || !G.cam) return;
+  const p = myPlayer(); if (!p || !p.alive || !p.weapon) return;
+  const z = G.cam.z || 1, wx = (MOUSE.x - VW / 2) / z + G.cam.x, wy = (MOUSE.y - VH / 2) / z + G.cam.y;
+  const dx = wx - p.x, dy = wy - (p.y - 50), d = Math.hypot(dx, dy); if (d < 4) return;
+  s.aim = true; s.ax = dx / d; s.ay = dy / d;
+}
 const gpBtn = (gp, i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4));
 function readInput(mode) {
-  const s = { left: 0, right: 0, up: 0, jump: 0, down: 0, attack: 0, block: 0, aim: false, ax: 0, ay: 0 };
+  const s = { left: 0, right: 0, up: 0, jump: 0, down: 0, attack: 0, block: 0, throw: 0, aim: false, ax: 0, ay: 0 };
   if (mode === 'kb') { // one player: WASD or arrows, plus any gamepad
     for (const sc of ['k1', 'k2']) { const m = SCHEMES[sc]; for (const k in m) if (m[k].some(c => keys.has(c))) s[k] = 1; }
     const gps = navigator.getGamepads ? navigator.getGamepads() : [];
     for (let i = 0; i < 4; i++) if (gps && gps[i]) { const g = readInput('pad' + i); for (const k of ['left', 'right', 'up', 'jump', 'down', 'attack', 'block']) if (g[k]) s[k] = 1; if (g.aim) { s.aim = true; s.ax = g.ax; s.ay = g.ay; } }
+    if (!s.aim) mouseAim(s);
   } else if (mode === 'k1' || mode === 'k2') {
     const m = SCHEMES[mode]; for (const k in m) s[k] = m[k].some(c => keys.has(c)) ? 1 : 0;
   } else if (mode && mode.startsWith('pad')) {
@@ -1062,6 +1081,7 @@ class Player {
     const p = this.prevIn;
     if (s.jump && !p.jump) this.jumpBuf = .13;
     if (s.attack && !p.attack) this.atkBuf = .14;
+    if (s.throw && !p.throw) this.thrBuf = .14;
     this.downPressed = s.down && !p.down;
     this.prevIn = s; this.in = s;
   }
@@ -1069,7 +1089,7 @@ class Player {
   update(dt) {
     if (!this.alive) return;
     const m = G.map, inp = this.in, gS = m.grav;
-    this.cool -= dt; this.jumpBuf -= dt; this.atkBuf -= dt; this.coyote -= dt; this.wallT -= dt; this.dropT = Math.max(0, this.dropT - dt);
+    this.cool -= dt; this.jumpBuf -= dt; this.atkBuf -= dt; this.thrBuf = (this.thrBuf || 0) - dt; this.coyote -= dt; this.wallT -= dt; this.dropT = Math.max(0, this.dropT - dt);
     this.hitT -= dt; this.kick = Math.max(0, this.kick - dt * 8); if (G.state !== 'countdown' || G.attract) this.spawnInv -= dt; this.wepPop -= dt; this.landSquash = Math.max(0, this.landSquash - dt * 5);
     this.stun -= dt; this.bounced -= dt; this.throwT -= dt; this.ledgeCd -= dt; if (this.grounded) this.airMoves = 0;
     if (this.frozen > 0) { this.frozen -= dt; if (this.frozen <= 0) { Snd.shatter(); debris(this.x, this.y - 40, 14, '#bff4ff', 6, 300); } }
@@ -1175,6 +1195,7 @@ class Player {
     this.beamSegs = null;
     if (!ctl || G.state === 'countdown' || this.blocking) { this.charge = 0; this.chg = 0; this.hold = 0; this.spin = Math.max(0, this.spin - dt * 1.5); return; }
     const pressed = this.atkBuf > 0, held = inp.attack;
+    if (this.thrBuf > 0 && w) { this.thrBuf = 0; this.atkBuf = 0; this.throwWeapon(); return; }
     if (pressed && inp.down && w && this.grounded) { this.atkBuf = 0; this.throwWeapon(); return; }
     if (!w) { this.unarmed(dt, pressed, held); return; }
     this.hold = 0; this.chg = 0;
@@ -1437,7 +1458,7 @@ class Player {
     for (let i = 0; i < 2; i++) {
       let fx, fy;
       if (this.grounded) {
-        if (sp > .08) { const ph = this.phase + i * Math.PI, dv = sgn(this.vx); fx = px + Math.sin(ph) * 21 * Math.min(1, sp) * dv; fy = y - Math.max(0, -Math.cos(ph)) * 13 * Math.min(1, sp); }
+        if (sp > .08) { const ph = this.phase + i * Math.PI, dv = sgn(this.vx); fx = px + Math.sin(ph) * 21 * Math.min(1, sp) * dv; fy = y - Math.max(0, Math.cos(ph)) * 13 * Math.min(1, sp); }
         else { fx = x + (i ? 10 : -7) * f; fy = y; }
       } else {
         const tuck = clamp(-this.vy / 900, -.6, 1);
@@ -3270,9 +3291,9 @@ function updateCamera(rdt) {
   for (const p of focus) { if (!p.alive && G.t - p.deathT > .5) continue; const y = Math.min(p.y, m.killY - 100); minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); miny = Math.min(miny, y - 80); maxy = Math.max(maxy, y); n++; }
   const Bo = G.boss; if (Bo && !Bo.gone && n) { minx = Math.min(minx, Bo.x - Bo.r); maxx = Math.max(maxx, Bo.x + Bo.r); miny = Math.min(miny, Bo.y - Bo.r - 40); maxy = Math.max(maxy, Bo.y + Bo.r); }
   if (!n || G.state === 'menu' && !G.attract) { minx = 0; maxx = m.W; miny = 0; maxy = m.H; }
-  const padX = 300, padY = 230, bw = Math.max(maxx - minx + padX * 2, 760), bh = Math.max(maxy - miny + padY * 2, 520);
+  const padX = 360, padY = 270, bw = Math.max(maxx - minx + padX * 2, 1100), bh = Math.max(maxy - miny + padY * 2, 680);
   let fit = Math.min(VW / (m.W + 240), VH / (m.H + 200)); if (G.mode === 'tag' && !G.attract) fit = Math.max(fit, Math.min(VW / 1900, VH / 1100));
-  const maxZ = G.mode === 'tag' && !G.attract ? Math.min(VW / 1250, VH / 720) : Math.min(VW / 900, VH / 560);
+  const maxZ = G.mode === 'tag' && !G.attract ? Math.min(VW / 1250, VH / 720) : Math.min(VW / 1300, VH / 800);
   let z = clamp(Math.min(VW / bw, VH / bh), fit, Math.max(fit, maxZ));
   let cx = (minx + maxx) / 2, cy = (miny + maxy) / 2 - 30;
   if (G.killcam && G.killcam.t > 0) { G.killcam.t -= rdt; const k = clamp(G.killcam.t / .4, 0, 1); cx = lerp(cx, G.killcam.x, .75 * k); cy = lerp(cy, G.killcam.y, .75 * k); z = lerp(z, Math.min(z * 1.8, maxZ * 1.4), k); }
@@ -4253,8 +4274,8 @@ function netApplySnap(s) {
 function netClientFrame(rdt) {
   // inputs
   const s = readInput('kb');
-  if (s.jump && !NET.prevJ) NET.jN++; if (s.attack && !NET.prevA) NET.aN++; NET.prevJ = s.jump; NET.prevA = s.attack;
-  const msg = { t: 'in', s: { left: s.left, right: s.right, up: s.up, jump: s.jump, down: s.down, attack: s.attack, block: s.block, aim: s.aim, ax: netNum(s.ax), ay: netNum(s.ay) }, j: NET.jN, a: NET.aN };
+  if (s.jump && !NET.prevJ) NET.jN++; if (s.attack && !NET.prevA) NET.aN++; NET.prevJ = s.jump; NET.prevA = s.attack; if (s.throw && !NET.prevT) NET.tN = (NET.tN || 0) + 1; NET.prevT = s.throw;
+  const msg = { t: 'in', s: { left: s.left, right: s.right, up: s.up, jump: s.jump, down: s.down, attack: s.attack, block: s.block, aim: s.aim, ax: netNum(s.ax), ay: netNum(s.ay) }, j: NET.jN, a: NET.aN, h: NET.tN || 0 };
   const js = JSON.stringify(msg); NET.inT -= rdt;
   if ((js !== NET.lastIn || NET.inT <= 0) && NET.host && NET.host.open) { NET.lastIn = js; NET.inT = .1; try { NET.host.send(js); } catch (e) { } }
   if (!NET.ready) return;
@@ -4303,7 +4324,7 @@ function netAccept(c) {
     let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
     const I = NET.inputs[c.slot]; if (!I) return; I.lastT = performance.now();
     if (m.t === 'bye') { netDropConn(c); try { c.close(); } catch (e) { } return; }
-    if (m.t === 'in') { I.s = m.s; if (m.j > I.j) I.pj = 1; if (m.a > I.a) I.pa = 1; I.j = m.j; I.a = m.a; }
+    if (m.t === 'in') { I.s = m.s; if (m.j > I.j) I.pj = 1; if (m.a > I.a) I.pa = 1; I.j = m.j; I.a = m.a; if ((m.h || 0) > (I.h || 0)) I.pt = 1; I.h = m.h || 0; }
     else if (m.t === 'hello') {
       const s = SET.slots[c.slot]; s.name = String(m.name || '').replace(/[^\w \-.!?]/g, '').slice(0, 12) || s.name;
       const p = G.players.find(p => p.idx === c.slot && p.mode === 'net'); if (p) p.name = s.name;
@@ -4328,7 +4349,7 @@ function netLobbyBroadcast() {
 }
 function netInputFor(p) {
   const I = NET.inputs[p.idx]; if (!I) return readInput('');
-  if (I.pj) { p.jumpBuf = .13; I.pj = 0; } if (I.pa) { p.atkBuf = .14; I.pa = 0; }
+  if (I.pj) { p.jumpBuf = .13; I.pj = 0; } if (I.pa) { p.atkBuf = .14; I.pa = 0; } if (I.pt) { p.thrBuf = .14; I.pt = 0; }
   return Object.assign(readInput(''), I.s);
 }
 function netShareLink() { return location.origin + location.pathname + '#join=' + NET.code; }
