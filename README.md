@@ -9,17 +9,23 @@ A floppy stick-figure brawler that runs in the browser — one HTML file, no ins
 Open the site and pick a mode:
 
 - **Solo vs Bots** — you against up to three CPU fighters.
+- **Quick Join** — drops you into a random open online room. If none are open, it opens a public room for the next person who presses Quick Join; the match starts 5 seconds after they arrive.
 - **Host Online** — creates a room with a 5-letter code and an invite link. Send either to your friends, fill any empty slots with bots, choose Versus / Tag / Boss Fight, and press **Start Online Match**.
-- **Join Online** — type the host's code (or just open their invite link).
-- **Tag vs Bots** and **Boss Fight** — the other modes, offline.
+- **Join by Code** — type the host's code (or just open their invite link).
+- **Cage Fight** — a walled arena with fists and melee weapons only.
+- **Tag** and **Boss Fight** — the other modes.
 
-Fighters burst apart when they die. When the round ends, everyone is carried into the next stage: the pieces float back to the spawn points and snap together. 39 weapons and 35 stages. The round-deciding kill plays a slow-motion kill cam that rides the bullet, fist or blade into the hit (Settings: final kill, every kill, or off). Bots come in four skill levels (Easy, Normal, Hard, Expert) that each aim, react and block a step better than the last. Online friends see their ping in the corner.
+Type your name on the main menu. The **Locker** has 20 hats, 20 outfits and 20 pairs of shoes to mix and match; your look shows online too. Local fighters each have a **Style** button.
+
+Fighters burst apart when they die. When the round ends, everyone is carried into the next stage: the pieces float back to the spawn points and snap together. 39 weapons and 44 stages (3 of them cage arenas). The round-deciding kill plays a slow-motion kill cam that rides the bullet, fist or blade into the hit (Settings: final kill, every kill, or off). Bots come in four skill levels (Easy, Normal, Hard, Expert) that each aim, react and block a step better than the last. Online friends see their ping in the corner.
 
 Controls: move **A/D**, jump **W**, drop **S**, aim guns with the **mouse** (punches and melee weapons hit the way you walk), hit/shoot with **left click**, block with **right click**, throw your weapon with **T**. Arrow keys, F/Space and G/Shift also work, and so do gamepads. `Esc` pauses, `M` mutes.
 
 ## How online play works
 
-The host's browser runs the match. Friends' browsers send their key presses and receive the game state about 30 times a second. There is no game server to run.
+The host's browser runs the match. Friends' browsers send their key presses and receive the game state about 30 times a second. A friend's own fighter moves on their screen straight away; the host still decides hits, damage and knockback. There is no game server to run.
+
+Rooms made with **Host Online** are private unless the host turns on **Public** in the room bar. Public rooms announce themselves on the relay servers every 2 seconds so Quick Join can find them.
 
 Friends reach the host in one of two ways:
 

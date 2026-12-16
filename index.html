@@ -102,6 +102,21 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
 ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:4px}
 .netOn .slot canvas{width:110px;height:110px}.netOn .slot{padding:8px;gap:6px}.netOn h2{margin-bottom:2px}
 .menuRow2{display:flex;gap:10px}.menuRow2 .btn{flex:1}
+.menuCol .menuRow2 .btn:not(.small):not(.primary){min-width:0;white-space:nowrap;font-size:17px;padding:12px 12px}
+.menuCol>.btn:not(.small),.menuCol>.menuRow2,.menuCol>.menuRow3{width:min(470px,92vw)}
+.menuRow3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;width:100%}.menuRow3 .btn{min-width:0!important;font-size:16px;padding:12px 10px}
+.nameRow{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:20px;pointer-events:auto}
+.nameRow label{font-size:12px;letter-spacing:.3em;opacity:.7;font-weight:800}
+.nameRow input{font:inherit;font-weight:800;font-size:17px;width:190px;text-align:center;padding:8px;border-radius:5px;border:2px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#ffc81e;letter-spacing:.06em}
+.nameRow input:focus{outline:none;border-color:#ffc81e}
+.btn.quick{background:linear-gradient(180deg,#3fd07a,#178a45);border-color:#a8ffc8;box-shadow:0 6px 0 #0b4a24,0 0 34px rgba(60,220,120,.3)}
+.locker{display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center}
+.locker canvas{width:260px;height:260px;border-radius:10px;background:radial-gradient(circle at 50% 70%,rgba(255,255,255,.09),rgba(0,0,0,.3))}
+.lockRows{display:flex;flex-direction:column;gap:14px;min-width:300px}
+.lockRows .cyc>div{flex:1;text-align:center;font-weight:800;letter-spacing:.06em}
+.lockRows small{display:block;font-size:11px;opacity:.55;letter-spacing:.25em;margin-bottom:4px}
+.slot .sty{font:inherit;font-weight:800;font-size:12px;letter-spacing:.12em;padding:5px 12px;border-radius:5px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff;cursor:pointer}
+.slot .sty:hover{background:#ffb21e;color:#000}
 .netBar{display:flex;gap:18px;align-items:center;background:rgba(255,210,58,.08);border:1px solid rgba(255,210,58,.35);border-radius:12px;padding:12px 16px;margin:4px 0 12px}
 .netBar small{display:block;font-size:11px;letter-spacing:.14em;opacity:.7;font-weight:800}.netBar b{font-size:32px;letter-spacing:.18em;color:#ffd23a;font-weight:900}
 .netBar .grow{flex:1}.linkRow{display:flex;gap:8px;margin:4px 0}.linkRow input{flex:1;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:8px;padding:8px 10px;font:600 13px "Segoe UI",sans-serif}
@@ -120,10 +135,12 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
   <div class="mainWrap">
    <div class="logo"><span class="l1">RAGDOLL</span><span class="l2">RUMBLE</span></div>
    <div class="tag">ONLINE STICK BRAWLER · 1–4 PLAYERS</div>
+   <div class="nameRow"><label>NAME</label><input id="mainName" maxlength="12" autocomplete="off" placeholder="Fighter"><button class="btn small" id="lockerBtn"><span>LOCKER</span></button></div>
    <div class="menuCol">
     <button class="btn primary" data-mode="solo"><span>SOLO VS BOTS</span></button>
-    <div class="menuRow2"><button class="btn" id="hostBtn"><span>HOST ONLINE</span></button><button class="btn" data-go="scrJoin"><span>JOIN ONLINE</span></button></div>
-    <div class="menuRow2"><button class="btn" data-mode="tag"><span>TAG VS BOTS</span></button><button class="btn" data-mode="boss"><span>BOSS FIGHT</span></button></div>
+    <button class="btn quick" id="quickBtn"><span>QUICK JOIN</span></button>
+    <div class="menuRow2"><button class="btn" id="hostBtn"><span>HOST ONLINE</span></button><button class="btn" data-go="scrJoin"><span>JOIN BY CODE</span></button></div>
+    <div class="menuRow3"><button class="btn" data-mode="cage"><span>CAGE FIGHT</span></button><button class="btn" data-mode="tag"><span>TAG</span></button><button class="btn" data-mode="boss"><span>BOSS FIGHT</span></button></div>
     <div class="menuRow"><button class="btn small" data-go="scrWeapons"><span>WEAPONS</span></button><button class="btn small" data-go="scrMaps"><span>STAGES</span></button><button class="btn small" data-go="scrSettings"><span>SETTINGS</span></button><button class="btn small" data-go="scrControls"><span>CONTROLS</span></button><button class="btn small" id="fsBtn"><span>FULLSCREEN</span></button></div>
    </div>
   </div>
@@ -132,12 +149,17 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
 
  <div class="screen" id="scrPlayers"><div class="panel">
   <h2>FIGHTERS</h2><div class="hint" id="modeHint">Pick a colour; fill slots with bots.</div>
-  <div class="netBar" id="netBar" style="display:none"><div><small>ROOM CODE</small><b id="netCode">-----</b></div><div class="grow"><small>INVITE LINK</small><div class="linkRow"><input id="netLink" readonly><button class="btn small" id="copyLink"><span>COPY LINK</span></button></div><small id="netStatus">Creating room…</small></div></div>
+  <div class="netBar" id="netBar" style="display:none"><div><small>ROOM CODE</small><b id="netCode">-----</b></div><div class="grow"><small>INVITE LINK</small><div class="linkRow"><input id="netLink" readonly><button class="btn small" id="copyLink"><span>COPY LINK</span></button></div><small id="netStatus">Creating room…</small></div><button class="btn small" id="pubBtn" title="Let players using QUICK JOIN find this room"><span>PUBLIC: OFF</span></button></div>
   <div class="row modeRow"><span class="ml">MODE</span><div class="seg" id="modeSeg"></div></div>
   <div class="slots" id="slots"></div>
   <div class="row"><button class="btn small" data-go="scrMain"><span>BACK</span></button><div class="grow"></div><button class="btn primary" id="startBtn"><span>FIGHT!</span></button></div>
  </div></div>
 
+ <div class="screen" id="scrLocker"><div class="panel" style="width:min(700px,94vw)">
+  <h2>LOCKER</h2><div class="hint" id="lockHint">Mix and match: 20 hats, 20 outfits and 20 pairs of shoes.</div>
+  <div class="locker"><canvas id="lockCv" width="520" height="520"></canvas><div class="lockRows" id="lockRows"></div></div>
+  <div class="row"><button class="btn small" id="lockRand"><span>RANDOM</span></button><button class="btn small" id="lockClear"><span>CLEAR</span></button><div class="grow"></div><button class="btn small" id="lockDone"><span>DONE</span></button></div>
+ </div></div>
  <div class="screen" id="scrJoin"><div class="panel" style="width:min(560px,94vw)">
   <h2>JOIN ONLINE</h2><div class="hint">Ask the host for their 5-letter room code (or just open their invite link).</div>
   <div class="joinF"><label>ROOM CODE<input id="joinCode" maxlength="6" autocomplete="off" placeholder="ABCDE"></label><label>YOUR NAME<input id="joinName" maxlength="12" autocomplete="off" placeholder="Fighter"></label></div>
@@ -461,7 +483,7 @@ const WEAPONS = [
   Wd('bouncer', { name: 'Bouncer', cat: 'special', ammo: 24, rate: .12, auto: true, speed: 1300, grav: .5, bounce: 6, dmg: 15, kb: 300, proj: 'ball', life: 3, len: 30, recoil: 30 }),
 ];
 const WBYID = {}; WEAPONS.forEach(w => WBYID[w.id] = w);
-const weaponOn = w => !SET.wOff[w.id];
+const weaponOn = w => !SET.wOff[w.id] && (G.mode !== 'cage' || G.attract || w.cat === 'melee');   // cage fight: fists and melee only
 const BOSS_ORB = Wd('orb', { name: 'Warden', cat: 'boss', dmg: 16, kb: 320, proj: 'orb', speed: 520, life: 7, size: 5 });
 const QUIPS = ['BONK!', 'CLEAN!', 'YEET!', 'SPLAT!', 'OOF!', 'LIGHTS OUT', 'TOO EASY', 'SEE YA!', 'DEMOLISHED', 'POW!', 'FLATTENED', 'GOODNIGHT', 'WRECKED', 'BYE BYE'];
 
@@ -573,7 +595,7 @@ const MAPS = [
   { id: 'viaduct', name: 'Crate Viaduct', theme: 'desert', W: 2200, H: 1150, gim: 'Shoot it apart · it crumbles',
     plats: [S(0, 980, 2200, 400, { style: 'sand' }), ...VIADUCT(160, 600, 1880, 980), O(240, 420, 200), O(1760, 420, 200), O(1000, 380, 200)],
     props: [['barrel', 700, 980], ['barrel', 1500, 980], ['box', 1100, 980]],
-    spawns: [[300, 600], [1800, 600], [610, 980], [1590, 980]] },
+    spawns: [[120, 980], [2080, 980], [340, 420], [1860, 420]] },
   { id: 'yard', name: 'Wrecking Yard', theme: 'yard', W: 2200, H: 1150, gim: 'Wrecking ball · swinging platforms',
     plats: [S(250, 880, 1700, 300), S(330, 560, 80, 320), S(1790, 560, 80, 320), O(90, 700, 160), O(1950, 700, 160), O(480, 710, 170), O(1550, 710, 170),
       O(0, 0, 190, { swing: { ax: 760, ay: 110, len: 370, th: .25 } }), O(0, 0, 190, { swing: { ax: 1440, ay: 110, len: 370, th: -.25 } })],
@@ -685,6 +707,52 @@ const MAPS = [
     plats: [S(200, 860, 1600, 300), O(400, 640, 300), O(1300, 640, 300), O(820, 460, 360)],
     props: [...STACK(880, 860, 3, 4)],
     spawns: [[350, 860], [1650, 860], [520, 640], [1450, 640]] },
+  { id: 'subway', name: 'Last Train', theme: 'city', W: 2200, H: 1150, gim: 'Train car rolls through · crumbling platform ends',
+    plats: [S(0, 860, 440, 400), S(1760, 860, 440, 400), S(560, 980, 1080, 200, { style: 'metal' }), S(620, 760, 420, 40, { move: { dx: 540, dy: 0, period: 8 }, style: 'metal' }),
+      ...PLANKS(440, 860, 3, 40, { style: 'metal', hp: 40 }), ...PLANKS(1640, 860, 3, 40, { style: 'metal', hp: 40 }), O(160, 640, 220), O(1820, 640, 220), O(960, 520, 280), O(560, 400, 160), O(1480, 400, 160)],
+    props: [['box', 200, 860], ['barrel', 2000, 860], ['box', 1100, 980]],
+    spawns: [[220, 860], [1980, 860], [1100, 520], [260, 640]] },
+  { id: 'mines', name: 'Gold Mine', theme: 'yard', W: 2000, H: 1200, gim: 'Mine carts on a loop · crumbling beams',
+    plats: [S(0, 940, 2000, 300, { style: 'rock' }), S(400, 760, 1200, 40, { conv: 180, style: 'wood' }), S(0, 560, 300, 40, { style: 'wood' }), S(1700, 560, 300, 40, { style: 'wood' }),
+      ...PLANKS(660, 520, 17, 40, { hp: 30 }), O(840, 300, 320), O(120, 380, 160), O(1720, 380, 160)],
+    props: [['barrel', 500, 760], ['barrel', 1500, 760], ['box', 150, 940], ['box', 1850, 940]],
+    spawns: [[200, 940], [1800, 940], [600, 760], [1400, 760]] },
+  { id: 'aqueduct', name: 'Old Aqueduct', theme: 'dawn', W: 2200, H: 1200, gim: 'Arches over the drop · loose stones',
+    plats: [S(60, 860, 360, 400, { style: 'stone' }), S(780, 860, 640, 400, { style: 'stone' }), S(1780, 860, 360, 400, { style: 'stone' }), ...PLANKS(420, 860, 9, 40, { style: 'stone', hp: 50 }), ...PLANKS(1420, 860, 9, 40, { style: 'stone', hp: 50 }),
+      O(180, 640, 200), O(1820, 640, 200), O(900, 640, 400), O(560, 460, 180), O(1460, 460, 180), O(1000, 300, 200)],
+    props: [['box', 900, 860], ['box', 1300, 860], ['barrel', 1100, 640]],
+    spawns: [[240, 860], [1960, 860], [1100, 860], [1100, 640]] },
+  { id: 'jungle', name: 'Canopy Rope Bridge', theme: 'swamp', W: 2200, H: 1250, gim: 'Rope bridge snaps · swinging vines',
+    plats: [S(0, 760, 420, 600, { style: 'rock' }), S(1780, 760, 420, 600, { style: 'rock' }), ...PLANKS(420, 760, 34, 40, { hp: 24 }),
+      O(0, 0, 160, { swing: { ax: 760, ay: 80, len: 440, th: .35 } }), O(0, 0, 160, { swing: { ax: 1440, ay: 80, len: 440, th: -.35 } }), O(140, 540, 200), O(1860, 540, 200), O(1000, 420, 200)],
+    props: [['box', 160, 760], ['barrel', 2040, 760]],
+    spawns: [[220, 760], [1980, 760], [320, 540], [1880, 540]] },
+  { id: 'reactor', name: 'Reactor Ring', theme: 'lab', W: 2000, H: 1150, gim: 'Sweeping beam · bounce pads',
+    plats: [S(200, 900, 600, 300), S(1200, 900, 600, 300), S(880, 980, 240, 40, { bouncy: true }), S(860, 640, 280, 50, { style: 'metal' }), O(320, 680, 220), O(1460, 680, 220), O(540, 460, 200), O(1260, 460, 200), O(900, 300, 200)],
+    lasers: [{ x: 1000, y: 120, a0: .15, a1: .85, period: 6, on: 3.4, off: 2.4, phase: .2 }],
+    props: [['box', 300, 900], ['box', 1700, 900], ['barrel', 1000, 640]],
+    spawns: [[380, 900], [1620, 900], [1000, 640], [640, 460]] },
+  { id: 'glacierfall', name: 'Ice Falls', theme: 'ice', W: 2000, H: 1250, gim: 'Ice slides · falling lifts', 
+    plats: [S(0, 700, 360, 600, { style: 'rock' }), S(1640, 700, 360, 600, { style: 'rock' }), S(500, 980, 1000, 60, { mat: 'ice' }), S(420, 820, 170, 24, { move: { dx: 0, dy: -380, period: 6 }, style: 'metal' }), S(1410, 820, 170, 24, { move: { dx: 0, dy: -380, period: 6, phase: .5 }, style: 'metal' }),
+      O(720, 720, 560, { mat: 'ice' }), O(860, 470, 280, { mat: 'ice' }), O(120, 480, 180, { mat: 'ice' }), O(1700, 480, 180, { mat: 'ice' })],
+    props: [['box', 800, 980], ['box', 1200, 980], ['barrel', 1000, 720]],
+    spawns: [[180, 700], [1820, 700], [800, 980], [1200, 980]] },
+  // ---- cage fight arenas: walled in on every side, fists and melee only
+  { id: 'octagon', name: 'The Octagon', theme: 'factory', W: 1900, H: 1100, gim: 'Locked cage · fists and blades', cage: true,
+    plats: [S(160, 880, 1580, 300, { style: 'metal' }), S(100, 180, 60, 1000, { style: 'metal' }), S(1740, 180, 60, 1000, { style: 'metal' }), S(100, 130, 1700, 50, { style: 'metal' }),
+      S(160, 760, 120, 120, { style: 'metal' }), S(1620, 760, 120, 120, { style: 'metal' }), O(420, 650, 260), O(1220, 650, 260), O(800, 470, 300)],
+    props: [],
+    spawns: [[420, 880], [1480, 880], [800, 880], [1100, 880]] },
+  { id: 'scrapcage', name: 'Scrapyard Cage', theme: 'yard', W: 1900, H: 1100, gim: 'Locked cage · crumbling scaffold', cage: true,
+    plats: [S(160, 880, 1580, 300, { style: 'metal' }), S(100, 160, 60, 1020, { style: 'metal' }), S(1740, 160, 60, 1020, { style: 'metal' }), S(100, 110, 1700, 50, { style: 'metal' }),
+      ...PLANKS(300, 660, 8, 40, { hp: 30 }), ...PLANKS(1280, 660, 8, 40, { hp: 30 }), O(760, 560, 380), O(500, 380, 200), O(1200, 380, 200)],
+    props: [['box', 900, 880], ['box', 1000, 880]],
+    spawns: [[360, 880], [1540, 880], [740, 880], [1160, 880]] },
+  { id: 'icecage', name: 'Frozen Cage', theme: 'ice', W: 1900, H: 1100, gim: 'Locked cage · slippery floor', cage: true,
+    plats: [S(160, 880, 1580, 300, { mat: 'ice' }), S(100, 160, 60, 1020, { style: 'rock' }), S(1740, 160, 60, 1020, { style: 'rock' }), S(100, 110, 1700, 50, { style: 'rock' }),
+      O(360, 680, 240, { mat: 'ice' }), O(1300, 680, 240, { mat: 'ice' }), O(800, 520, 300, { mat: 'ice' })],
+    props: [],
+    spawns: [[400, 880], [1500, 880], [780, 880], [1120, 880]] },
   { id: 'eclipse', name: 'Eclipse Core', theme: 'eclipse', W: 2000, H: 1150, gim: 'Boss arena', boss: true,
     plats: [S(150, 900, 1700, 300), S(0, 760, 150, 500), S(1850, 760, 150, 500), O(380, 700, 240), O(1380, 700, 240), S(880, 780, 240, 120), O(640, 540, 200), O(1160, 540, 200)],
     props: [['barrel', 300, 900], ['barrel', 1700, 900]],
@@ -1101,6 +1169,7 @@ class Player {
     this.color = COLORS[slot.color].c; this.cname = COLORS[slot.color].n; this.score = 0;
     this.name = (slot.name || '').trim() || (slot.mode === 'cpu' ? 'CPU ' + (idx + 1) : 'P' + (idx + 1));
     this.stats = { kills: 0, deaths: 0, dmg: 0, wins: 0, shots: 0 };
+    this.cos = slot.cos ? cosOk(slot.cos) : slot.mode === 'cpu' ? cosRandom() : [0, 0, 0];
     this.in = readInput(''); this.prevIn = this.in; this.ai = { t: 0, jumpCd: 0, react: 0, strafe: 0, stuck: 0, lastX: 0 };
     this.isPlayer = true; this.w = 24; this.h = 74;
     this.T = []; this.off = []; this.joints = [];
@@ -3069,7 +3138,7 @@ function kcWants(v, src, dmg, o) {
   if (!SET.killcam || G.kc || G.attract || o.kc || o.explosion || (o.burn && !o.path)) return false;
   if (!src || !src.isPlayer || src === v || !src.alive || v.titan || v.blocking) return false;
   if (!(o.path || o.melee)) return false;
-  if (G.mode !== 'versus' || G.state !== 'play') return false;
+  if ((G.mode !== 'versus' && G.mode !== 'cage') || G.state !== 'play') return false;
   const d = dmg * (v.frozen > 0 ? 1.5 : 1); if (v.hp - d > 0) return false;
   if (SET.killcam === 'every') return true;
   return G.players.filter(p => p.alive).length === 2;   // the round-deciding kill
@@ -3160,6 +3229,103 @@ function drawKillCamOverlay(rdt) {
     ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(VW - 220, h / 2 - 2, 180, 4); ctx.fillStyle = '#ffffff'; ctx.fillRect(VW - 220, h / 2 - 2, 180 * v.u, 4);
     ctx.globalAlpha = 1;
   }
+}
+// ================================================================
+//  COSMETICS: 20 hats, 20 outfits, 20 pairs of shoes. Mix freely.
+//  p.cos = [hat, top, shoes]; 0 means none, 1..20 picks an item.
+// ================================================================
+const COS_OL = 'rgba(8,8,16,.92)';
+function cosPoly(g, pts, fill, ol = true) { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); g.fillStyle = fill; g.fill(); if (ol) { g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); } }
+function cosRect(g, x, y, w, h, fill, r = 2) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fillStyle = fill; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); }
+function cosCirc(g, x, y, r, fill, ol = true) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = fill; g.fill(); if (ol) { g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); } }
+function cosLine(g, pts, w, c, ol = true) { const p = () => { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke(); }; g.lineCap = 'round'; g.lineJoin = 'round'; if (ol) { g.lineWidth = w + 3; g.strokeStyle = COS_OL; p(); } g.lineWidth = w; g.strokeStyle = c; p(); }
+// ---- hats: drawn around the head centre, local -y points away from the neck, +x is the way the fighter faces (head radius 9.6)
+const HATS = [
+  { n: 'Cap', d: (g, c) => { g.beginPath(); g.arc(0, -2, 10.4, Math.PI, 0); g.closePath(); g.fillStyle = c; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosRect(g, 4, -4, 12, 3.2, c, 1.5); } },
+  { n: 'Beanie', d: (g, c) => { g.beginPath(); g.arc(0, -1, 10.6, Math.PI, 0); g.closePath(); g.fillStyle = '#d8423a'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosRect(g, -11, -3.5, 22, 4.5, '#f2f2f2', 2); cosCirc(g, 0, -12, 3.2, '#f2f2f2'); } },
+  { n: 'Top Hat', d: g => { cosRect(g, -12, -8, 24, 3.2, '#1b1b22', 1.5); cosRect(g, -7.5, -24, 15, 17, '#1b1b22', 1.5); g.fillStyle = '#c8303a'; g.fillRect(-7.5, -11.5, 15, 3); } },
+  { n: 'Cowboy', d: g => { g.beginPath(); g.ellipse(0, -7, 17, 3.6, 0, 0, TAU); g.fillStyle = '#8a5a2e'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosPoly(g, [-8, -7, -7, -17, -2, -15, 0, -18, 2, -15, 7, -17, 8, -7], '#8a5a2e'); g.fillStyle = '#3a2412'; g.fillRect(-8, -10, 16, 2.4); } },
+  { n: 'Party Hat', d: g => { cosPoly(g, [-7, -7, 7, -7, 0, -27], '#3d8cff'); g.fillStyle = '#ffc81e'; g.fillRect(-4.5, -14, 9, 2.4); g.fillStyle = '#ff3c3c'; g.fillRect(-2.6, -20, 5.2, 2); cosCirc(g, 0, -28, 2.6, '#ffc81e'); } },
+  { n: 'Tiara', d: g => { cosPoly(g, [-9, -7, -10, -15, -5, -11, 0, -18, 5, -11, 10, -15, 9, -7], '#ffc81e'); cosCirc(g, 0, -11, 1.8, '#3dd6ff', false); } },
+  { n: 'Viking', d: g => { g.beginPath(); g.arc(0, -2, 10.8, Math.PI, 0); g.closePath(); g.fillStyle = '#9aa3ad'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosPoly(g, [-9, -6, -17, -12, -16, -22, -13, -12], '#f1e6c8'); cosPoly(g, [9, -6, 17, -12, 16, -22, 13, -12], '#f1e6c8'); g.fillStyle = '#6b737c'; g.fillRect(-10.5, -4, 21, 2.5); } },
+  { n: 'Chef', d: g => { cosRect(g, -8, -10, 16, 6, '#ffffff', 1); cosCirc(g, -5, -15, 6, '#ffffff'); cosCirc(g, 5, -15, 6, '#ffffff'); cosCirc(g, 0, -19, 6.5, '#ffffff'); g.fillStyle = '#ffffff'; g.fillRect(-7, -14, 14, 6); } },
+  { n: 'Wizard', d: g => { g.beginPath(); g.ellipse(0, -7, 15, 3.4, 0, 0, TAU); g.fillStyle = '#4b2a8c'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosPoly(g, [-8, -7, 8, -7, -4, -30], '#4b2a8c'); g.fillStyle = '#ffd84a'; g.fillRect(-1, -17, 2.4, 2.4); g.fillRect(-4, -11, 2, 2); } },
+  { n: 'Headband', d: (g, c) => { g.save(); g.beginPath(); g.arc(0, 0, 10, 0, TAU); g.clip(); g.fillStyle = '#ff3c3c'; g.fillRect(-12, -6, 24, 4); g.restore(); cosLine(g, [-9, -4, -16, -1, -19, 4], 2.4, '#ff3c3c'); cosLine(g, [-9, -4, -15, -6, -20, -3], 2.4, '#ff3c3c'); } },
+  { n: 'Bunny Ears', d: g => { for (const s of [-1, 1]) { g.save(); g.translate(s * 4, -8); g.rotate(s * .18); g.beginPath(); g.ellipse(0, -9, 3.6, 10, 0, 0, TAU); g.fillStyle = '#f4f4f4'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); g.beginPath(); g.ellipse(0, -9, 1.6, 7, 0, 0, TAU); g.fillStyle = '#ff9fc2'; g.fill(); g.restore(); } } },
+  { n: 'Cat Ears', d: (g, c) => { cosPoly(g, [-9, -5, -9, -16, -2, -9], c); cosPoly(g, [9, -5, 9, -16, 2, -9], c); cosPoly(g, [-7.5, -8, -7.5, -13, -4, -9.5], '#ff9fc2', false); cosPoly(g, [7.5, -8, 7.5, -13, 4, -9.5], '#ff9fc2', false); } },
+  { n: 'Propeller', d: g => { g.beginPath(); g.arc(0, -2, 10.4, Math.PI, 0); g.closePath(); g.fillStyle = '#3d8cff'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); g.fillStyle = '#ffc81e'; g.beginPath(); g.moveTo(0, -2); g.arc(0, -2, 10.4, Math.PI, Math.PI * 1.5); g.closePath(); g.fill(); cosLine(g, [0, -12, 0, -16], 1.6, '#333'); const a = Math.sin((typeof G !== 'undefined' ? G.t : 0) * 30) * 11; cosLine(g, [-a, -16.5, a, -16.5], 2.6, '#ff3c3c'); } },
+  { n: 'Halo', d: g => { g.beginPath(); g.ellipse(0, -18, 10, 3, 0, 0, TAU); g.lineWidth = 3.4; g.strokeStyle = '#fff2a0'; g.stroke(); g.lineWidth = 1.4; g.strokeStyle = '#ffc81e'; g.stroke(); } },
+  { n: 'Horns', d: g => { cosPoly(g, [-7, -6, -13, -14, -12, -20, -9, -13, -3, -8], '#d8d0c0'); cosPoly(g, [7, -6, 13, -14, 12, -20, 9, -13, 3, -8], '#d8d0c0'); } },
+  { n: 'Pirate', d: g => { cosPoly(g, [-15, -5, -10, -15, 0, -18, 10, -15, 15, -5, 0, -8], '#1b1b22'); g.fillStyle = '#f2f2f2'; g.beginPath(); g.arc(0, -11.5, 2.4, 0, TAU); g.fill(); g.strokeStyle = '#1b1b22'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-9, -3); g.lineTo(9, 3); g.stroke(); g.fillStyle = '#1b1b22'; g.beginPath(); g.arc(5, 1.5, 2.8, 0, TAU); g.fill(); } },
+  { n: 'Hard Hat', d: g => { g.beginPath(); g.arc(0, -3, 10.6, Math.PI, 0); g.closePath(); g.fillStyle = '#ffc81e'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosRect(g, -13, -5, 26, 3, '#ffc81e', 1.5); g.fillStyle = '#e0a400'; g.fillRect(-1.5, -13.5, 3, 9); } },
+  { n: 'Beret', d: g => { g.beginPath(); g.ellipse(-2, -8, 12, 5, -.12, 0, TAU); g.fillStyle = '#c8303a'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosLine(g, [-2, -13, -1, -16], 1.6, '#c8303a', false); } },
+  { n: 'Mohawk', d: g => { cosPoly(g, [-7, -6, -9, -16, -4, -11, -3, -20, 1, -12, 3, -21, 5, -11, 9, -15, 7, -6], '#4ccf3a'); } },
+  { n: 'Fez', d: g => { cosPoly(g, [-6.5, -7, 6.5, -7, 5, -19, -5, -19], '#b8262f'); cosLine(g, [0, -19, 4, -16, 5, -10], 1.4, '#1b1b22', false); cosCirc(g, 5, -9, 1.6, '#ffc81e', false); } },
+];
+// ---- outfits: drawn in a torso frame: origin at the neck, +y down the spine to the hip (length L), +x the way the fighter faces
+function cosTorso(g, L, fill, w = 13, top = -2, bot = 2) { cosRect(g, -w / 2, top, w, L - top + bot, fill, 4); }
+const TOPS = [
+  { n: 'T-Shirt', d: (g, L, c) => cosTorso(g, L, '#f2f2f2', 13, -2, -4), sl: [.45, '#f2f2f2'] },
+  { n: 'Hoodie', d: (g, L, c) => { cosTorso(g, L, '#5a6170', 14, -3, 2); g.beginPath(); g.arc(-3, -3, 7, Math.PI * .55, Math.PI * 1.45); g.lineWidth = 4; g.strokeStyle = '#5a6170'; g.stroke(); g.fillStyle = '#474d59'; g.fillRect(-5, L * .55, 10, L * .3); }, sl: [1, '#5a6170'] },
+  { n: 'Tank Top', d: (g, L, c) => { cosTorso(g, L, '#ffffff', 10, 1, -4); g.fillStyle = '#3d8cff'; g.fillRect(-5, L * .45, 10, 3); } },
+  { n: 'Suit', d: (g, L, c) => { cosTorso(g, L, '#2b2f3a', 14, -2, 3); cosPoly(g, [-3, -1, 3, -1, 0, L * .5], '#ffffff', false); cosPoly(g, [-1.2, 0, 1.2, 0, 1.6, L * .42, 0, L * .5, -1.6, L * .42], '#c8303a', false); }, sl: [1, '#2b2f3a'] },
+  { n: 'Tuxedo', d: (g, L, c) => { cosTorso(g, L, '#15151c', 14, -2, 3); cosPoly(g, [-3.5, -1, 3.5, -1, 0, L * .7], '#ffffff', false); cosPoly(g, [-4, 0, 0, 2, 4, 0, 4, 4, 0, 2, -4, 4], '#15151c', false); }, sl: [1, '#15151c'] },
+  { n: 'Cape', back: (g, L, c) => { cosPoly(g, [-4, -1, 4, -1, 2, L + 22, -9 - Math.sin((typeof G !== 'undefined' ? G.t : 0) * 6) * 2, L + 26, -14, L + 18], '#c8303a'); }, d: (g, L) => { g.fillStyle = '#ffc81e'; g.beginPath(); g.arc(0, 1, 2.4, 0, TAU); g.fill(); } },
+  { n: 'Scarf', d: (g, L, c) => { cosRect(g, -6.5, -3, 13, 5, '#ff3c3c', 2.5); cosLine(g, [-3, 1, -8, 8, -9, 15], 3.6, '#ff3c3c'); g.fillStyle = '#ffffff'; g.fillRect(-6, -1.5, 12, 1.4); } },
+  { n: 'Vest', d: (g, L, c) => { cosTorso(g, L, '#8a5a2e', 14, -1, 1); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-.8, 0, 1.6, L); cosCirc(g, 2.4, L * .3, 1, '#ffc81e', false); cosCirc(g, 2.4, L * .6, 1, '#ffc81e', false); } },
+  { n: 'Armour', d: (g, L, c) => { cosTorso(g, L, '#a8b0ba', 15, -2, 2); g.strokeStyle = '#6b737c'; g.lineWidth = 1.4; for (const k of [.35, .6, .85]) { g.beginPath(); g.moveTo(-6.5, L * k); g.lineTo(6.5, L * k); g.stroke(); } cosCirc(g, -6, 0, 4, '#c3cad3'); cosCirc(g, 6, 0, 4, '#c3cad3'); } },
+  { n: 'Jersey', d: (g, L, c) => { cosTorso(g, L, c, 14, -2, -2); g.fillStyle = '#ffffff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('7', 0, L * .45); }, sl: [.4, null] },
+  { n: 'Stripes', d: (g, L, c) => { cosTorso(g, L, '#f2f2f2', 13, -2, -2); g.save(); g.beginPath(); g.rect(-6.5, -2, 13, L); g.clip(); g.fillStyle = '#1b1b22'; for (let y = 1; y < L; y += 5) g.fillRect(-7, y, 14, 2.2); g.restore(); }, sl: [.45, '#f2f2f2'] },
+  { n: 'Overalls', d: (g, L, c) => { cosTorso(g, L, '#f2f2f2', 13, -2, -3); cosRect(g, -6, L * .38, 12, L * .62 + 6, '#3a64b8', 2); cosLine(g, [-4.5, L * .4, -4, -1], 2, '#3a64b8', false); cosLine(g, [4.5, L * .4, 4, -1], 2, '#3a64b8', false); }, sl: [.4, '#f2f2f2'] },
+  { n: 'Robe', d: (g, L, c) => { cosPoly(g, [-7, -2, 7, -2, 11, L + 16, -11, L + 16], '#6b3fa8'); cosLine(g, [-6, L * .55, 6, L * .55], 2.2, '#ffc81e', false); }, sl: [1, '#6b3fa8'] },
+  { n: 'Lab Coat', d: (g, L, c) => { cosPoly(g, [-7.5, -2, 7.5, -2, 9, L + 12, -9, L + 12], '#f4f6f8'); g.strokeStyle = '#c3cad3'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, L + 12); g.stroke(); g.fillStyle = '#3d8cff'; g.fillRect(2.5, L * .3, 3, 1.6); }, sl: [1, '#f4f6f8'] },
+  { n: 'Poncho', d: (g, L, c) => { cosPoly(g, [-3, -2, 3, -2, 13, L * .65, -13, L * .65], '#d8743a'); g.fillStyle = '#ffc81e'; g.fillRect(-11, L * .5, 22, 2); g.fillStyle = '#4ccf3a'; g.fillRect(-9, L * .4, 18, 1.6); } },
+  { n: 'Bandolier', d: (g, L, c) => { cosLine(g, [-6, 0, 6, L], 3.6, '#5a3a1e'); g.fillStyle = '#ffc81e'; for (let k = .15; k < 1; k += .17) g.fillRect(-6 + 12 * k - 1, L * k - 1.8, 2, 3.6); } },
+  { n: 'Leather Jacket', d: (g, L, c) => { cosTorso(g, L, '#1e1e24', 14, -2, 1); cosPoly(g, [-2, -1, 3, -1, 0, L * .4], '#f2f2f2', false); g.fillStyle = '#9aa3ad'; g.fillRect(-.5, L * .4, 1, L * .55); }, sl: [1, '#1e1e24'] },
+  { n: 'Life Vest', d: (g, L, c) => { cosTorso(g, L, '#ff7a1a', 15, -1, -3); g.fillStyle = '#e0e0e0'; g.fillRect(-7.5, L * .3, 15, 2.2); g.fillRect(-7.5, L * .62, 15, 2.2); } },
+  { n: 'Bow Tie', d: (g, L, c) => { cosPoly(g, [0, 1, -6, -2.5, -6, 4.5], '#ff3c3c'); cosPoly(g, [0, 1, 6, -2.5, 6, 4.5], '#ff3c3c'); cosCirc(g, 0, 1, 1.8, '#c8303a', false); } },
+  { n: 'Karate Gi', d: (g, L, c) => { cosTorso(g, L, '#f8f8f8', 14, -2, 3); cosLine(g, [-4, -1, 2, L * .55], 1.4, '#c3cad3', false); g.fillStyle = '#1b1b22'; g.fillRect(-7, L * .78, 14, 3.4); cosLine(g, [3, L * .8, 6, L + 7], 2.2, '#1b1b22', false); }, sl: [.6, '#f8f8f8'] },
+];
+// ---- shoes: drawn at each foot, +x the way the fighter faces, y = 0 at the sole's top, the sole sits ~3px below the foot
+const SHOES = [
+  { n: 'Sneakers', d: g => { cosRect(g, -4, -3, 13, 5.5, '#f2f2f2', 2.5); g.fillStyle = '#ff3c3c'; g.fillRect(-1, -1.6, 6, 1.6); g.fillStyle = '#c3cad3'; g.fillRect(-4, 1.4, 13, 1.2); } },
+  { n: 'Boots', d: g => { cosRect(g, -4, -9, 8, 10, '#5a3a1e', 2); cosRect(g, -4, -2, 13, 5, '#5a3a1e', 2.5); } },
+  { n: 'High-Tops', d: g => { cosRect(g, -4, -8, 8, 9, '#c8303a', 2); cosRect(g, -4, -2, 13, 5, '#c8303a', 2.5); g.fillStyle = '#f2f2f2'; g.fillRect(-4, 1.6, 13, 1.4); cosCirc(g, -1, -5, 2, '#f2f2f2', false); } },
+  { n: 'Flippers', d: g => { cosPoly(g, [-4, -3, 4, -3, 19, -1, 20, 3, -4, 3], '#3dd6ff'); } },
+  { n: 'Roller Skates', d: g => { cosRect(g, -4, -7, 12, 8, '#ff7cc8', 3); cosCirc(g, -1.5, 4.5, 2.6, '#ffc81e'); cosCirc(g, 6, 4.5, 2.6, '#ffc81e'); } },
+  { n: 'Slippers', d: g => { g.beginPath(); g.ellipse(2.5, 0, 7.5, 4, 0, 0, TAU); g.fillStyle = '#9fb4ff'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); } },
+  { n: 'Cowboy Boots', d: g => { cosPoly(g, [-4, -11, 4, -11, 4, -2, 11, 0, 11, 3, -5, 3, -4, -2], '#8a5a2e'); g.fillStyle = '#3a2412'; g.fillRect(-5, 3, 4, 2); } },
+  { n: 'Clogs', d: g => { cosRect(g, -4, -2.5, 13, 6, '#ffc81e', 4); g.fillStyle = '#d8a000'; g.fillRect(-4, 2.4, 13, 1.4); } },
+  { n: 'Rocket Boots', d: g => { cosRect(g, -4, -8, 11, 10, '#9aa3ad', 2); const f = 4 + Math.random() * 6; cosPoly(g, [-3, 3, 3, 3, 0, 3 + f], '#ffb020', false); cosPoly(g, [-1.5, 3, 1.5, 3, 0, 2 + f * .6], '#fff2a0', false); } },
+  { n: 'Skis', d: g => { cosRect(g, -4, -2.5, 10, 4, '#3d8cff', 2); cosPoly(g, [-12, 1.6, 18, 1.6, 22, -1, 18, 3.6, -12, 3.6], '#ff3c3c'); } },
+  { n: 'Sandals', d: g => { cosRect(g, -4, 1, 13, 2.4, '#8a5a2e', 1); cosLine(g, [-2, 1, 4, -2.5, 7, 1], 1.6, '#5a3a1e', false); } },
+  { n: 'Socks', d: g => { cosRect(g, -3.5, -8, 7, 9, '#f2f2f2', 2); g.fillStyle = '#ff3c3c'; g.fillRect(-3.5, -7, 7, 1.6); g.fillStyle = '#3d8cff'; g.fillRect(-3.5, -4.5, 7, 1.6); cosRect(g, -3.5, -1.5, 11, 4, '#f2f2f2', 2); } },
+  { n: 'Bunny Slippers', d: g => { g.beginPath(); g.ellipse(2.5, 0, 7.5, 4, 0, 0, TAU); g.fillStyle = '#f4f4f4'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = COS_OL; g.stroke(); cosPoly(g, [5, -3, 4, -10, 7, -3], '#f4f4f4'); cosCirc(g, 8, -.5, .9, '#1b1b22', false); } },
+  { n: 'Steel Toes', d: g => { cosRect(g, -4, -5, 13, 8, '#3a2412', 2.5); cosRect(g, 4, -3, 5.5, 6, '#a8b0ba', 2.5); } },
+  { n: 'Moon Boots', d: g => { cosRect(g, -5, -10, 12, 14, '#eef2f6', 5); g.fillStyle = '#c3cad3'; g.fillRect(-5, -4, 12, 2); g.fillRect(-5, 0, 12, 2); } },
+  { n: 'Platforms', d: g => { cosRect(g, -4, -4, 12, 4, '#ff3c8a', 2); cosRect(g, -4, 0, 12, 6, '#1b1b22', 1); } },
+  { n: 'Wooden Sandals', d: g => { cosRect(g, -4, 0, 13, 2.4, '#b88a4a', 1); cosRect(g, -2, 2.4, 2.2, 3, '#b88a4a', .5); cosRect(g, 5, 2.4, 2.2, 3, '#b88a4a', .5); cosLine(g, [1, 0, 4, -3, 7, 0], 1.4, '#c8303a', false); } },
+  { n: 'Cleats', d: g => { cosRect(g, -4, -3, 13, 5.5, '#1b1b22', 2.5); g.fillStyle = '#4ccf3a'; g.fillRect(-1, -1.6, 7, 1.4); g.fillStyle = '#f2f2f2'; for (const x of [-2, 2, 6]) g.fillRect(x, 2.5, 1.6, 2.4); } },
+  { n: 'Snowshoes', d: g => { cosRect(g, -3.5, -2.5, 10, 4, '#5a3a1e', 2); g.beginPath(); g.ellipse(2, 2.6, 11, 2.6, 0, 0, TAU); g.lineWidth = 2.2; g.strokeStyle = '#8a5a2e'; g.stroke(); } },
+  { n: 'Gold Kicks', d: g => { cosRect(g, -4, -3, 13, 5.5, '#ffc81e', 2.5); g.fillStyle = '#fff2a0'; g.fillRect(-1, -2, 4, 1.2); g.fillStyle = '#d8a000'; g.fillRect(-4, 1.4, 13, 1.2); } },
+];
+const COS_N = 20;
+function cosRandom() { return [Math.floor(Math.random() * (COS_N + 1)), Math.floor(Math.random() * (COS_N + 1)), Math.floor(Math.random() * (COS_N + 1))]; }
+function cosOk(a) { return Array.isArray(a) && a.length === 3 ? a.map(v => clamp(Math.floor(+v || 0), 0, COS_N)) : [0, 0, 0]; }
+function cosFrame(g, a, b, face) { g.translate(a.x, a.y); g.rotate(Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2); g.scale(face, 1); return Math.hypot(b.x - a.x, b.y - a.y); }
+// layer: 'back' (behind the body), 'body' (after the legs and torso), 'head' (after the head), 'front' (after the front arm)
+function cosDraw(g, J, col, face, cos, layer) {
+  if (!cos) return; const h = HATS[cos[0] - 1], t = TOPS[cos[1] - 1], s = SHOES[cos[2] - 1];
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  if (layer === 'back' && t && t.back) { g.save(); const L = cosFrame(g, J[1], J[2], face); t.back(g, L, col); g.restore(); }
+  if (layer === 'body') {
+    if (s) for (const [k, f] of [[7, 8], [9, 10]]) { g.save(); g.translate(J[f].x, J[f].y + 1); g.scale(face, 1); s.d(g, col); g.restore(); }
+    if (t && t.sl) { const [len, c] = t.sl; cosLine(g, [J[1].x, J[1].y, J[1].x + (J[3].x - J[1].x) * Math.min(1, len * 2), J[1].y + (J[3].y - J[1].y) * Math.min(1, len * 2)], 7.2, c || col); if (len >= 1) cosLine(g, [J[3].x, J[3].y, J[3].x + (J[4].x - J[3].x) * .6, J[3].y + (J[4].y - J[3].y) * .6], 6.8, c || col, false); }
+    if (t && t.d) { g.save(); const L = cosFrame(g, J[1], J[2], face); t.d(g, L, col); g.restore(); }
+  }
+  if (layer === 'head' && h) { g.save(); g.translate(J[0].x, J[0].y); g.rotate(Math.atan2(J[0].y - J[1].y, J[0].x - J[1].x) + Math.PI / 2); g.scale(face, 1); h.d(g, col); g.restore(); }
+  if (layer === 'front' && t && t.sl) { const [len, c] = t.sl; cosLine(g, [J[1].x, J[1].y, J[1].x + (J[5].x - J[1].x) * Math.min(1, len * 2), J[1].y + (J[5].y - J[1].y) * Math.min(1, len * 2)], 7.2, c || col); if (len >= 1) cosLine(g, [J[5].x, J[5].y, J[5].x + (J[6].x - J[5].x) * .6, J[5].y + (J[6].y - J[5].y) * .6], 6.8, c || col, false); }
+  g.restore();
 }
 
 // ================================================================
@@ -3286,16 +3452,20 @@ function drawStick(g, J, col, o = {}) {
   g.lineCap = 'round'; g.lineJoin = 'round';
   const rimC = !o.flat && !PLAIN && G.map ? mix(col, G.map.theme.light, .55) : null;
   const seg = (fn, w, c) => { if (!o.flat) { g.lineWidth = w + 3; g.strokeStyle = outline; fn(); } g.lineWidth = w; g.strokeStyle = c; fn(); if (rimC && SET.fx) { g.save(); g.translate(-.9, -1.3); g.globalAlpha = .55; g.lineWidth = w * .32; g.strokeStyle = rimC; fn(); g.restore(); } };
+  if (o.cos) cosDraw(g, J, col, face, o.cos, 'back');
   seg(() => limb(g, J[1], J[3], J[4]), lw, back);
   seg(() => limb(g, J[2], J[7], J[8]), lw, back);
   seg(() => { g.beginPath(); g.moveTo(J[2].x, J[2].y); g.quadraticCurveTo((J[1].x + J[2].x) / 2 - face * 2.5, (J[1].y + J[2].y) / 2, J[1].x, J[1].y); g.lineTo(J[0].x, J[0].y); g.stroke(); }, tw, col);
   seg(() => limb(g, J[2], J[9], J[10]), lw, col);
+  if (o.cos) cosDraw(g, J, col, face, o.cos, 'body');
   // head
   if (!o.flat) { g.fillStyle = outline; g.beginPath(); g.arc(J[0].x, J[0].y, hr + 1.5, 0, TAU); g.fill(); }
   if (o.flat || PLAIN) g.fillStyle = col; else { const gr = g.createRadialGradient(J[0].x - 4 * face, J[0].y - 4, 1, J[0].x, J[0].y, hr); gr.addColorStop(0, mix(col, '#ffffff', .45)); gr.addColorStop(.6, col); gr.addColorStop(1, mix(col, '#000000', .2)); g.fillStyle = gr; }
   g.beginPath(); g.arc(J[0].x, J[0].y, hr, 0, TAU); g.fill();
+  if (o.cos) cosDraw(g, J, col, face, o.cos, 'head');
   if (o.weapon) o.weapon();
   seg(() => limb(g, J[1], J[5], J[6]), lw, col);
+  if (o.cos) cosDraw(g, J, col, face, o.cos, 'front');
 }
 function drawCrown(g, x, y) {
   g.save(); g.translate(x, y); g.fillStyle = '#ffd23a'; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2;
@@ -3310,8 +3480,8 @@ function drawPlayer(g, p) {
   if (gb) { const d = gb.y - p.y, a = clamp(1 - d / 400, 0, 1) * .38; g.fillStyle = 'rgba(0,0,0,' + a + ')'; g.beginPath(); g.ellipse(p.x, gb.y, 20 * (1 - d / 800), 4.5, 0, 0, TAU); g.fill(); }
   if (p.spawnInv > 0 && Math.floor(p.spawnInv * 12) % 2 === 0) g.globalAlpha = .55;
   const w = p.weapon;
-  if (p.titan) { g.save(); g.translate(p.x, p.y); g.scale(1.3, 1.3); g.translate(-p.x, -p.y); g.globalCompositeOperation = 'lighter'; glow(g, J[1].x, J[1].y, 70, p.titan.col, .5); g.globalCompositeOperation = 'source-over'; drawStick(g, J, mix(col, '#ffffff', .35), { face: p.face }); g.restore(); g.globalAlpha = 1; return; }
-  drawStick(g, J, col, { face: p.face, weapon: () => {
+  if (p.titan) { g.save(); g.translate(p.x, p.y); g.scale(1.3, 1.3); g.translate(-p.x, -p.y); g.globalCompositeOperation = 'lighter'; glow(g, J[1].x, J[1].y, 70, p.titan.col, .5); g.globalCompositeOperation = 'source-over'; drawStick(g, J, mix(col, '#ffffff', .35), { face: p.face, cos: p.cos }); g.restore(); g.globalAlpha = 1; return; }
+  drawStick(g, J, col, { face: p.face, cos: p.cos, weapon: () => {
     if (!w) return;
     if (w.kind === 'melee') { const b = p.bladeSeg(); if (p.swingT > 0 && !w.thrust) drawSwingArc(g, p, b, w); drawWeapon(g, w, J[6].x, J[6].y, b.a); }
     else if (w.kind === 'throw') { if (p.throwT <= 0) drawWeapon(g, w, J[6].x, J[6].y, 0, { scale: .9 }); }
@@ -3660,6 +3830,7 @@ function render(rdt) {
   drawHazardsBack(ctx, m);
   for (const s of m.plats) if (s.swing && s.alive) drawSwingChains(ctx, s);
   if (SET.fx) { ctx.globalAlpha = .38; for (const s of m.plats) if (s.alive && s.shadow && !s.tilt && !s.rot) ctx.drawImage(s.shadow, s.x - PAD.x - s.shadow.pad + 9, s.y - PAD.t - s.shadow.pad + 16, s.shadow.width * 2, s.shadow.height * 2); ctx.globalAlpha = 1; }
+  if (m.def.cage) drawCageFence(ctx, m);
   for (const s of m.plats) drawPlatform(ctx, s, m);
   for (const s of m.plats) if (s.spiky || s.heat) drawDeadly(ctx, s);
   for (const h of m.hangers) drawHanger(ctx, h);
@@ -3977,6 +4148,17 @@ function drawBossHUD(rdt) {
   G.players.forEach((p, i) => { const px = 24 + i * 120, py = VH - 30; ctx.globalAlpha = p.alive ? 1 : .35; ctx.fillStyle = 'rgba(0,0,0,.45)'; roundRect(ctx, px - 8, py - 18, 112, 28, 6); ctx.fill(); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(px + 6, py - 4, 7, 0, TAU); ctx.fill(); txt(p.name.slice(0, 9), px + 18, py, 13, p.color, { align: 'left', lw: 3 }); ctx.globalAlpha = 1; });
 }
 
+// chain-link fence behind the cage-fight arenas
+function drawCageFence(g, m) {
+  const ws = m.def.plats.filter(p => p.h > 600), roof = m.def.plats.find(p => p.w > 1200 && p.h < 80 && p.y < 300); if (ws.length < 2 || !roof) return;
+  const x0 = Math.min(...ws.map(p => p.x + p.w)), x1 = Math.max(...ws.map(p => p.x)), y0 = roof.y + roof.h, y1 = Math.max(...m.def.plats.map(p => p.y)) ;
+  g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0 + 20); g.clip();
+  g.strokeStyle = 'rgba(190,200,215,.16)'; g.lineWidth = 1.6; g.beginPath();
+  for (let x = x0 - (y1 - y0); x < x1 + (y1 - y0); x += 26) { g.moveTo(x, y0); g.lineTo(x + (y1 - y0), y1); g.moveTo(x, y1); g.lineTo(x + (y1 - y0), y0); }
+  g.stroke(); g.strokeStyle = 'rgba(190,200,215,.28)'; g.lineWidth = 5; for (let x = x0 + 220; x < x1 - 100; x += 300) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); }
+  g.restore();
+}
+
 // ================================================================
 //  RENDER — new features
 // ================================================================
@@ -4116,7 +4298,8 @@ function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 //  GAME FLOW
 // ================================================================
 function nextMapDef() {
-  let list = MAPS.filter(m => !m.boss && !m.tagOnly && mapOn(m)); if (!list.length) list = MAPS.filter(m => !m.boss && !m.tagOnly);
+  const cg = G.mode === 'cage', ok = m => !m.boss && !m.tagOnly && !!m.cage === cg;
+  let list = MAPS.filter(m => ok(m) && mapOn(m)); if (!list.length) list = MAPS.filter(ok);
   if (SET.order === 'shuffle') { if (!G.mapQueue.length) { G.mapQueue = shuffle(list.slice()); if (G.lastMap && G.mapQueue.length > 1 && G.mapQueue[G.mapQueue.length - 1] === G.lastMap) G.mapQueue.unshift(G.mapQueue.pop()); } return G.lastMap = G.mapQueue.pop(); }
   const d = list[G.mapIdx % list.length]; G.mapIdx++; return G.lastMap = d;
 }
@@ -4139,7 +4322,7 @@ function startMatch() {
   if (slots.length < (SET.mode === 'boss' ? 1 : 2)) return false;
   if (SET.mode === 'tag' && slots.length < 2) return false;
   G.players = slots.map(o => new Player(o.i, o.s));
-  G.reform = null; G.slide = null; G.attract = false; G.mode = SET.mode === 'boss' ? 'boss' : SET.mode === 'tag' ? 'tag' : 'versus'; G.tag = null; G.bossLevel = 1; G.round = 0; G.mapIdx = Math.floor(Math.random() * 100); G.mapQueue = []; G.lastMap = null;
+  G.reform = null; G.slide = null; G.attract = false; G.mode = SET.mode === 'boss' ? 'boss' : SET.mode === 'tag' ? 'tag' : SET.mode === 'cage' ? 'cage' : 'versus'; G.tag = null; G.bossLevel = 1; G.round = 0; G.mapIdx = Math.floor(Math.random() * 100); G.mapQueue = []; G.lastMap = null;
   showScreen(null); G.paused = false; G.helpT = 7;
   startRound(); Snd.go(); netOnMatchStart(); return true;
 }
@@ -4153,7 +4336,7 @@ function startRound() {
     if (SET.titan && G.round >= 2 && Math.random() < .35) G.coreT = rand(7, 13);
     if (SET.bomb && !def.bomb && Math.random() < .16) G.bombT = rand(9, 16);
   }
-  G.card = { name: def.name.toUpperCase(), sub: boss ? 'LEVEL ' + G.bossLevel + '  ·  THE WARDEN' : G.mode === 'tag' ? 'TAG · ROUND ' + G.round + '  ·  DON\'T BE IT WHEN THE FUSE RUNS OUT' : 'ROUND ' + G.round + '  ·  ' + def.gim.toUpperCase(), col: boss ? '#ff3d6a' : '#ffd23a', t: 0, life: 3.5 };
+  G.card = { name: def.name.toUpperCase(), sub: boss ? 'LEVEL ' + G.bossLevel + '  ·  THE WARDEN' : G.mode === 'tag' ? 'TAG · ROUND ' + G.round + '  ·  DON\'T BE IT WHEN THE FUSE RUNS OUT' : (G.mode === 'cage' ? 'CAGE FIGHT · ' : '') + 'ROUND ' + G.round + '  ·  ' + def.gim.toUpperCase(), col: boss ? '#ff3d6a' : '#ffd23a', t: 0, life: 3.5 };
 }
 function endRound() {
   if (G.mode === 'boss') {
@@ -4309,6 +4492,7 @@ let settingsFromPause = false;
 const MODE_HINT = {
   versus: 'VERSUS · last fighter standing wins the round. Fill empty slots with CPU bots, or host an online room and send friends the code.',
   tag: 'TAG · one fighter is IT. Touch or punch someone to pass it on (no tag-backs for 1.6s). When the 60s fuse runs out, IT explodes and everyone else scores. Works with any mix of players and CPU bots on a huge map.',
+  cage: 'CAGE FIGHT · locked in a walled arena with fists and melee weapons only. No guns. Last one standing wins the round.',
   boss: 'BOSS FIGHT · team up (or go solo) against the Warden. Friendly fire is off.',
 };
 function presetMode(k) {
@@ -4317,6 +4501,7 @@ function presetMode(k) {
   if (k === 'solo') { SET.mode = 'versus'; for (let i = 1; i < 4; i++) S[i].mode = 'cpu'; }
   else if (k === 'tag') { SET.mode = 'tag'; if (S.filter(s => s.mode !== 'off').length < 3) for (let i = 1; i < 4 && S.filter(s => s.mode !== 'off').length < 3; i++) if (S[i].mode === 'off') S[i].mode = 'cpu'; }
   else if (k === 'boss') { SET.mode = 'boss'; }
+  else if (k === 'cage') { SET.mode = 'cage'; if (S.filter(s => s.mode !== 'off').length < 2) for (let i = 1; i < 4; i++) if (S[i].mode === 'off') S[i].mode = 'cpu'; }
   // keep colours unique
   const used = new Set(); S.forEach(s => { if (s.mode === 'off') return; while (used.has(s.color)) s.color = (s.color + 1) % COLORS.length; used.add(s.color); });
   saveSet(); Snd.ui(); showScreen('scrPlayers');
@@ -4329,15 +4514,16 @@ function buildSlots() {
   const el = $('slots'); el.innerHTML = ''; previews = [];
   netLobbyBroadcast();
   $('scrPlayers').classList.toggle('netOn', NET.role === 'host');
-  const nb = $('netBar'); if (nb) { nb.style.display = NET.role === 'host' ? '' : 'none'; if (NET.role === 'host') { $('netCode').textContent = NET.code; $('netLink').value = netShareLink(); } }
+  const nb = $('netBar'); if (nb) { nb.style.display = NET.role === 'host' ? '' : 'none'; if (NET.role === 'host') { $('netCode').textContent = NET.code; $('netLink').value = netShareLink(); $('pubBtn').querySelector('span').textContent = NET.public ? 'PUBLIC: ON' : 'PUBLIC: OFF'; } }
   $('startBtn').querySelector('span').textContent = NET.role === 'host' ? 'START ONLINE MATCH' : 'FIGHT!';
   const mh = $('modeHint'); if (mh) mh.textContent = MODE_HINT[SET.mode || 'versus'] || MODE_HINT.versus;
-  const ms = $('modeSeg'); if (ms) { ms.innerHTML = ''; [['versus', 'VERSUS'], ['tag', 'TAG'], ['boss', 'BOSS FIGHT (CO-OP)']].forEach(([v, l]) => { const b = document.createElement('button'); b.textContent = l; if ((SET.mode || 'versus') === v) b.className = 'on'; b.onclick = () => { SET.mode = v; saveSet(); Snd.ui(); buildSlots(); }; ms.appendChild(b); }); }
+  const ms = $('modeSeg'); if (ms) { ms.innerHTML = ''; [['versus', 'VERSUS'], ['cage', 'CAGE FIGHT'], ['tag', 'TAG'], ['boss', 'BOSS FIGHT (CO-OP)']].forEach(([v, l]) => { const b = document.createElement('button'); b.textContent = l; if ((SET.mode || 'versus') === v) b.className = 'on'; b.onclick = () => { SET.mode = v; saveSet(); Snd.ui(); buildSlots(); }; ms.appendChild(b); }); }
   SET.slots.forEach((s, i) => {
     const d = document.createElement('div'); d.className = 'slot' + (s.mode === 'off' ? ' off' : ' active'); d.style.setProperty('--c', COLORS[s.color].c);
     const fixed = i === 0 || s.mode === 'net';
-    d.innerHTML = `<div class="pn">P${i + 1}</div><canvas width="300" height="300"></canvas><div class="cyc">${fixed ? '<span></span>' : '<button data-d="-1">◀</button>'}<div>${MODE_LABEL[s.mode] || 'CPU BOT'}</div>${fixed ? '<span></span>' : '<button data-d="1">▶</button>'}</div><div class="sw"></div><input class="nm" maxlength="12" ${s.mode === 'net' ? 'disabled' : ''} placeholder="${s.mode === 'cpu' ? 'CPU ' + (i + 1) : i === 0 ? 'YOU' : 'P' + (i + 1)}" value="${esc(s.name || '')}">`;
-    const nm = d.querySelector('.nm'); nm.oninput = () => { s.name = nm.value.trim(); saveSet(); netLobbyBroadcast(); };
+    d.innerHTML = `<div class="pn">P${i + 1}</div><canvas width="300" height="300"></canvas><div class="cyc">${fixed ? '<span></span>' : '<button data-d="-1">◀</button>'}<div>${MODE_LABEL[s.mode] || 'CPU BOT'}</div>${fixed ? '<span></span>' : '<button data-d="1">▶</button>'}</div><div class="sw"></div><input class="nm" maxlength="12" ${s.mode === 'net' ? 'disabled' : ''} placeholder="${s.mode === 'cpu' ? 'CPU ' + (i + 1) : i === 0 ? 'YOU' : 'P' + (i + 1)}" value="${esc(s.name || '')}">${s.mode !== 'net' && s.mode !== 'off' ? '<button class="sty">STYLE</button>' : ''}`;
+    const nm = d.querySelector('.nm'); nm.oninput = () => { s.name = nm.value.trim(); if (i === 0) { SET.netName = s.name; const mn = $('mainName'); if (mn) mn.value = s.name; } saveSet(); netLobbyBroadcast(); };
+    const st = d.querySelector('.sty'); if (st) st.onclick = () => { Snd.ui(); openLocker(i, 'scrPlayers'); };
     d.querySelectorAll('.cyc button').forEach(b => b.onclick = () => { s.mode = MODES[(MODES.indexOf(s.mode) + +b.dataset.d + MODES.length) % MODES.length]; Snd.ui(); saveSet(); buildSlots(); });
     const sw = d.querySelector('.sw');
     COLORS.forEach((c, ci) => { const b = document.createElement('b'); b.style.background = c.c; b.title = c.n; const taken = SET.slots.some((o, j) => j !== i && o.mode !== 'off' && o.color === ci); if (ci === s.color) b.className = 'sel'; else if (taken) b.className = 'taken'; b.onclick = () => { if (taken || s.mode === 'net') return; s.color = ci; Snd.ui(); saveSet(); buildSlots(); }; sw.appendChild(b); });
@@ -4357,7 +4543,7 @@ function drawPreviews(rdt) {
     g.setTransform(2.6, 0, 0, 2.6, 150, 268);
     g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 0, 24, 5, 0, 0, TAU); g.fill();
     const col = COLORS[o.s.color].c, w = p.weapon;
-    drawStick(g, p.joints, col, { face: 1, weapon: () => { if (!w) return; if (w.kind === 'melee') drawWeapon(g, w, p.joints[6].x, p.joints[6].y, p.bladeSeg().a); else if (w.kind !== 'throw') drawWeapon(g, w, p.joints[6].x, p.joints[6].y, p.aim); else drawWeapon(g, w, p.joints[6].x, p.joints[6].y, 0); } });
+    drawStick(g, p.joints, col, { face: 1, cos: o.s.cos || p.cos, weapon: () => { if (!w) return; if (w.kind === 'melee') drawWeapon(g, w, p.joints[6].x, p.joints[6].y, p.bladeSeg().a); else if (w.kind !== 'throw') drawWeapon(g, w, p.joints[6].x, p.joints[6].y, p.aim); else drawWeapon(g, w, p.joints[6].x, p.joints[6].y, 0); } });
   }
 }
 function buildWeapons() {
@@ -4479,8 +4665,45 @@ function pollMenuPads() {
   padStartPrev = st;
 }
 let prevT = performance.now();
-(function previewLoop(now) { const dt = Math.min(.05, (now - prevT) / 1000); prevT = now; if (curScreen === 'scrPlayers') drawPreviews(dt); requestAnimationFrame(previewLoop); })(prevT);
+(function previewLoop(now) { const dt = Math.min(.05, (now - prevT) / 1000); prevT = now; if (curScreen === 'scrPlayers') drawPreviews(dt); if (curScreen === 'scrLocker') drawLocker(dt); requestAnimationFrame(previewLoop); })(prevT);
 
+
+// ---------------- LOCKER: hats, outfits and shoes ----------------
+const LK = { slot: 0, back: 'scrMain', p: null, t: 0 };
+function openLocker(i, back) {
+  LK.slot = i; LK.back = back || 'scrMain'; const s = SET.slots[i]; if (!s.cos) s.cos = s.mode === 'cpu' ? cosRandom() : [0, 0, 0];
+  LK.p = new Player(i, s); LK.p.preview = true; LK.t = 0;
+  $('lockHint').textContent = (i === 0 ? 'Your fighter' : 'Fighter P' + (i + 1)) + ' · mix and match 20 hats, 20 outfits and 20 pairs of shoes. Others see your look online too.';
+  showScreen('scrLocker'); buildLocker();
+}
+function buildLocker() {
+  const s = SET.slots[LK.slot], el = $('lockRows'); el.innerHTML = '';
+  [['HAT', HATS], ['OUTFIT', TOPS], ['SHOES', SHOES]].forEach(([lab, list], k) => {
+    const d = document.createElement('div'), v = s.cos[k];
+    d.innerHTML = `<small>${lab}</small><div class="cyc"><button data-d="-1">◀</button><div>${v ? list[v - 1].n.toUpperCase() + ' <span style="opacity:.5">' + v + '/' + list.length + '</span>' : 'NONE'}</div><button data-d="1">▶</button></div>`;
+    d.querySelectorAll('button').forEach(b => b.onclick = () => { s.cos[k] = (s.cos[k] + +b.dataset.d + list.length + 1) % (list.length + 1); Snd.ui(); saveSet(); buildLocker(); });
+    el.appendChild(d);
+  });
+  if (LK.p) LK.p.cos = s.cos;
+}
+function drawLocker(rdt) {
+  const cv = $('lockCv'), g = cv.getContext('2d'), p = LK.p; if (!p) return; LK.t += rdt;
+  const face = Math.floor(LK.t / 3.2) % 2 ? -1 : 1;
+  Object.assign(p, { x: 0, y: 0, vx: 0, vy: 0, grounded: true, face, aim: face > 0 ? 0 : Math.PI, landSquash: 0, blocking: false, frozen: 0, weapon: null, punchT: 0, mv: null, chg: 0, ledge: null, cling: 0, flipT: 0, throwT: 0, swingT: 0, kick: 0, in: {}, charge: 0, spin: 0, phase: p.phase || 0 });
+  p.computePose(rdt);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 520, 520); g.setTransform(4.4, 0, 0, 4.4, 260, 470);
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 0, 24, 5, 0, 0, TAU); g.fill();
+  drawStick(g, p.joints, COLORS[SET.slots[LK.slot].color].c, { face, cos: SET.slots[LK.slot].cos });
+}
+$('lockRand').onclick = () => { SET.slots[LK.slot].cos = cosRandom(); Snd.ui(); saveSet(); buildLocker(); };
+$('lockClear').onclick = () => { SET.slots[LK.slot].cos = [0, 0, 0]; Snd.ui(); saveSet(); buildLocker(); };
+$('lockDone').onclick = () => { Snd.ui(); showScreen(LK.back); };
+$('lockerBtn').onclick = () => { Snd.ui(); openLocker(0, 'scrMain'); };
+{ const mn = $('mainName'); mn.value = SET.slots[0].name || SET.netName || '';
+  mn.oninput = () => { const v = mn.value.replace(/[^\w \-.!?]/g, '').slice(0, 12); SET.slots[0].name = v.trim(); SET.netName = v.trim(); $('joinName').value = v.trim(); saveSet(); };
+}
+$('quickBtn').onclick = () => { Snd.ui(); quickJoin(); };
+$('pubBtn').onclick = () => { Snd.ui(); NET.public = !NET.public; relayAnnounce(); buildSlots(); };
 
 // ================================================================
 //  ONLINE MULTIPLAYER (host-authoritative, peer-to-peer via PeerJS)
@@ -4690,11 +4913,13 @@ function netClientFrame(rdt) {
 function netRandCode() { let c = ''; for (let i = 0; i < 5; i++) c += CODE_CH[Math.floor(Math.random() * CODE_CH.length)]; return c; }
 function netHostReady() {
   if (NET.role !== 'host' || NET.hostOpen) return; NET.hostOpen = true;
-  netSetStatus('Room open. Share the code or link with friends.'); if (curScreen === 'scrPlayers') buildSlots();
+  netSetStatus(NET.quick ? 'Public room open. Waiting for someone to Quick Join… the match starts 5 s after they arrive.' : 'Room open. Share the code or link with friends.'); if (curScreen === 'scrPlayers') buildSlots();
+  if (NET.public) setTimeout(relayAnnounce, 300);
 }
-function netHost() {
-  netLeave(true); NET.role = 'host'; NET.code = netRandCode(); NET.inputs = {};
-  SET.slots.forEach((s, i) => { if (i === 0) s.mode = 'kb'; else if (s.mode === 'net' || (s.mode !== 'off' && s.mode !== 'cpu')) s.mode = 'off'; });
+function netHost(quick) {
+  netLeave(true); NET.role = 'host'; NET.quick = !!quick; NET.public = !!quick; NET.code = netRandCode(); NET.inputs = {};
+  SET.slots.forEach((s, i) => { if (i === 0) s.mode = 'kb'; else if (quick || s.mode === 'net' || (s.mode !== 'off' && s.mode !== 'cpu')) s.mode = 'off'; });
+  if (quick && SET.mode === 'boss') SET.mode = 'versus';
   saveSet(); netSetStatus('Creating room…');
   const code = NET.code;
   relayHost(code);   // relay servers: friends on any network can reach the room
@@ -4733,8 +4958,10 @@ function netAccept(c) {
     if (m.t === 'pg') { try { c.send(JSON.stringify({ t: 'po', ts: m.ts })); } catch (e) { } return; }
     if (m.t === 'in') { if (m.m) { I.pos = m.m; I.posNew = true; } I.s = m.s; if (m.j > I.j) I.pj = 1; if (m.a > I.a) I.pa = 1; I.j = m.j; I.a = m.a; if ((m.h || 0) > (I.h || 0)) I.pt = 1; I.h = m.h || 0; }
     else if (m.t === 'hello') {
-      const s = SET.slots[c.slot]; s.name = String(m.name || '').replace(/[^\w \-.!?]/g, '').slice(0, 12) || s.name;
-      const p = G.players.find(p => p.idx === c.slot && p.mode === 'net'); if (p) p.name = s.name;
+      const s = SET.slots[c.slot]; s.name = String(m.name || '').replace(/[^\w \-.!?]/g, '').slice(0, 12) || s.name; s.cos = cosOk(m.cos);
+      const p = G.players.find(p => p.idx === c.slot && p.mode === 'net'); if (p) { p.name = s.name; p.cos = s.cos.slice(); }
+      if (NET.public) relayAnnounce();
+      if (NET.quick && !NET.started && !NET.autoT) NET.autoT = setTimeout(() => { NET.autoT = null; if (NET.role === 'host' && !NET.started && curScreen === 'scrPlayers' && NET.conns.length) { netSetStatus('Starting…'); $('startBtn').click(); } }, 5000);
       netLobbyBroadcast(); if (curScreen === 'scrPlayers') buildSlots();
     }
   });
@@ -4748,7 +4975,7 @@ function netDropConn(c) {
   const p = G.players.find(p => p.idx === c.slot && p.mode === 'net');
   if (p) { p.mode = 'cpu'; p.cpu = true; G.bossBanner = { text: p.name.toUpperCase() + ' LEFT — A BOT TAKES OVER', t: 0 }; }
   if (s && s.mode === 'net') { s.mode = 'off'; s.netId = null; }
-  netLobbyBroadcast(); if (curScreen === 'scrPlayers') buildSlots();
+  netLobbyBroadcast(); if (curScreen === 'scrPlayers') buildSlots(); if (NET.public) relayAnnounce();
 }
 function netLobbyBroadcast() {
   if (NET.role !== 'host') return;
@@ -4770,6 +4997,7 @@ function netJoin(code, name) {
   // 1) relay servers (work almost anywhere)  2) direct peer-to-peer as a fallback
   relayJoin(code, name, reached => {
     if (NET.role !== 'client' || NET.code !== code) return;
+    if (NET.quickNext) { const n = NET.quickNext; NET.quickNext = null; n(); return; }
     if (!netAvailable()) { netSetStatus(reached ? 'No room with code ' + code + '. Check the code with the host.' : NET_NO_SERVER_ALL, true); return; }
     netSetStatus('Trying a direct connection to room ' + code + '…');
     netJoinP2P(code, name, reached);
@@ -4777,7 +5005,7 @@ function netJoin(code, name) {
 }
 function netWireClient(c, name, code) {
   c.on('open', () => {
-    c.everOpen = true; c.send(JSON.stringify({ t: 'hello', name })); netSetStatus('Connected! Waiting for the host to start…');
+    c.everOpen = true; NET.quickNext = null; c.send(JSON.stringify({ t: 'hello', name, cos: SET.slots[0].cos || [0, 0, 0] })); netSetStatus('Connected! Waiting for the host to start…');
     const ka = setInterval(() => { if (NET.host !== c || !c.open) { clearInterval(ka); return; } try { c.send('{"t":"ka"}'); } catch (e) { } }, 2000);
   });
   c.on('data', raw => { let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; } netClientMsg(m); });
@@ -4824,11 +5052,13 @@ function netClientStart() {
 }
 function renderClientLobby() {
   const L = NET.lobby, el = $('lobbyList'); if (!el || !L) return;
-  $('lobbyCode').textContent = L.code; $('lobbyMode').textContent = { versus: 'VERSUS', tag: 'TAG', boss: 'BOSS FIGHT (CO-OP)' }[L.mode] || 'VERSUS';
+  $('lobbyCode').textContent = L.code; $('lobbyMode').textContent = { versus: 'VERSUS', cage: 'CAGE FIGHT', tag: 'TAG', boss: 'BOSS FIGHT (CO-OP)' }[L.mode] || 'VERSUS';
   el.innerHTML = L.slots.map((s, i) => s.m === 'off' ? '' : `<div class="lob" style="--c:${COLORS[s.c].c}"><b></b>${esc(s.n || 'Friend')}${i === L.you ? ' <i>(YOU)</i>' : ''}<span>${s.m === 'host' ? 'HOST' : s.m === 'cpu' ? 'BOT' : 'ONLINE'}</span></div>`).join('');
 }
 function netKicked(msg) { netLeave(); startAttract(); showScreen('scrJoin'); netSetStatus(msg, true); }
 function netLeave(quiet) {
+  if (NET.role === 'host' && NET.listed) relayAnnounce(true);
+  if (NET.autoT) { clearTimeout(NET.autoT); NET.autoT = null; } NET.quick = false; NET.public = false; NET.quickNext = null;
   if (NET.role === 'host') { netSendAll({ t: 'bye' }); SET.slots.forEach(s => { if (s.mode === 'net') { s.mode = 'off'; s.netId = null; } }); saveSet(); }
   for (const c of NET.conns) try { c.close(); } catch (e) { }
   try { if (NET.host) { if (NET.host.open) NET.host.send(JSON.stringify({ t: 'bye' })); const h = NET.host; setTimeout(() => { try { h.close(); } catch (e) { } }, 150); } } catch (e) { }
@@ -4841,7 +5071,7 @@ function netLeave(quiet) {
 function netOnMatchStart() {
   PIDX = new Map(G.map.plats.map((p, i) => [p, i]));
   if (NET.role !== 'host') return;
-  NET.started = true; NET.needFull = true; NET.ev = [];
+  NET.started = true; NET.needFull = true; NET.ev = []; if (NET.public) relayAnnounce();
   for (const c of NET.conns) if (c.open) try { c.send(JSON.stringify({ t: 'start', slot: c.slot })); } catch (e) { }
 }
 function netEvent(name, args) { if (NET.role === 'host' && NET.started) NET.ev.push([name, args.map(a => ser(a, 1))]); }
@@ -4879,14 +5109,14 @@ class MQ {
       let len = 0, mul = 1, i = 1, byte;
       do { if (i >= this.buf.length) return; byte = this.buf[i++]; len += (byte & 127) * mul; mul *= 128; } while (byte & 128);
       if (this.buf.length < i + len) return;
-      const type = this.buf[0] >> 4, qos = (this.buf[0] >> 1) & 3, body = this.buf.subarray(i, i + len);
+      const type = this.buf[0] >> 4, qos = (this.buf[0] >> 1) & 3, retained = this.buf[0] & 1, body = this.buf.subarray(i, i + len);
       this.buf = this.buf.slice(i + len);
       if (type === 2) { // CONNACK
         if (body[1] === 0) { this.ready = true; this.ping = setInterval(() => this.raw([0xC0, 0]), 25000); for (const t of this.subs) this.sub(t, true); if (this.onReady) this.onReady(this); }
         else this.close();
       } else if (type === 3) { // PUBLISH
         const tl = (body[0] << 8) | body[1], topic = _td.decode(body.subarray(2, 2 + tl)); let p = 2 + tl; if (qos) p += 2;
-        try { this.onMsg(topic, _td.decode(body.subarray(p)), this); } catch (e) { }
+        try { this.onMsg(topic, _td.decode(body.subarray(p)), this, retained); } catch (e) { }
       }
     }
   }
@@ -4895,9 +5125,9 @@ class MQ {
     const id = this.pid++ & 65535 || 1, t = mqStr(topic);
     this.raw([0x82, ...mqLen(2 + t.length + 1), id >> 8, id & 255, ...t, 0]);
   }
-  pub(topic, text) {
+  pub(topic, text, retain) {
     if (!this.ready) return false;
-    const t = mqStr(topic), p = _te.encode(text), head = [0x30, ...mqLen(t.length + p.length), ...t], out = new Uint8Array(head.length + p.length);
+    const t = mqStr(topic), p = _te.encode(text), head = [retain ? 0x31 : 0x30, ...mqLen(t.length + p.length), ...t], out = new Uint8Array(head.length + p.length);
     out.set(head); out.set(p, head.length); this.raw(out); return true;
   }
   close() { this.dead = true; this.ready = false; clearInterval(this.ping); try { if (this.ws && this.ws.readyState === 1) this.raw([0xE0, 0]); this.ws.close(); } catch (e) { } }
@@ -4983,6 +5213,52 @@ function relayJoin(code, name, onFail) {
       knock();
     };
     return m;
+  });
+}
+
+// ---------- QUICK JOIN: public rooms list themselves on the relay servers ----------
+const RELAY_LOBBY = RELAY_ROOT + 'lobby/';
+function relayAnnounce(clear) {
+  if (!NET.code) return;
+  const free = SET.slots.filter((s, i) => i > 0 && s.mode === 'off').length;
+  const humans = 1 + SET.slots.filter(s => s.mode === 'net').length;
+  const body = clear || !NET.public || NET.role !== 'host' || !free ? '' : JSON.stringify({ c: NET.code, h: humans, f: free, s: NET.started ? 1 : 0, m: SET.mode || 'versus', t: Date.now() });
+  NET.listed = !!body; if (!body) return;
+  // live announcements only (not stored on the server), so a closed tab drops off the list within seconds
+  for (const m of NET.relays || []) if (m.ready) m.pub(RELAY_LOBBY + NET.code, body);
+}
+setInterval(() => { if (NET.role === 'host' && NET.public) relayAnnounce(); }, 2000);
+// look for open public rooms for a few seconds; calls done(list), best first
+function relayFindRooms(done) {
+  const rooms = new Map(), ms = [];
+  for (const url of RELAY_BROKERS) {
+    const m = new MQ(url, (topic, text, mq, retained) => {
+      if (retained || !topic.startsWith(RELAY_LOBBY) || !text) return;   // stored (old) listings are ignored
+      try { const r = JSON.parse(text); if (!r.c || !(r.f > 0)) return; const o = rooms.get(r.c); if (!o || o.t < r.t) rooms.set(r.c, r); } catch (e) { }
+    });
+    m.sub(RELAY_LOBBY + '+'); ms.push(m);
+  }
+  setTimeout(() => {
+    for (const m of ms) m.close();
+    const list = [...rooms.values()].sort((a, b) => (a.s - b.s) || (b.h - a.h) || (b.t - a.t));
+    done(list, ms.some(m => m.ready || m.wasReady));
+  }, 3400);
+  for (const m of ms) { const r = m.onReady; m.onReady = x => { m.wasReady = true; if (r) r(x); }; }
+}
+function quickJoin() {
+  const name = (SET.slots[0].name || SET.netName || '').trim();
+  netLeave(true); showScreen('scrJoin'); $('joinCode').value = ''; netSetStatus('Looking for an open game…');
+  const myTry = NET.quickTry = (NET.quickTry || 0) + 1;
+  relayFindRooms((list, reached) => {
+    if (NET.quickTry !== myTry || curScreen !== 'scrJoin') return;
+    if (!reached) { netSetStatus(NET_NO_SERVER_ALL, true); return; }
+    const next = () => {
+      const r = list.shift();
+      if (!r) { netSetStatus('No open games right now. Starting a public room for others to join…'); setTimeout(() => { if (NET.quickTry === myTry && curScreen === 'scrJoin') { netHost(true); } }, 900); return; }
+      $('joinCode').value = r.c; netJoin(r.c, name); NET.quickNext = next;
+      netSetStatus('Joining a ' + (r.m || 'versus').toUpperCase() + ' game (' + r.h + ' player' + (r.h > 1 ? 's' : '') + ')…');
+    };
+    next();
   });
 }
 // ---------------- boot ----------------
