@@ -171,11 +171,11 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
  </div></div>
 
  <div class="screen" id="scrControls"><div class="panel">
-  <h2>CONTROLS</h2><div class="hint">With a mouse, weapons aim at the pointer. Without one, they fire the way you face (hold UP to aim up, DOWN in mid-air to aim down).<br>Big hits knock you limp for a moment. Grab a falling <b>power core</b> to become the Titan: fly with move + jump/down, hold attack to use the current phase (it aims for you). Punch or shoot a <b>tick bomb</b> away before it hits zero. Shoot bridge supports to tip them, and shoot the hanging laser to swing its beam. Friends who join an online room mid-match drop in next round.</div>
+  <h2>CONTROLS</h2><div class="hint">With a mouse, guns aim at the pointer. Punches and melee weapons hit the way you are walking. Without one, they fire the way you face (hold UP to aim up, DOWN in mid-air to aim down).<br>Big hits knock you limp for a moment. Grab a falling <b>power core</b> to become the Titan: fly with move + jump/down, hold attack to use the current phase (it aims for you). Punch or shoot a <b>tick bomb</b> away before it hits zero. Shoot bridge supports to tip them, and shoot the hanging laser to swing its beam. Friends who join an online room mid-match drop in next round.</div>
   <div class="ctrls">
    <div class="ctl"><h3 style="color:#35d6ff">KEYBOARD</h3><table>
     <tr><td>Move</td><td><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></td></tr><tr><td>Jump / aim up</td><td><kbd>W</kbd> or <kbd>↑</kbd></td></tr>
-    <tr><td>Drop down / aim down</td><td><kbd>S</kbd> or <kbd>↓</kbd></td></tr><tr><td>Aim weapon</td><td>Mouse</td></tr><tr><td>Hit / shoot</td><td><kbd>Left click</kbd> (or <kbd>F</kbd> / <kbd>Space</kbd>)</td></tr>
+    <tr><td>Drop down / aim down</td><td><kbd>S</kbd> or <kbd>↓</kbd></td></tr><tr><td>Aim guns</td><td>Mouse</td></tr><tr><td>Hit / shoot</td><td><kbd>Left click</kbd> (or <kbd>F</kbd> / <kbd>Space</kbd>)</td></tr>
     <tr><td>Block / parry</td><td><kbd>Right click</kbd> (or <kbd>G</kbd> / <kbd>L-Shift</kbd>)</td></tr><tr><td>Throw weapon</td><td><kbd>T</kbd></td></tr></table></div>
    <div class="ctl"><h3 style="color:#ffd23a">ONLINE</h3><table>
     <tr><td>Host</td><td>HOST ONLINE → share code</td></tr><tr><td>Join</td><td>JOIN ONLINE → type code</td></tr>
@@ -317,7 +317,7 @@ function myPlayer() {
 }
 function mouseAim(s) {
   if (!MOUSE.on || !G.cam) return;
-  const p = myPlayer(); if (!p || !p.alive || !p.weapon) return;
+  const p = myPlayer(); if (!p || !p.alive || !p.weapon || p.weapon.kind === 'melee') return; // fists and melee hit the way you walk
   const z = G.cam.z || 1, wx = (MOUSE.x - VW / 2) / z + G.cam.x, wy = (MOUSE.y - VH / 2) / z + G.cam.y;
   const dx = wx - p.x, dy = wy - (p.y - 50), d = Math.hypot(dx, dy); if (d < 4) return;
   s.aim = true; s.ax = dx / d; s.ay = dy / d;
