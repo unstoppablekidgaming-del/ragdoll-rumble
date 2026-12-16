@@ -1,1 +1,32 @@
-# ragdoll-rumble
+# Ragdoll Rumble
+
+A floppy stick-figure brawler that runs in the browser — one HTML file, no install.
+
+![screenshot](screenshot.png)
+
+## Play
+
+Open the site and pick a mode:
+
+- **Solo vs Bots** — you against up to three CPU fighters.
+- **Host Online** — creates a room with a 5-letter code and an invite link. Send either to your friends, fill any empty slots with bots, choose Versus / Tag / Boss Fight, and press **Start Online Match**.
+- **Join Online** — type the host's code (or just open their invite link).
+- **Tag vs Bots** and **Boss Fight** — the other modes, offline.
+
+Controls: move **A/D or ←/→**, jump **W or ↑**, drop/aim down **S or ↓**, attack **F / Space / K**, block **G / Shift / L**. Gamepads work too. `Esc` pauses, `M` mutes.
+
+## How online play works
+
+The host's browser runs the match. Friends' browsers connect to it directly (WebRTC, via [PeerJS](https://peerjs.com)'s free public matchmaking server), send their key presses, and receive the game state about 30 times a second. There is no game server to run.
+
+- Up to 4 fighters per room (host + friends + bots).
+- A friend who joins mid-match drops in next round; a friend who leaves is replaced by a bot.
+- Some strict networks block peer-to-peer connections. If a friend can't connect, try a different network.
+
+## Putting it on the web
+
+The game is a single static file (`index.html`), so any static host works. For example, with **Cloudflare Pages**, **Netlify** or **Vercel**: sign in with GitHub, import this repository, leave the build command empty and the output folder as the repository root, then deploy. You get a link to share.
+
+## Running locally
+
+Open `index.html` in a browser. To test online play without the internet, run a local PeerJS server (`npx peer --port 9000`) and open the page with `?peerhost=localhost&peerport=9000` in two windows.
