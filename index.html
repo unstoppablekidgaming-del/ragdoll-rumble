@@ -40,7 +40,8 @@ canvas#c{position:fixed;inset:0;display:block;cursor:crosshair}
 .panel .hint{font-size:13px;opacity:.6;margin-bottom:16px;letter-spacing:.05em}
 .row{display:flex;gap:12px;justify-content:flex-end;align-items:center;margin-top:20px;flex-wrap:wrap}
 .row .grow{flex:1}
-.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.slots .slot{padding:8px;gap:6px}.slots .slot canvas{width:104px;height:104px}.slots .slot .pn{font-size:17px}
 .slot{background:rgba(255,255,255,.04);border:2px solid rgba(255,255,255,.1);border-radius:10px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:10px;transition:border-color .15s,background .15s}
 .slot.active{border-color:var(--c);background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));box-shadow:0 0 24px -6px var(--c)}
 .slot .pn{font-weight:900;font-size:22px;letter-spacing:.1em;color:var(--c);transform:skew(-6deg)}
@@ -142,7 +143,7 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
  <div class="screen" id="scrMain">
   <div class="mainWrap">
    <div class="logo"><span class="l1">RAGDOLL</span><span class="l2">RUMBLE</span></div>
-   <div class="tag">ONLINE STICK BRAWLER · 1–4 PLAYERS</div>
+   <div class="tag">ONLINE STICK BRAWLER · 1–8 PLAYERS</div>
    <div class="nameRow"><label>NAME</label><input id="mainName" maxlength="12" autocomplete="off" placeholder="Fighter"><button class="btn small" id="lockerBtn"><span>LOCKER</span></button></div>
    <div class="menuCol">
     <button class="btn primary" data-mode="solo"><span>SOLO VS BOTS</span></button>
@@ -317,11 +318,14 @@ const COLORS = [
 ];
 const DEFAULT_SET = {
   mode: 'versus', titan: true, bomb: true, winScore: 5, crate: 1, hp: 100, cpu: 1, slowmo: true, killcam: 'final', impact: true, shake: 1, volume: 0.6, fx: 1, order: 'cycle', hud: true,
-  slots: [{ mode: 'k1', color: 0 }, { mode: 'k2', color: 1 }, { mode: 'off', color: 2 }, { mode: 'off', color: 3 }],
+  slots: [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ mode: i === 0 ? 'k1' : i === 1 ? 'k2' : 'off', color: i })),
   wOff: {}, mOff: {}
 };
 let SET;
 try { SET = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SET)), JSON.parse(localStorage.getItem('rr_settings') || '{}')); } catch (e) { SET = JSON.parse(JSON.stringify(DEFAULT_SET)); }
+// 8 fighters: older saved settings had 4 slots
+while (SET.slots.length < 8) { const used = SET.slots.map(s => s.color); SET.slots.push({ mode: 'off', color: Math.max(0, COLORS.findIndex((c, i) => !used.includes(i))) }); }
+SET.slots.length = 8;
 function saveSet() { try { localStorage.setItem('rr_settings', JSON.stringify(SET)); } catch (e) { } }
 
 // ---------------- input ----------------
@@ -2659,6 +2663,7 @@ function spawnCore() {
 function becomeTitan(p) {
   const others = G.players.filter(q => q.alive && q !== p).length;
   p.titan = { phase: -1, wait: 1.4, pt: 0, cool: 0, ring: 0, ringA: 0, col: '#ffffff', hits: new Map(), lance: null, label: 'AWAKENING' };
+  p.kb = (p.kb || 0) + 1;
   p.maxhp = p.hp = 300 + 200 * Math.max(1, others); p.w = 34; p.h = 96; p.limp = 0; p.weapon = null; p.vy = -320; p.burn = 0; p.frozen = 0; p.spawnInv = .6;
   G.flash = .6; G.flashCol = '#fff3c0'; Snd.go(); addShake(14); slowmo(.4, .5);
   for (let i = 0; i < 3; i++) ring(p.x, p.y - 50, 40 + i * 50, '#fff3c0', .35 + i * .12, 7 - i);
@@ -3802,7 +3807,12 @@ function updateCamera(rdt) {
   const m = G.map; if (!m) return;
   let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9, n = 0;
   let focus = G.players;
-  if (G.mode === 'tag' && !G.attract) { const h = G.players.filter(p => !p.cpu && (p.alive || G.t - p.deathT < .5)); focus = h.length ? h : G.tag ? [G.tag.it] : G.players; }
+  if (G.mode === 'tag' && !G.attract) {
+    // online, each screen follows its own fighter (the tag map is too big to fit everyone)
+    const me = NET.role ? myPlayer() : null, live = p => p && (p.alive || G.t - p.deathT < .5);
+    const h = NET.role ? (live(me) ? [me] : []) : G.players.filter(p => !p.cpu && live(p));
+    focus = h.length ? h : G.tag && G.tag.it ? [G.tag.it] : G.players;
+  }
   for (const p of focus) { if (!p.alive && G.t - p.deathT > .5) continue; const y = Math.min(p.y, m.killY - 100); minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); miny = Math.min(miny, y - 80); maxy = Math.max(maxy, y); n++; }
   const Bo = G.boss; if (Bo && !Bo.gone && n) { minx = Math.min(minx, Bo.x - Bo.r); maxx = Math.max(maxx, Bo.x + Bo.r); miny = Math.min(miny, Bo.y - Bo.r - 40); maxy = Math.max(maxy, Bo.y + Bo.r); }
   if (!n || G.state === 'menu' && !G.attract) { minx = 0; maxx = m.W; miny = 0; maxy = m.H; }
@@ -3817,6 +3827,7 @@ function updateCamera(rdt) {
   cy = (m.H + 200) > hh * 2 ? clamp(cy, -150 + hh, m.H + 50 - hh) : m.H / 2 - 25;
   const kv = G.kcView;
   if (kv && !G.snapCam) { const kz = Math.max(fit, Math.min(VW / 640, VH / 390)), k = 1 - Math.exp(-9 * rdt); G.cam.z = lerp(G.cam.z, kz, k); G.cam.x = lerp(G.cam.x, kv.x, k); G.cam.y = lerp(G.cam.y, kv.y, k); return; }
+  if (G.mode === 'tag' && NET.role && Math.hypot(cx - G.cam.x, cy - G.cam.y) > 1800) G.snapCam = true;   // respawned across the map: cut straight there
   if (G.snapCam) { G.cam.x = cx; G.cam.y = cy; G.cam.z = z; G.snapCam = false; return; }
   const kz = 1 - Math.exp(-3.2 * rdt), kp = 1 - Math.exp(-5 * rdt);
   G.cam.z = lerp(G.cam.z, z, kz); G.cam.x = lerp(G.cam.x, cx, kp); G.cam.y = lerp(G.cam.y, cy, kp);
@@ -4323,7 +4334,17 @@ function resetWorld(def) {
   const raw = shuffle(def.spawns.slice()), sp = [];
   for (const s of raw) { const q = safeSpawn(s[0], s[1], sp); if (q) sp.push(q); }
   if (!sp.length) sp.push(...raw.map(s => s.slice()));
-  while (sp.length < G.players.length) { const b = sp[sp.length % sp.length]; sp.push(safeSpawn(b[0] + 80, b[1], sp) || [b[0] + 30, b[1]]); }
+  // more fighters than listed spawn points: spread the rest over the solid platforms
+  if (sp.length < G.players.length) {
+    const ok = s => s && s.alive && !s.move && !s.swing && !s.loose && !s.tilt && !s.bouncy && !s.conv && !s.crumble && !s.crumb && !s.hp && !s.heat && !s.spiky;
+    const lasered = c => (G.map.lasers || []).some(L => { const a = Math.atan2(c[1] - 40 - L.y, c[0] - L.x) / Math.PI; return a >= Math.min(L.a0, L.a1) - .06 && a <= Math.max(L.a0, L.a1) + .06; });
+    const near = [], extra = [];
+    // first: right beside the stage's own spawn points, on the same floor
+    for (const off of [80, -80, 160, -160]) for (const b of raw) { const c = [b[0] + off, b[1]], gb = groundBelow(c[0], c[1] - 6, 30); if (gb && Math.abs(gb.y - b[1]) < 6 && ok(gb)) near.push(c); }
+    for (const s of G.map.plats) if (ok(s) && s.w >= 90) for (let x = s.x + 45; x <= s.x + s.w - 45; x += 60) extra.push([x, s.y]);
+    for (const [list, gap] of [[near, 100], [near, 70], [shuffle(extra), 110], [extra, 70]]) for (const c of list) { if (sp.length >= G.players.length) break; if (spawnBad(c[0], c[1]) || lasered(c)) continue; if (sp.every(t => Math.abs(t[0] - c[0]) > gap || Math.abs(t[1] - c[1]) > 90)) sp.push(c); }
+  }
+  { const base = sp.length; let k = 0; while (sp.length < G.players.length) { const b = sp[k % base], off = (Math.floor(k / base) + 1) * 70 * (k % 2 ? -1 : 1); k++; sp.push(safeSpawn(b[0] + off, b[1], sp) || safeSpawn(b[0] - off, b[1], sp) || [b[0] + off * .4, b[1]]); } }
   G.players.forEach((p, i) => {
     const s = sp[i % sp.length]; p.waiting = false; p.spawn(s[0] + (i >= sp.length ? 30 : 0), s[1]);
     if (!G.attract) { let h = 0; while (h < 380 && !solidAt(p.x, p.y - p.h - h - 12, true)) h += 10; if (h > 60) { p.y -= h - 20; p.lastBY = p.y; p.vy = 150; p.limp = .45; p.muscle = .1; p.computePose(0); } }
@@ -4860,7 +4881,8 @@ function netApplySnap(s) {
   s.p.forEach((d, i) => {
     const p = G.players[i]; if (!p) return; const o = deser(d), wasAlive = p.alive;
     const fj = o.joints; o.joints = []; for (let k = 0; k < fj.length; k += 2) o.joints.push({ x: fj[k], y: fj[k + 1] });
-    if (p.idx === NET.mySlot && G.mode !== 'boss' || p.netLocal) { netApplyMine(p, o, wasAlive); return; }
+    if ((p.idx === NET.mySlot && G.mode !== 'boss' || p.netLocal) && !o.titan) { netApplyMine(p, o, wasAlive); return; }
+    if (o.titan) p.netLocal = false;   // the Titan is run by the host only
     const prevJ = p.joints.map(j => ({ x: j.x, y: j.y }));
     Object.assign(p, o);
     // smooth limbs between snapshots
@@ -4888,7 +4910,7 @@ function netApplyMine(p, o, wasAlive) {
   if (p.off) for (const q of p.off) { q.vx = 0; q.vy = 0; }
 }
 function netLocalSim(rdt) {
-  const me = netLocalMe(); if (!me || !me.alive || !me.netLocal || NET.hostPaused || !G.map) { NET.lacc = 0; return; }
+  const me = netLocalMe(); if (!me || !me.alive || !me.netLocal || me.titan || NET.hostPaused || !G.map) { NET.lacc = 0; return; }
   if (!me.prevIn) me.prevIn = readInput('');
   NET.lacc = Math.min(.2, (NET.lacc || 0) + rdt * (G.timeScale || 1));
   NET.localSim = true;
@@ -4897,7 +4919,7 @@ function netLocalSim(rdt) {
 // host: put the friend's fighter where their own screen says it is, unless the host has since knocked it around
 function netRemoteMove(p) {
   const I = NET.inputs[p.idx]; if (!I || !I.pos || !I.posNew) return; I.posNew = false;
-  const q = I.pos; if ((q[5] | 0) !== (p.kb | 0)) return;
+  const q = I.pos; if ((q[5] | 0) !== (p.kb | 0) || p.titan) return;
   p.x = q[0]; p.y = q[1]; p.vx = q[2]; p.vy = q[3]; if (q[4] === 1 || q[4] === -1) p.face = q[4];
 }
 function netClientFrame(rdt) {
@@ -5054,7 +5076,7 @@ function netClientMsg(m) {
   if (m.t === 'lobby') { NET.lobby = m; NET.mySlot = m.you; if (!NET.started) { renderClientLobby(); if (curScreen !== 'scrLobby') showScreen('scrLobby'); } }
   else if (m.t === 'bye') { if (!NET.srvRoom) netKicked('The host left the room.'); }   // in a server room everyone rejoins instead
   else if (m.t === 'po') { const r = performance.now() - m.ts; NET.ping = NET.ping ? Math.round(lerp(NET.ping, r, .4)) : Math.round(r); }
-  else if (m.t === 'full') { netKicked('That room is full (4 fighters max).'); }
+  else if (m.t === 'full') { netKicked('That room is full (8 fighters max).'); }
   else if (m.t === 'start') { NET.mySlot = m.slot ?? NET.mySlot; netClientStart(); }
   else if (m.t === 's') { if (!NET.started) netClientStart(); netApplySnap(m); }
   else if (m.t === 'menu') { NET.started = false; NET.ready = false; startAttract(); G.paused = false; renderClientLobby(); showScreen('scrLobby'); }
@@ -5372,10 +5394,10 @@ async function roomsRefresh() {
   catch (e) { $('roomsNote').textContent = /REPLACE/.test(ROOM_SRV) ? 'The room server is not set up yet. Use a private room code below for now.' : "Can't reach the game server right now. You can still use a private room code below."; $('roomsNote').style.color = '#ff6a6a'; if (!el.children.length) list = Array.from({ length: ROOM_N }, (_, i) => ({ r: i + 1, p: 0 })); else return; }
   el.innerHTML = '';
   for (const o of list) {
-    const d = document.createElement('button'), m = o.m || {}, full = o.p >= 4;
+    const d = document.createElement('button'), m = o.m || {}, full = o.p >= 8;
     d.className = 'room' + (o.p ? ' busy' : '') + (full ? ' full' : '');
     const st = !o.p ? 'EMPTY · YOU HOST' : full ? 'FULL' : m.s ? 'PLAYING ' + String(m.m || 'versus').toUpperCase() : 'WAITING';
-    d.innerHTML = `<b>ROOM ${o.r}</b><span class="rp">${o.p}/4</span><small>${st}${o.p && m.n ? ' · ' + esc(m.n) : ''}</small>`;
+    d.innerHTML = `<b>ROOM ${o.r}</b><span class="rp">${o.p}/8</span><small>${st}${o.p && m.n ? ' · ' + esc(m.n) : ''}</small>`;
     d.onclick = () => { if (full) return; Snd.ui(); roomJoin(o.r); };
     el.appendChild(d);
   }
@@ -5384,7 +5406,7 @@ async function roomsRefresh() {
 async function roomsQuick() {
   netLeave(true); showScreen('scrJoin'); $('joinCode').value = ''; netSetStatus('Looking for a game…');
   let list; try { list = await roomsFetch(); } catch (e) { quickJoin(); return; }
-  const open = list.filter(o => o.p > 0 && o.p < 4 && (!o.m || o.m.f !== 0)).sort((a, b) => b.p - a.p || ((a.m && a.m.s) - (b.m && b.m.s)));
+  const open = list.filter(o => o.p > 0 && o.p < 8 && (!o.m || o.m.f !== 0)).sort((a, b) => b.p - a.p || ((a.m && a.m.s) - (b.m && b.m.s)));
   const empty = list.filter(o => o.p === 0);
   const tries = open.concat(empty.slice(0, 1));
   const next = () => { const o = tries.shift(); if (!o) { netSetStatus('All rooms are full right now. Try again soon.', true); return; } roomJoin(o.r, { onFail: next }); };

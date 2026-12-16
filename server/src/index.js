@@ -1,8 +1,8 @@
-// Ragdoll Rumble room server: 20 fixed rooms, up to 4 fighters each.
+// Ragdoll Rumble room server: 20 fixed rooms, up to 8 fighters each.
 // The first player in a room hosts the match in their browser; this server
 // just passes messages between the host and everyone else, fast.
 import { DurableObject } from 'cloudflare:workers';
-const ROOMS = 20, MAX = 4;
+const ROOMS = 20, MAX = 8;
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
 export default {
   async fetch(req, env) {
