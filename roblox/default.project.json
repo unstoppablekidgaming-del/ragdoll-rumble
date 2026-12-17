@@ -1,0 +1,38 @@
+{
+  "name": "RagdollRumble",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Remotes": {
+        "$className": "Folder",
+        "Action": { "$className": "RemoteEvent" },
+        "Fx": { "$className": "RemoteEvent" },
+        "Knock": { "$className": "RemoteEvent" }
+      }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      },
+      "StarterCharacterScripts": {
+        "Health": { "$path": "src/character/Health.server.luau" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "Workspace": {
+      "$properties": { "Gravity": 196.2 },
+      "Fx": { "$className": "Folder" },
+      "Pickups": { "$className": "Folder" },
+      "Fighters": { "$className": "Folder" }
+    },
+    "Lighting": {
+      "$properties": { "ClockTime": 17.6, "Brightness": 2.2, "GlobalShadows": true }
+    }
+  }
+}

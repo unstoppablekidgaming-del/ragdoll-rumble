@@ -1,0 +1,2432 @@
+<roblox version="4">
+  <Item class="Lighting" referent="0">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <float name="Brightness">2.2</float>
+      <float name="ClockTime">17.6</float>
+      <bool name="GlobalShadows">true</bool>
+    </Properties>
+  </Item>
+  <Item class="Players" referent="1">
+    <Properties>
+      <string name="Name">Players</string>
+      <bool name="CharacterAutoLoads">false</bool>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="2">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="3">
+      <Properties>
+        <string name="Name">Remotes</string>
+      </Properties>
+      <Item class="RemoteEvent" referent="4">
+        <Properties>
+          <string name="Name">Action</string>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent" referent="5">
+        <Properties>
+          <string name="Name">Fx</string>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent" referent="6">
+        <Properties>
+          <string name="Name">Knock</string>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="7">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[-- Ragdoll Rumble: shared tuning (moves, weapons, rounds)
+local Config = {}
+
+Config.WalkSpeed = 22
+Config.JumpHeight = 10
+Config.BotFill = 4 -- bots join until there are this many fighters
+Config.RoundTime = 120
+Config.SpawnInvuln = 1.2
+
+-- unarmed moves. range/height in studs, kx/ky knockback in studs/second
+Config.Moves = {
+	jab = { dmg = 8, range = 5, height = 5, cd = 0.28, kx = 22, ky = 10, stun = 0.15 },
+	kick = { dmg = 12, range = 6, height = 5, cd = 0.5, kx = 60, ky = 32, stun = 0.5, down = 0.5 },
+	upper = { dmg = 12, range = 5, height = 6, cd = 0.55, kx = 8, ky = 58, stun = 0.45 },
+}
+
+Config.Weapons = {
+	pistol = { kind = "gun", name = "Pistol", dmg = 22, cd = 0.3, ammo = 12, range = 300, spread = 0.02, pellets = 1, kx = 22, ky = 8 },
+	rifle = { kind = "gun", name = "Rifle", dmg = 11, cd = 0.09, ammo = 30, range = 300, spread = 0.05, pellets = 1, kx = 12, ky = 4, auto = true },
+	shotgun = { kind = "gun", name = "Shotgun", dmg = 9, cd = 0.8, ammo = 6, range = 90, spread = 0.16, pellets = 7, kx = 14, ky = 6 },
+	katana = { kind = "melee", name = "Katana", dmg = 34, cd = 0.42, range = 8, height = 6, kx = 38, ky = 16, stun = 0.25 },
+	bat = { kind = "melee", name = "Bat", dmg = 24, cd = 0.5, range = 7, height = 6, kx = 85, ky = 36, stun = 0.6, down = 0.6 },
+}
+Config.WeaponList = { "pistol", "rifle", "shotgun", "katana", "bat" }
+
+Config.ThrowDamage = 25
+Config.BlockFactor = 0.25 -- damage taken while blocking
+Config.ParryWindow = 0.2 -- block this soon before a hit to parry it
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
+          <string name="Name">Knock</string>
+          <string name="Source"><![CDATA[-- Pushes a fighter with a short burst of velocity (works on whichever machine simulates the body)
+return function(hrp: BasePart, hum: Humanoid, v: Vector3, down: number?)
+	local att = hrp:FindFirstChild("RootAttachment") :: Attachment?
+	if not att then
+		local a = Instance.new("Attachment")
+		a.Name = "KnockAttachment"
+		a.Parent = hrp
+		att = a
+	end
+	local lv = Instance.new("LinearVelocity")
+	lv.Attachment0 = att
+	lv.MaxForce = math.huge
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.VectorVelocity = v
+	lv.Parent = hrp
+	task.delay(0.12, function()
+		lv:Destroy()
+	end)
+	if down and down > 0 then
+		hum:ChangeState(Enum.HumanoidStateType.FallingDown)
+		task.delay(down, function()
+			if hum.Parent and hum.Health > 0 then
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
+		end)
+	end
+end
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="10">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="11">
+      <Properties>
+        <string name="Name">Server</string>
+      </Properties>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">Arenas</string>
+          <string name="Source"><![CDATA[-- Ragdoll Rumble arenas: flat, side-view stages built from parts. Everything fights on the Z = 0 plane.
+local Lighting = game:GetService("Lighting")
+
+local Arenas = {}
+
+local DEPTH = 14 -- how thick platforms are toward/away from the camera
+
+local function part(parent: Instance, size: Vector3, pos: Vector3, color: Color3, props: { [string]: any }?): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.Size = size
+	p.Position = pos
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if props then
+		for k, v in props do
+			(p :: any)[k] = v
+		end
+	end
+	p.Parent = parent
+	return p
+end
+
+-- a platform given by its left edge, right edge, top and thickness
+local function slab(parent: Instance, x1: number, x2: number, top: number, thick: number, color: Color3, props: { [string]: any }?): Part
+	return part(parent, Vector3.new(x2 - x1, thick, DEPTH), Vector3.new((x1 + x2) / 2, top - thick / 2, 0), color, props)
+end
+
+-- decoration far behind the fighting plane (no collisions, not hit by bullets)
+local function backdrop(parent: Instance, size: Vector3, pos: Vector3, color: Color3, props: { [string]: any }?): Part
+	local p = part(parent, size, pos, color, props)
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	return p
+end
+
+local function crate(parent: Instance, x: number, y: number, s: number)
+	local c = part(parent, Vector3.new(s, s, s), Vector3.new(x, y + s / 2, 0), Color3.fromRGB(176, 122, 64), {
+		Anchored = false,
+		Material = Enum.Material.WoodPlanks,
+	})
+	c.Name = "Crate"
+end
+
+local function setSky(clock: number, ambient: Color3, outdoor: Color3, bright: number)
+	Lighting.ClockTime = clock
+	Lighting.Ambient = ambient
+	Lighting.OutdoorAmbient = outdoor
+	Lighting.Brightness = bright
+end
+
+export type Arena = {
+	name: string,
+	folder: Folder,
+	spawns: { Vector3 },
+	pickups: { Vector3 },
+	killY: number,
+}
+
+local builders: { [string]: (Folder) -> (string, { Vector3 }, { Vector3 }, number) } = {}
+
+builders.rooftops = function(f)
+	local roof = Color3.fromRGB(70, 74, 88)
+	slab(f, -60, -5, 0, 40, roof)
+	slab(f, 5, 60, 0, 40, roof)
+	slab(f, -3, 3, 4, 1.5, Color3.fromRGB(120, 90, 60)) -- stepping plank over the gap
+	slab(f, -40, -20, 14, 2, Color3.fromRGB(95, 100, 118))
+	slab(f, 20, 40, 14, 2, Color3.fromRGB(95, 100, 118))
+	slab(f, -10, 10, 24, 2, Color3.fromRGB(95, 100, 118))
+	part(f, Vector3.new(6, 5, 8), Vector3.new(-44, 2.5, 0), Color3.fromRGB(150, 154, 160)) -- air-con boxes
+	part(f, Vector3.new(6, 6, 8), Vector3.new(46, 3, 0), Color3.fromRGB(150, 154, 160))
+	-- city skyline behind
+	local rng = Random.new(7)
+	for x = -160, 160, 14 do
+		local h = rng:NextNumber(30, 110)
+		backdrop(f, Vector3.new(12, h, 10), Vector3.new(x, h / 2 - 40, -70), Color3.fromRGB(28, 30, 44))
+		if rng:NextNumber() < 0.6 then
+			backdrop(
+				f,
+				Vector3.new(2, 2, 0.4),
+				Vector3.new(x + rng:NextNumber(-3, 3), rng:NextNumber(-30, h - 45), -64.8),
+				Color3.fromRGB(255, 214, 120),
+				{ Material = Enum.Material.Neon }
+			)
+		end
+	end
+	setSky(18.2, Color3.fromRGB(90, 70, 90), Color3.fromRGB(150, 110, 130), 1.6)
+	return "Neon Rooftops",
+		{
+			Vector3.new(-50, 3, 0),
+			Vector3.new(50, 3, 0),
+			Vector3.new(-30, 17, 0),
+			Vector3.new(30, 17, 0),
+			Vector3.new(-20, 3, 0),
+			Vector3.new(20, 3, 0),
+			Vector3.new(0, 27, 0),
+			Vector3.new(-12, 3, 0),
+		},
+		{ Vector3.new(-30, 17, 0), Vector3.new(30, 17, 0), Vector3.new(0, 27, 0), Vector3.new(-25, 3, 0), Vector3.new(25, 3, 0) },
+		-30
+end
+
+builders.crateyard = function(f)
+	slab(f, -62, 62, 0, 20, Color3.fromRGB(110, 96, 80), { Material = Enum.Material.Concrete })
+	slab(f, -48, -24, 12, 2, Color3.fromRGB(80, 84, 92), { Material = Enum.Material.DiamondPlate })
+	slab(f, 24, 48, 12, 2, Color3.fromRGB(80, 84, 92), { Material = Enum.Material.DiamondPlate })
+	slab(f, -9, 9, 22, 2, Color3.fromRGB(80, 84, 92), { Material = Enum.Material.DiamondPlate })
+	for _, x in { -30, -26, 26, 30, -4, 0, 4 } do
+		crate(f, x, 0, 4)
+	end
+	crate(f, -28, 4, 4)
+	crate(f, 28, 4, 4)
+	crate(f, 0, 4, 4)
+	-- desert hills and a big sun behind
+	backdrop(f, Vector3.new(400, 60, 10), Vector3.new(0, -40, -120), Color3.fromRGB(190, 120, 80))
+	backdrop(f, Vector3.new(90, 40, 10), Vector3.new(-80, -2, -110), Color3.fromRGB(160, 96, 70))
+	backdrop(f, Vector3.new(70, 30, 10), Vector3.new(90, -6, -110), Color3.fromRGB(160, 96, 70))
+	local sun = backdrop(
+		f,
+		Vector3.new(4, 60, 60),
+		Vector3.new(-30, 50, -150),
+		Color3.fromRGB(255, 226, 150),
+		{ Material = Enum.Material.Neon, Shape = Enum.PartType.Cylinder }
+	)
+	sun.CFrame = CFrame.new(sun.Position) * CFrame.Angles(0, math.rad(90), 0)
+	setSky(16.8, Color3.fromRGB(120, 100, 90), Color3.fromRGB(170, 140, 120), 2.4)
+	return "Crate Yard",
+		{
+			Vector3.new(-50, 3, 0),
+			Vector3.new(50, 3, 0),
+			Vector3.new(-36, 15, 0),
+			Vector3.new(36, 15, 0),
+			Vector3.new(0, 25, 0),
+			Vector3.new(-14, 3, 0),
+			Vector3.new(14, 3, 0),
+			Vector3.new(-40, 3, 0),
+		},
+		{ Vector3.new(-36, 15, 0), Vector3.new(36, 15, 0), Vector3.new(0, 25, 0), Vector3.new(-15, 3, 0), Vector3.new(15, 3, 0) },
+		-30
+end
+
+builders.lava = function(f)
+	local lava = part(f, Vector3.new(260, 2, 60), Vector3.new(0, -7, 0), Color3.fromRGB(255, 90, 20), { Material = Enum.Material.Neon, CanCollide = false })
+	lava.Name = "Lava"
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 120, 40)
+	glow.Range = 40
+	glow.Brightness = 2
+	glow.Parent = lava
+	local rock = Color3.fromRGB(58, 50, 48)
+	for _, p in { { -48, 4 }, { -24, 10 }, { 0, 2 }, { 24, 10 }, { 48, 4 } } do
+		slab(f, p[1] - 6, p[1] + 6, p[2], p[2] + 12, rock, { Material = Enum.Material.Basalt })
+	end
+	slab(f, -42, -30, 19, 2, Color3.fromRGB(90, 70, 60), { Material = Enum.Material.Basalt })
+	slab(f, 30, 42, 19, 2, Color3.fromRGB(90, 70, 60), { Material = Enum.Material.Basalt })
+	slab(f, -7, 7, 27, 2, Color3.fromRGB(90, 70, 60), { Material = Enum.Material.Basalt })
+	backdrop(f, Vector3.new(400, 160, 10), Vector3.new(0, 20, -110), Color3.fromRGB(40, 18, 16))
+	setSky(0.5, Color3.fromRGB(120, 50, 30), Color3.fromRGB(140, 60, 40), 1)
+	return "Lava Pillars",
+		{
+			Vector3.new(-48, 7, 0),
+			Vector3.new(48, 7, 0),
+			Vector3.new(-24, 13, 0),
+			Vector3.new(24, 13, 0),
+			Vector3.new(0, 5, 0),
+			Vector3.new(-36, 22, 0),
+			Vector3.new(36, 22, 0),
+			Vector3.new(0, 30, 0),
+		},
+		{ Vector3.new(-36, 22, 0), Vector3.new(36, 22, 0), Vector3.new(0, 30, 0), Vector3.new(-24, 13, 0), Vector3.new(24, 13, 0) },
+		-4
+end
+
+Arenas.order = { "rooftops", "crateyard", "lava" }
+
+function Arenas.build(id: string): Arena
+	local old = workspace:FindFirstChild("Arena")
+	if old then
+		old:Destroy()
+	end
+	local f = Instance.new("Folder")
+	f.Name = "Arena"
+	local name, spawns, pickups, killY = builders[id](f)
+	f.Parent = workspace
+	return { name = name, folder = f, spawns = spawns, pickups = pickups, killY = killY }
+end
+
+return Arenas
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
+          <string name="Name">Bots</string>
+          <string name="Source"><![CDATA[-- Bots: fill empty slots, chase the nearest enemy, grab weapons, jump gaps, use combos
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Combat = require(script.Parent.Combat)
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+
+local Bots = {}
+
+local NAMES = { "Bot Rex", "Bot Juno", "Bot Pike", "Bot Vex", "Bot Moss", "Bot Kit", "Bot Brix", "Bot Zed" }
+local COLORS = {
+	Color3.fromRGB(230, 70, 70),
+	Color3.fromRGB(70, 140, 240),
+	Color3.fromRGB(80, 200, 90),
+	Color3.fromRGB(240, 190, 50),
+	Color3.fromRGB(170, 90, 230),
+	Color3.fromRGB(240, 130, 40),
+	Color3.fromRGB(60, 210, 210),
+	Color3.fromRGB(235, 100, 180),
+}
+-- Roblox's standard R15 animations, so bots walk and jump like players
+local ANIMS = {
+	idle = "rbxassetid://507766666",
+	run = "rbxassetid://507767714",
+	jump = "rbxassetid://507765000",
+	fall = "rbxassetid://507767968",
+}
+
+type BotState = {
+	F: Combat.Fighter,
+	think: number,
+	blockUntil: number,
+	tracks: { [string]: AnimationTrack },
+	playing: string?,
+	aimErr: number,
+}
+
+local bots: { BotState } = {}
+
+function Bots.spawn(i: number, pos: Vector3): Combat.Fighter
+	local desc = Instance.new("HumanoidDescription")
+	local c = COLORS[(i - 1) % #COLORS + 1]
+	desc.HeadColor = c
+	desc.TorsoColor = c
+	desc.LeftArmColor = c
+	desc.RightArmColor = c
+	desc.LeftLegColor = c
+	desc.RightLegColor = c
+	local model = Players:CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
+	local name = NAMES[(i - 1) % #NAMES + 1]
+	model.Name = name
+	local animate = model:FindFirstChild("Animate")
+	if animate then
+		animate:Destroy()
+	end
+	model:PivotTo(CFrame.lookAt(pos + Vector3.new(0, 3, 0), pos + Vector3.new(pos.X > 0 and -10 or 10, 3, 0)))
+	model.Parent = workspace.Fighters
+	local F = Combat.register(model, nil, name)
+	pcall(function()
+		F.hrp:SetNetworkOwner(nil)
+	end)
+	local animator = F.hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", F.hum)
+	local tracks = {}
+	for k, id in ANIMS do
+		local a = Instance.new("Animation")
+		a.AnimationId = id
+		local ok, tr = pcall(function()
+			return (animator :: Animator):LoadAnimation(a)
+		end)
+		if ok then
+			tracks[k] = tr
+		end
+	end
+	table.insert(bots, { F = F, think = 0, blockUntil = 0, tracks = tracks, playing = nil, aimErr = 0 })
+	return F
+end
+
+function Bots.clear()
+	table.clear(bots)
+end
+
+local downParams = RaycastParams.new()
+downParams.FilterType = Enum.RaycastFilterType.Include
+
+local function solidsFilter()
+	local arena = workspace:FindFirstChild("Arena")
+	downParams.FilterDescendantsInstances = arena and { arena } or {}
+end
+
+local function groundAt(x: number, y: number): boolean
+	return workspace:Raycast(Vector3.new(x, y, 0), Vector3.new(0, -40, 0), downParams) ~= nil
+end
+
+local function play(B: BotState, name: string)
+	if B.playing == name then
+		return
+	end
+	if B.playing and B.tracks[B.playing] then
+		B.tracks[B.playing]:Stop(0.15)
+	end
+	B.playing = name
+	local tr = B.tracks[name]
+	if tr then
+		tr:Play(0.15)
+	end
+end
+
+local function nearestEnemy(F: Combat.Fighter): Combat.Fighter?
+	local best, bd = nil, math.huge
+	for _, G in Combat.fighters do
+		if G ~= F and G.alive then
+			local d = (G.hrp.Position - F.hrp.Position).Magnitude
+			if d < bd then
+				best, bd = G, d
+			end
+		end
+	end
+	return best
+end
+
+local function nearestPickup(F: Combat.Fighter): Vector3?
+	local best, bd = nil, 45
+	for _, m in workspace.Pickups:GetChildren() do
+		if m:IsA("Model") then
+			local p = m:GetPivot().Position
+			local d = (p - F.hrp.Position).Magnitude
+			if d < bd then
+				best, bd = p, d
+			end
+		end
+	end
+	return best
+end
+
+local function think(B: BotState, now: number)
+	local F = B.F
+	local hum, hrp = F.hum, F.hrp
+	local me = hrp.Position
+	local T = nearestEnemy(F)
+	if not T or F.frozen or now < F.stunUntil then
+		hum:Move(Vector3.zero)
+		return
+	end
+	local d = T.hrp.Position - me
+	local dir = d.X >= 0 and 1 or -1
+	local dist = math.abs(d.X)
+	local W = F.weapon and Config.Weapons[F.weapon]
+	local want = dir
+	local goal = T.hrp.Position
+	-- turn to face the enemy when standing still to fight
+	if (hrp.CFrame.LookVector.X >= 0 and 1 or -1) ~= dir and dist < 70 then
+		hrp.CFrame = CFrame.lookAt(me, me + Vector3.new(dir, 0, 0))
+	end
+
+	-- unarmed and a weapon is closer than the fight: go get it
+	if not F.weapon then
+		local pk = nearestPickup(F)
+		if pk and (pk - me).Magnitude < dist then
+			goal = pk
+			want = pk.X >= me.X and 1 or -1
+		end
+	end
+
+	-- blocking when someone is right on top of us, now and then
+	if now < B.blockUntil then
+		hum:Move(Vector3.zero)
+		return
+	elseif F.block then
+		Combat.action(F, "unblock")
+	end
+	if dist < 6 and math.abs(d.Y) < 4 and math.random() < 0.05 then
+		B.blockUntil = now + 0.45
+		Combat.action(F, "block")
+		return
+	end
+
+	if goal == T.hrp.Position then
+		if W and W.kind == "gun" then
+			-- keep some distance and shoot when roughly level
+			if dist < 12 then
+				want = -dir
+			elseif dist < 50 then
+				want = 0
+			end
+			if dist < 70 and math.abs(d.Y) < 10 and math.random() < 0.55 then
+				B.aimErr = (math.random() - 0.5) * 0.25
+				local a = Vector3.new(d.X, d.Y + 1, 0).Unit
+				local ang = math.atan2(a.Y, a.X) + B.aimErr
+				Combat.action(F, "attack", Vector3.new(math.cos(ang), math.sin(ang), 0), dir)
+			end
+		else
+			local reach = W and W.range or 4.5
+			if dist < reach and math.abs(d.Y) < 4.5 then
+				want = 0
+				F.face = dir
+				if math.random() < 0.6 then
+					local last = F.lastHit
+					local move = "attack"
+					if not W then
+						if last and last.target == T and now - last.t < 0.7 and last.move == "kick" then
+							move = "upper" -- launcher
+						elseif last and last.target == T and now - last.t < 0.9 and last.move == "upper" then
+							move = "kick" -- sky kick
+						else
+							local r = math.random()
+							move = r < 0.6 and "attack" or r < 0.85 and "kick" or "upper"
+						end
+					end
+					Combat.action(F, move, Vector3.new(dir, 0, 0), dir)
+				end
+			end
+			-- airborne target after an uppercut: chase it with the sky kick
+			if not W and F.lastHit and F.lastHit.move == "upper" and now - F.lastHit.t < 1 and T.hum.FloorMaterial == Enum.Material.Air then
+				Combat.action(F, "kick", nil, dir)
+			end
+		end
+	end
+
+	-- don't walk off ledges unless the goal is across a gap we can jump
+	local grounded = hum.FloorMaterial ~= Enum.Material.Air
+	if want ~= 0 and grounded and not groundAt(me.X + want * 4, me.Y) then
+		local across = (goal.X - me.X) * want > 6 and groundAt(me.X + want * 13, me.Y + 4)
+		if across then
+			hum.Jump = true
+		else
+			want = 0
+		end
+	end
+	-- walls and higher targets: jump
+	if want ~= 0 and workspace:Raycast(me + Vector3.new(0, -1.5, 0), Vector3.new(want * 3, 0, 0), downParams) then
+		hum.Jump = true
+	end
+	if goal.Y - me.Y > 5 and math.abs(goal.X - me.X) < 16 and grounded then
+		hum.Jump = true
+	end
+	hum:Move(Vector3.new(want, 0, 0))
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	local now = os.clock()
+	solidsFilter()
+	for _, B in bots do
+		local F = B.F
+		if F.alive and F.hrp.Parent then
+			-- stay on the fighting plane
+			local p = F.hrp.Position
+			if math.abs(p.Z) > 0.05 then
+				F.hrp.CFrame = F.hrp.CFrame - Vector3.new(0, 0, p.Z)
+				local v = F.hrp.AssemblyLinearVelocity
+				F.hrp.AssemblyLinearVelocity = Vector3.new(v.X, v.Y, 0)
+			end
+			B.think -= dt
+			if B.think <= 0 then
+				B.think = 0.1 + math.random() * 0.06
+				think(B, now)
+			end
+			local st = F.hum:GetState()
+			if st == Enum.HumanoidStateType.Jumping then
+				play(B, "jump")
+			elseif st == Enum.HumanoidStateType.Freefall then
+				play(B, "fall")
+			elseif F.hum.MoveDirection.Magnitude > 0.1 then
+				play(B, "run")
+			else
+				play(B, "idle")
+			end
+		elseif B.playing then
+			play(B, "none")
+		end
+	end
+end)
+
+return Bots
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">Combat</string>
+          <string name="Source"><![CDATA[-- Ragdoll Rumble combat, run by the server: fighters, moves, combos, guns, blocking, deaths
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Knock = require(ReplicatedStorage.Shared.Knock)
+local Ragdoll = require(script.Parent.Ragdoll)
+local Weapons = require(script.Parent.Weapons)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local FxRemote = Remotes:WaitForChild("Fx") :: RemoteEvent
+local KnockRemote = Remotes:WaitForChild("Knock") :: RemoteEvent
+
+export type Fighter = {
+	model: Model,
+	hum: Humanoid,
+	hrp: BasePart,
+	player: Player?,
+	bot: boolean,
+	name: string,
+	alive: boolean,
+	frozen: boolean,
+	face: number,
+	nextAct: number,
+	stunUntil: number,
+	invUntil: number,
+	block: boolean,
+	blockStart: number,
+	weapon: string?,
+	ammo: number,
+	lastHit: { target: any, move: string, t: number }?,
+	lastAttacker: any,
+	lastAttackT: number,
+	lastKnock: Vector3?,
+	blood: Color3,
+}
+
+local Combat = {}
+Combat.fighters = {} :: { Fighter }
+Combat.onDeath = nil :: ((Fighter, Fighter?) -> ())?
+
+function Combat.fx(...)
+	FxRemote:FireAllClients(...)
+end
+
+function Combat.register(model: Model, player: Player?, name: string): Fighter
+	local hum = model:WaitForChild("Humanoid") :: Humanoid
+	local hrp = model:WaitForChild("HumanoidRootPart") :: BasePart
+	hum.BreakJointsOnDeath = false
+	hum.UseJumpPower = false
+	hum.JumpHeight = Config.JumpHeight
+	hum.WalkSpeed = Config.WalkSpeed
+	hum.MaxHealth = 100
+	hum.Health = 100
+	hum.DisplayName = name
+	-- each fighter bleeds the colour of their own body (a touch darker, so it reads as wet)
+	local torso = (model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso")) :: BasePart?
+	local blood = torso and torso.Color:Lerp(Color3.new(0, 0, 0), 0.25) or Color3.fromRGB(120, 0, 0)
+	local F: Fighter = {
+		model = model,
+		hum = hum,
+		hrp = hrp,
+		player = player,
+		bot = player == nil,
+		name = name,
+		alive = true,
+		frozen = false,
+		face = 1,
+		nextAct = 0,
+		stunUntil = 0,
+		invUntil = os.clock() + Config.SpawnInvuln,
+		block = false,
+		blockStart = 0,
+		weapon = nil,
+		ammo = 0,
+		lastHit = nil,
+		lastAttacker = nil,
+		lastAttackT = 0,
+		lastKnock = nil,
+		blood = blood,
+	}
+	CollectionService:AddTag(model, "Fighter")
+	hum.Died:Connect(function()
+		Combat.died(F)
+	end)
+	table.insert(Combat.fighters, F)
+	return F
+end
+
+function Combat.of(inst: Instance): Fighter?
+	for _, F in Combat.fighters do
+		if inst:IsDescendantOf(F.model) then
+			return F
+		end
+	end
+	return nil
+end
+
+function Combat.byPlayer(plr: Player): Fighter?
+	for _, F in Combat.fighters do
+		if F.player == plr and F.alive then
+			return F
+		end
+	end
+	return nil
+end
+
+function Combat.alive(): { Fighter }
+	local t = {}
+	for _, F in Combat.fighters do
+		if F.alive then
+			table.insert(t, F)
+		end
+	end
+	return t
+end
+
+function Combat.clear()
+	for _, F in Combat.fighters do
+		if F.model.Parent then
+			F.model:Destroy()
+		end
+	end
+	table.clear(Combat.fighters)
+end
+
+-- push a fighter (players simulate their own body, so their screen applies it)
+local function knock(T: Fighter, v: Vector3, down: number?, stun: number?)
+	local now = os.clock()
+	T.stunUntil = math.max(T.stunUntil, now + (stun or 0))
+	T.lastKnock = v
+	if T.player then
+		KnockRemote:FireClient(T.player, v, down or 0, stun or 0)
+	else
+		Knock(T.hrp, T.hum, v, down)
+	end
+end
+Combat.knock = knock
+
+function Combat.drop(F: Fighter)
+	F.weapon = nil
+	F.ammo = 0
+	local held = F.model:FindFirstChild("HeldWeapon")
+	if held then
+		held:Destroy()
+	end
+	F.model:SetAttribute("Weapon", nil)
+	F.model:SetAttribute("Ammo", nil)
+end
+
+function Combat.equip(F: Fighter, id: string): boolean
+	if F.weapon or not F.alive then
+		return false
+	end
+	local W = Config.Weapons[id]
+	F.weapon = id
+	F.ammo = W.ammo or 0
+	Weapons.attach(F.model, id)
+	F.model:SetAttribute("Weapon", id)
+	F.model:SetAttribute("Ammo", W.kind == "gun" and F.ammo or nil)
+	Combat.fx("equip", F.model, id)
+	return true
+end
+
+local function hit(F: Fighter?, T: Fighter, dmg: number, kv: Vector3, stun: number?, down: number?, move: string, at: Vector3?)
+	local now = os.clock()
+	if not T.alive or now < T.invUntil then
+		return
+	end
+	if T.block then
+		if F and now - T.blockStart < Config.ParryWindow and move ~= "gun" then
+			-- parry: the attacker is thrown off balance instead
+			F.stunUntil = now + 0.8
+			knock(F, Vector3.new(-F.face * 45, 18, 0), 0, 0.8)
+			Combat.fx("text", T.hrp.Position + Vector3.new(0, 4, 0), "PARRY!", Color3.fromRGB(120, 220, 255))
+			Combat.fx("block", T.model, true)
+			return
+		end
+		dmg *= Config.BlockFactor
+		kv *= 0.25
+		stun = 0
+		down = nil
+		Combat.fx("block", T.model, false)
+	end
+	T.lastAttacker = F
+	T.lastAttackT = now
+	if F then
+		F.lastHit = { target = T, move = move, t = now }
+	end
+	local pos = at or (T.hrp.Position + Vector3.new(0, 1, 0))
+	local dir = kv.Magnitude > 0.1 and kv.Unit or Vector3.yAxis
+	Combat.fx("blood", pos, dir, math.clamp(math.floor(dmg / 2.5), 3, 16), T.blood)
+	Combat.fx("hit", T.model, dmg, move)
+	knock(T, kv, down, stun)
+	T.hum:TakeDamage(dmg)
+end
+Combat.hit = hit
+
+-- living fighters in front of F, nearest first
+local function inFront(F: Fighter, range: number, height: number): { Fighter }
+	local list = {}
+	local p = F.hrp.Position
+	for _, G in Combat.fighters do
+		if G ~= F and G.alive then
+			local d = G.hrp.Position - p
+			local fwd = d.X * F.face
+			if fwd > -1.5 and fwd <= range and math.abs(d.Y) <= height then
+				table.insert(list, { G = G, d = math.abs(d.X) + math.abs(d.Y) * 0.5 })
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.d < b.d
+	end)
+	local out = {}
+	for _, e in list do
+		table.insert(out, e.G)
+	end
+	return out
+end
+
+local function skyKick(F: Fighter, T: Fighter)
+	F.lastHit = nil
+	local d = T.hrp.Position - F.hrp.Position
+	F.face = d.X >= 0 and 1 or -1
+	Combat.fx("swing", F.model, "kick")
+	knock(F, d.Unit * 85 + Vector3.new(0, 18, 0), 0, 0)
+	task.delay(0.22, function()
+		if F.alive and T.alive and (T.hrp.Position - F.hrp.Position).Magnitude < 11 then
+			hit(F, T, 20, Vector3.new(F.face * 95, 26, 0), 0.5, 0.5, "skykick")
+			Combat.fx("text", T.hrp.Position + Vector3.new(0, 4, 0), "COMBO · SKY KICK", Color3.fromRGB(255, 210, 60))
+		end
+	end)
+end
+
+local function melee(F: Fighter, move: string)
+	local now = os.clock()
+	local spec = Config.Moves[move]
+	F.nextAct = now + spec.cd
+	local last = F.lastHit
+	if move == "kick" and last and last.move == "upper" and now - last.t < 1.1 then
+		local T = last.target :: Fighter
+		if T.alive and T.hum.FloorMaterial == Enum.Material.Air and (T.hrp.Position - F.hrp.Position).Magnitude < 32 then
+			skyKick(F, T)
+			return
+		end
+	end
+	Combat.fx("swing", F.model, move)
+	local T = inFront(F, spec.range, spec.height)[1]
+	if not T then
+		return
+	end
+	local dmg, ky, combo = spec.dmg, spec.ky, nil
+	if move == "upper" and last and last.move == "kick" and last.target == T and now - last.t < 1.2 then
+		dmg += 8
+		ky = 80
+		combo = "LAUNCHER"
+	end
+	hit(F, T, dmg, Vector3.new(F.face * spec.kx, ky, 0), spec.stun, spec.down, move)
+	if combo then
+		Combat.fx("text", T.hrp.Position + Vector3.new(0, 4, 0), "COMBO · " .. combo, Color3.fromRGB(255, 210, 60))
+	end
+end
+
+local function swingWeapon(F: Fighter, W: any)
+	F.nextAct = os.clock() + W.cd
+	Combat.fx("swing", F.model, "weapon")
+	local n = 0
+	for _, T in inFront(F, W.range, W.height) do
+		hit(F, T, W.dmg, Vector3.new(F.face * W.kx, W.ky, 0), W.stun, W.down, F.weapon or "weapon")
+		n += 1
+		if n >= 3 then
+			break
+		end
+	end
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function shoot(F: Fighter, W: any, aim: Vector3)
+	F.nextAct = os.clock() + W.cd
+	F.ammo -= 1
+	F.model:SetAttribute("Ammo", F.ammo)
+	local a = Vector3.new(aim.X, aim.Y, 0)
+	if a.Magnitude < 0.1 then
+		a = Vector3.new(F.face, 0, 0)
+	end
+	a = a.Unit
+	local origin = F.hrp.Position + Vector3.new(0, 1.5, 0) + a * 2.5
+	rayParams.FilterDescendantsInstances = { F.model, workspace.Fx, workspace.Pickups }
+	local ends = {}
+	for _ = 1, W.pellets do
+		local ang = math.atan2(a.Y, a.X) + (math.random() * 2 - 1) * W.spread
+		local dir = Vector3.new(math.cos(ang), math.sin(ang), 0)
+		local res = workspace:Raycast(origin, dir * W.range, rayParams)
+		table.insert(ends, res and res.Position or origin + dir * W.range)
+		if res then
+			local G = Combat.of(res.Instance)
+			if G and G.alive then
+				local dmg = W.dmg * (res.Instance.Name == "Head" and 1.5 or 1)
+				hit(F, G, dmg, dir * W.kx + Vector3.new(0, W.ky, 0), 0.1, nil, "gun", res.Position)
+			elseif G then
+				-- bodies can still be shot
+				Combat.fx("blood", res.Position, dir, 4, G.blood)
+				local p = res.Instance :: BasePart
+				p.AssemblyLinearVelocity += dir * 25
+			elseif not res.Instance.Anchored then
+				local p = res.Instance :: BasePart
+				p:ApplyImpulse(dir * p.AssemblyMass * 20)
+			end
+		end
+	end
+	Combat.fx("shot", F.model, origin, ends, F.weapon)
+	if F.ammo <= 0 then
+		Combat.drop(F)
+		Combat.fx("text", F.hrp.Position + Vector3.new(0, 4, 0), "Out of ammo", Color3.fromRGB(200, 200, 200))
+	end
+end
+
+local function throw(F: Fighter, aim: Vector3)
+	local id = F.weapon
+	if not id then
+		return
+	end
+	F.nextAct = os.clock() + 0.4
+	Combat.drop(F)
+	local a = Vector3.new(aim.X, aim.Y, 0)
+	if a.Magnitude < 0.1 then
+		a = Vector3.new(F.face, 0, 0)
+	end
+	a = a.Unit
+	Combat.fx("swing", F.model, "weapon")
+	local m = Weapons.makeModel(id, false)
+	local grip = m.PrimaryPart :: BasePart
+	m:PivotTo(CFrame.lookAt(F.hrp.Position + Vector3.new(0, 1.5, 0) + a * 2.5, F.hrp.Position + a * 10))
+	grip.CanTouch = true
+	grip.Massless = false
+	m.Parent = workspace.Fx
+	pcall(function()
+		grip:SetNetworkOwner(nil)
+	end)
+	grip.AssemblyLinearVelocity = a * 110 + Vector3.new(0, 12, 0)
+	grip.AssemblyAngularVelocity = Vector3.new(0, 0, -F.face * 25)
+	local done = false
+	grip.Touched:Connect(function(part)
+		if done then
+			return
+		end
+		local G = Combat.of(part)
+		if G and G ~= F and G.alive then
+			done = true
+			hit(F, G, Config.ThrowDamage, a * 55 + Vector3.new(0, 20, 0), 0.35, nil, "throw")
+			m:Destroy()
+		end
+	end)
+	Debris:AddItem(m, 2.5)
+end
+
+-- every attack request, from a player's screen or a bot, comes through here
+function Combat.action(F: Fighter, kind: string, aim: Vector3?, face: number?)
+	local now = os.clock()
+	if not F.alive or F.frozen then
+		return
+	end
+	if kind == "block" then
+		if not F.block then
+			F.block = true
+			F.blockStart = now
+			F.model:SetAttribute("Block", true)
+		end
+		return
+	elseif kind == "unblock" then
+		F.block = false
+		F.model:SetAttribute("Block", nil)
+		return
+	end
+	if now < F.stunUntil or now < F.nextAct or F.block then
+		return
+	end
+	if face == 1 or face == -1 then
+		F.face = face
+	end
+	local dir = aim or Vector3.new(F.face, 0, 0)
+	if kind == "attack" then
+		local W = F.weapon and Config.Weapons[F.weapon]
+		if W and W.kind == "gun" then
+			shoot(F, W, dir)
+		elseif W then
+			swingWeapon(F, W)
+		else
+			melee(F, "jab")
+		end
+	elseif kind == "kick" or kind == "upper" then
+		melee(F, kind)
+	elseif kind == "throw" then
+		throw(F, dir)
+	end
+end
+
+function Combat.died(F: Fighter)
+	if not F.alive then
+		return
+	end
+	F.alive = false
+	F.block = false
+	Combat.drop(F)
+	local push = (F.lastKnock or Vector3.zero) * 0.8
+	Ragdoll.apply(F.model, push)
+	Combat.fx("death", F.model, F.hrp.Position, F.blood)
+	local killer = (F.lastAttacker and os.clock() - F.lastAttackT < 6) and F.lastAttacker or nil
+	if killer == F then
+		killer = nil
+	end
+	Combat.fx("feed", killer and (killer.name .. " took out " .. F.name) or (F.name .. " fell"))
+	if Combat.onDeath then
+		Combat.onDeath(F, killer)
+	end
+end
+
+return Combat
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="15">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[-- Ragdoll Rumble (Roblox): rounds, spawning, player input, pickups
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Arenas = require(script.Parent.Arenas)
+local Combat = require(script.Parent.Combat)
+local Bots = require(script.Parent.Bots)
+local Weapons = require(script.Parent.Weapons)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
+
+Players.CharacterAutoLoads = false
+
+local function setStatus(text: string)
+	workspace:SetAttribute("Status", text)
+end
+
+-- leaderboard
+Players.PlayerAdded:Connect(function(plr)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local wins = Instance.new("IntValue")
+	wins.Name = "Wins"
+	wins.Parent = ls
+	local kos = Instance.new("IntValue")
+	kos.Name = "KOs"
+	kos.Parent = ls
+	ls.Parent = plr
+end)
+
+-- input from players' screens
+local VALID = { attack = true, kick = true, upper = true, block = true, unblock = true, throw = true }
+ActionRemote.OnServerEvent:Connect(function(plr, kind, aim, face)
+	if type(kind) ~= "string" or not VALID[kind] then
+		return
+	end
+	if aim ~= nil and (typeof(aim) ~= "Vector3" or aim.Magnitude ~= aim.Magnitude) then
+		return
+	end
+	if face ~= nil and type(face) ~= "number" then
+		return
+	end
+	local F = Combat.byPlayer(plr)
+	if F then
+		Combat.action(F, kind, aim, face)
+	end
+end)
+
+-- kill credit
+Combat.onDeath = function(_victim, killer)
+	if killer and killer.player then
+		local ls = killer.player:FindFirstChild("leaderstats")
+		local k = ls and ls:FindFirstChild("KOs") :: IntValue?
+		if k then
+			k.Value += 1
+		end
+	end
+end
+
+-- pickups
+local arena: Arenas.Arena? = nil
+local function trySpawnPickup()
+	if not arena or #workspace.Pickups:GetChildren() >= 3 then
+		return
+	end
+	local spots = arena.pickups
+	local pos = spots[math.random(1, #spots)]
+	for _, m in workspace.Pickups:GetChildren() do
+		if m:IsA("Model") and (m:GetPivot().Position - pos).Magnitude < 4 then
+			return
+		end
+	end
+	Weapons.spawnPickup(pos, Weapons.random(), function(hit, _m, id)
+		local F = Combat.of(hit)
+		if F and F.alive and not F.weapon then
+			return Combat.equip(F, id)
+		end
+		return false
+	end)
+end
+
+-- falling off the stage or into lava
+RunService.Heartbeat:Connect(function()
+	if not arena then
+		return
+	end
+	for _, F in Combat.fighters do
+		if F.alive and F.hrp.Parent and F.hrp.Position.Y < arena.killY then
+			F.hum.Health = 0
+		end
+	end
+end)
+
+local function spawnPlayer(plr: Player, pos: Vector3): boolean
+	local ok = pcall(function()
+		plr:LoadCharacterAsync()
+	end)
+	local char = plr.Character
+	if not ok or not char then
+		return false
+	end
+	local face = pos.X > 0 and -1 or 1
+	char:PivotTo(CFrame.lookAt(pos + Vector3.new(0, 3, 0), pos + Vector3.new(face * 10, 3, 0)))
+	Combat.register(char, plr, plr.DisplayName)
+	return true
+end
+
+local function freeze(on: boolean)
+	for _, F in Combat.fighters do
+		F.frozen = on
+		F.hum.WalkSpeed = on and 0 or Config.WalkSpeed
+		F.hum.JumpHeight = on and 0 or Config.JumpHeight
+	end
+end
+
+local function shuffle<T>(t: { T }): { T }
+	local c = table.clone(t)
+	for i = #c, 2, -1 do
+		local j = math.random(1, i)
+		c[i], c[j] = c[j], c[i]
+	end
+	return c
+end
+
+local function cleanup()
+	Bots.clear()
+	Combat.clear()
+	for _, plr in Players:GetPlayers() do
+		if plr.Character then
+			plr.Character:Destroy()
+			plr.Character = nil
+		end
+	end
+	workspace.Pickups:ClearAllChildren()
+	workspace.Fx:ClearAllChildren()
+	Combat.fx("clear")
+end
+
+local round = 0
+local mapIdx = 0
+while true do
+	if #Players:GetPlayers() == 0 then
+		setStatus("Waiting for players...")
+		task.wait(1)
+		continue
+	end
+	round += 1
+	mapIdx = mapIdx % #Arenas.order + 1
+	cleanup()
+	arena = Arenas.build(Arenas.order[mapIdx])
+	local a = arena :: Arenas.Arena
+	setStatus("Round " .. round .. " · " .. a.name)
+
+	local spawns = shuffle(a.spawns)
+	local slot = 0
+	for _, plr in Players:GetPlayers() do
+		slot += 1
+		if slot > #spawns then
+			break
+		end
+		spawnPlayer(plr, spawns[slot])
+	end
+	local need = math.max(0, Config.BotFill - #Combat.fighters)
+	for i = 1, need do
+		slot += 1
+		if slot > #spawns then
+			break
+		end
+		Bots.spawn(i, spawns[slot])
+	end
+
+	freeze(true)
+	for n = 3, 1, -1 do
+		setStatus(a.name .. " · " .. n)
+		task.wait(0.8)
+	end
+	freeze(false)
+	setStatus("FIGHT!")
+	for _, F in Combat.fighters do
+		F.invUntil = os.clock() + Config.SpawnInvuln
+	end
+
+	local t0 = os.clock()
+	local nextPickup = 2
+	local shownFight = true
+	while true do
+		task.wait(0.2)
+		local alive = Combat.alive()
+		if #alive <= 1 or os.clock() - t0 > Config.RoundTime then
+			break
+		end
+		if shownFight and os.clock() - t0 > 1.2 then
+			shownFight = false
+			setStatus("")
+		end
+		nextPickup -= 0.2
+		if nextPickup <= 0 then
+			nextPickup = 5
+			trySpawnPickup()
+		end
+		if os.clock() - t0 > Config.RoundTime - 10 then
+			setStatus("Round ends in " .. math.ceil(Config.RoundTime - (os.clock() - t0)))
+		end
+	end
+
+	local alive = Combat.alive()
+	if #alive == 1 then
+		local W = alive[1]
+		setStatus(W.name .. " wins the round!")
+		if W.player then
+			local ls = W.player:FindFirstChild("leaderstats")
+			local w = ls and ls:FindFirstChild("Wins") :: IntValue?
+			if w then
+				w.Value += 1
+			end
+		end
+	elseif #alive == 0 then
+		setStatus("Nobody made it!")
+	else
+		setStatus("Time's up: it's a draw!")
+	end
+	task.wait(4)
+end
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="16">
+        <Properties>
+          <string name="Name">Ragdoll</string>
+          <string name="Source"><![CDATA[-- Turns a character into a floppy ragdoll: every joint motor becomes a limited ball-socket
+local Ragdoll = {}
+
+function Ragdoll.apply(model: Model, push: Vector3?)
+	for _, m in model:GetDescendants() do
+		if m:IsA("Motor6D") and m.Part0 and m.Part1 and m.Name ~= "RootJoint" and m.Name ~= "Root" then
+			local a0 = Instance.new("Attachment")
+			a0.Name = "RagA0"
+			a0.CFrame = m.C0
+			a0.Parent = m.Part0
+			local a1 = Instance.new("Attachment")
+			a1.Name = "RagA1"
+			a1.CFrame = m.C1
+			a1.Parent = m.Part1
+			local bs = Instance.new("BallSocketConstraint")
+			bs.Attachment0 = a0
+			bs.Attachment1 = a1
+			bs.LimitsEnabled = true
+			bs.UpperAngle = 70
+			bs.TwistLimitsEnabled = true
+			bs.TwistLowerAngle = -50
+			bs.TwistUpperAngle = 50
+			bs.Parent = m.Part1
+			local nc = Instance.new("NoCollisionConstraint")
+			nc.Part0 = m.Part0
+			nc.Part1 = m.Part1
+			nc.Parent = m.Part1
+			m.Enabled = false
+		end
+	end
+	local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and p ~= hrp and p.Parent == model then
+			p.CanCollide = true
+		end
+	end
+	if hrp then
+		hrp.CanCollide = false
+		hrp.Massless = true
+		-- the root joint stays: the invisible, weightless root just rides along with the torso
+		pcall(function()
+			hrp:SetNetworkOwner(nil)
+		end)
+	end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.PlatformStand = true
+	end
+	if push then
+		for _, p in model:GetChildren() do
+			if p:IsA("BasePart") and p ~= hrp then
+				p.AssemblyLinearVelocity = push + Vector3.new(math.random() * 6 - 3, math.random() * 6, 0)
+			end
+		end
+	end
+end
+
+return Ragdoll
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="17">
+        <Properties>
+          <string name="Name">Weapons</string>
+          <string name="Source"><![CDATA[-- Weapon models (built from parts) and the floating pickups that spawn around the arena
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+
+local Weapons = {}
+
+local DARK = Color3.fromRGB(35, 35, 40)
+local METAL = Color3.fromRGB(150, 155, 165)
+local WOOD = Color3.fromRGB(120, 80, 45)
+
+-- each piece: size, offset from the grip (the barrel / blade points along -Z), colour, material
+local SHAPES: { [string]: { { any } } } = {
+	pistol = {
+		{ Vector3.new(0.35, 0.9, 0.5), Vector3.new(0, -0.2, 0.1), DARK },
+		{ Vector3.new(0.35, 0.45, 1.5), Vector3.new(0, 0.3, -0.45), DARK },
+	},
+	rifle = {
+		{ Vector3.new(0.35, 0.8, 0.45), Vector3.new(0, -0.25, 0.1), DARK },
+		{ Vector3.new(0.4, 0.55, 3.2), Vector3.new(0, 0.3, -0.9), DARK },
+		{ Vector3.new(0.3, 0.9, 0.5), Vector3.new(0, -0.3, -0.9), DARK },
+		{ Vector3.new(0.35, 0.6, 1.2), Vector3.new(0, 0.2, 1.1), WOOD },
+	},
+	shotgun = {
+		{ Vector3.new(0.35, 0.8, 0.45), Vector3.new(0, -0.25, 0.1), DARK },
+		{ Vector3.new(0.4, 0.45, 3.4), Vector3.new(0, 0.3, -1.1), METAL },
+		{ Vector3.new(0.4, 0.4, 1.4), Vector3.new(0, 0, -1.2), WOOD },
+		{ Vector3.new(0.35, 0.6, 1.3), Vector3.new(0, 0.2, 1.1), WOOD },
+	},
+	katana = {
+		{ Vector3.new(0.3, 0.3, 1.2), Vector3.new(0, 0, 0.3), DARK },
+		{ Vector3.new(0.9, 0.2, 0.2), Vector3.new(0, 0, -0.35), Color3.fromRGB(200, 170, 60) },
+		{ Vector3.new(0.12, 0.35, 4), Vector3.new(0, 0, -2.4), Color3.fromRGB(225, 230, 240), Enum.Material.Metal },
+	},
+	bat = {
+		{ Vector3.new(0.3, 0.3, 1.4), Vector3.new(0, 0, 0.2), Color3.fromRGB(60, 40, 25) },
+		{ Vector3.new(0.5, 0.5, 3.4), Vector3.new(0, 0, -2.0), WOOD, Enum.Material.Wood },
+	},
+}
+
+function Weapons.makeModel(id: string, anchored: boolean): Model
+	local m = Instance.new("Model")
+	m.Name = id
+	local grip: BasePart? = nil
+	for i, s in SHAPES[id] do
+		local p = Instance.new("Part")
+		p.Name = i == 1 and "Grip" or "Piece"
+		p.Size = s[1]
+		p.Color = s[3]
+		p.Material = s[4] or Enum.Material.SmoothPlastic
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.Anchored = anchored
+		p.CastShadow = false
+		if grip then
+			p.CFrame = grip.CFrame * CFrame.new(s[2] - SHAPES[id][1][2])
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = grip
+			w.Part1 = p
+			w.Parent = p
+		else
+			p.CFrame = CFrame.new()
+			grip = p
+		end
+		p.Parent = m
+	end
+	m.PrimaryPart = grip
+	return m
+end
+
+-- put a weapon in a fighter's right hand
+function Weapons.attach(character: Model, id: string): Model?
+	local hand = (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")) :: BasePart?
+	if not hand then
+		return nil
+	end
+	local m = Weapons.makeModel(id, false)
+	local grip = m.PrimaryPart :: BasePart
+	local down = hand.Name == "RightHand" and hand.Size.Y * 0.4 or hand.Size.Y * 0.5
+	-- the barrel / blade continues straight out of the fist, along the arm
+	local c0 = CFrame.new(0, -down, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	m:PivotTo(hand.CFrame * c0)
+	local w = Instance.new("Weld")
+	w.Part0 = hand
+	w.Part1 = grip
+	w.C0 = c0
+	w.Parent = grip
+	m.Name = "HeldWeapon"
+	m.Parent = character
+	return m
+end
+
+-- floating pickups
+local pickupFolder = workspace:WaitForChild("Pickups")
+
+function Weapons.spawnPickup(pos: Vector3, id: string, onTouch: (BasePart, Model, string) -> boolean)
+	local m = Weapons.makeModel(id, true)
+	m:PivotTo(CFrame.new(pos + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, math.rad(90), math.rad(-20)))
+	local zone = Instance.new("Part")
+	zone.Name = "Zone"
+	zone.Anchored = true
+	zone.CanCollide = false
+	zone.CanQuery = false
+	zone.Transparency = 1
+	zone.Size = Vector3.new(4, 5, 8)
+	zone.Position = pos + Vector3.new(0, 1.5, 0)
+	zone.Parent = m
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 230, 140)
+	glow.Range = 8
+	glow.Parent = zone
+	local taken = false
+	zone.Touched:Connect(function(hit)
+		if taken then
+			return
+		end
+		if onTouch(hit, m, id) then
+			taken = true
+			m:Destroy()
+		end
+	end)
+	m.Parent = pickupFolder
+	return m
+end
+
+function Weapons.random(): string
+	return Config.WeaponList[math.random(1, #Config.WeaponList)]
+end
+
+return Weapons
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="18">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterCharacterScripts" referent="19">
+      <Properties>
+        <string name="Name">StarterCharacterScripts</string>
+      </Properties>
+      <Item class="Script" referent="20">
+        <Properties>
+          <string name="Name">Health</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[-- Replaces Roblox's default health regeneration: in Ragdoll Rumble you don't heal during a round.
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="StarterPlayerScripts" referent="21">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="22">
+        <Properties>
+          <string name="Name">Client</string>
+        </Properties>
+        <Item class="ModuleScript" referent="23">
+          <Properties>
+            <string name="Name">Fx</string>
+            <string name="Source"><![CDATA[-- Ragdoll Rumble effects, drawn on each player's own screen:
+-- blood sprays, drips, floor splats, pools, stains on bodies, tracers, swing animations, popups, shake
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local CollectionService = game:GetService("CollectionService")
+
+local Fx = {}
+Fx.shake = 0
+Fx.onFeed = nil :: ((string) -> ())?
+
+local folder = Instance.new("Folder")
+folder.Name = "LocalFx"
+folder.Parent = workspace
+
+local GRAV = Vector3.new(0, -110, 0)
+
+---------------------------------------------------------------- sounds
+local SOUNDS = {
+	whoosh = "rbxasset://sounds/swordlunge.wav",
+	slash = "rbxasset://sounds/swordslash.wav",
+	thud = "rbxasset://sounds/collide.wav",
+	gun = "rbxasset://sounds/paintball.wav",
+	equip = "rbxasset://sounds/unsheath.wav",
+}
+local function sound(name: string, vol: number?, pitch: number?)
+	local s = Instance.new("Sound")
+	s.SoundId = SOUNDS[name]
+	s.Volume = vol or 0.5
+	s.PlaybackSpeed = (pitch or 1) * (0.94 + math.random() * 0.12)
+	s.Parent = SoundService
+	s:Play()
+	Debris:AddItem(s, 3)
+end
+
+---------------------------------------------------------------- helpers
+local function bare(p: BasePart)
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+end
+
+local surfParams = RaycastParams.new()
+surfParams.FilterType = Enum.RaycastFilterType.Include
+local function refreshSurfaces()
+	local arena = workspace:FindFirstChild("Arena")
+	surfParams.FilterDescendantsInstances = arena and { arena } or {}
+end
+
+---------------------------------------------------------------- splats and pools
+local splats: { BasePart } = {}
+local MAX_SPLATS = 240
+
+local function splat(pos: Vector3, normal: Vector3, color: Color3, size: number): Part
+	-- grow a nearby splat instead of stacking a new one on top
+	for i = #splats, math.max(1, #splats - 30), -1 do
+		local s = splats[i]
+		if s.Parent and (s.Position - pos).Magnitude < 0.5 and s.Size.Y < 5 then
+			s.Size += Vector3.new(0, size * 0.25, size * 0.25)
+			return s :: Part
+		end
+	end
+	local p = Instance.new("Part")
+	bare(p)
+	p.Shape = Enum.PartType.Cylinder
+	p.Color = color:Lerp(Color3.new(0, 0, 0), math.random() * 0.25)
+	p.Reflectance = 0.12
+	p.Size = Vector3.new(0.04, size, size * (0.7 + math.random() * 0.6))
+	p.CFrame = CFrame.lookAt(pos + normal * 0.03, pos + normal * 2) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(math.random() * 6.28, 0, 0)
+	p.Parent = folder
+	table.insert(splats, p)
+	if #splats > MAX_SPLATS then
+		local old = table.remove(splats, 1)
+		if old then
+			old:Destroy()
+		end
+	end
+	return p
+end
+
+---------------------------------------------------------------- flying drops
+type Drop = { p: BasePart, pos: Vector3, vel: Vector3, life: number, color: Color3, size: number }
+local drops: { Drop } = {}
+local MAX_DROPS = 180
+
+local function drop(pos: Vector3, vel: Vector3, color: Color3, size: number)
+	local p = Instance.new("Part")
+	bare(p)
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.new(size, size, size)
+	p.Color = color
+	p.Reflectance = 0.15
+	p.Position = pos
+	p.Parent = folder
+	table.insert(drops, { p = p, pos = pos, vel = vel, life = 2.5, color = color, size = size })
+	if #drops > MAX_DROPS then
+		local d = table.remove(drops, 1)
+		if d then
+			d.p:Destroy()
+		end
+	end
+end
+
+local function mist(pos: Vector3, dir: Vector3, color: Color3, n: number)
+	local a = Instance.new("Part")
+	bare(a)
+	a.Transparency = 1
+	a.Size = Vector3.new(0.2, 0.2, 0.2)
+	a.CFrame = CFrame.lookAt(pos, pos + dir)
+	a.Parent = folder
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(color)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1.8) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	e.Lifetime = NumberRange.new(0.25, 0.5)
+	e.Speed = NumberRange.new(4, 12)
+	e.SpreadAngle = Vector2.new(30, 30)
+	e.EmissionDirection = Enum.NormalId.Front
+	e.Rate = 0
+	e.LightInfluence = 1
+	e.Parent = a
+	e:Emit(n)
+	Debris:AddItem(a, 1)
+end
+
+-- a stain that sticks to the body part nearest the hit
+local function stain(model: Model?, pos: Vector3, color: Color3)
+	if not model then
+		return
+	end
+	local best, bd = nil, 3
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency < 1 then
+			local d = (p.Position - pos).Magnitude
+			if d < bd then
+				best, bd = p, d
+			end
+		end
+	end
+	if not best then
+		return
+	end
+	local n = (best:GetAttribute("Stains") or 0) :: number
+	if n >= 6 then
+		return
+	end
+	best:SetAttribute("Stains", n + 1)
+	local s = Instance.new("Part")
+	s.Anchored = false
+	s.CanCollide = false
+	s.CanQuery = false
+	s.CanTouch = false
+	s.Massless = true
+	s.CastShadow = false
+	s.Shape = Enum.PartType.Ball
+	s.Material = Enum.Material.SmoothPlastic
+	s.Reflectance = 0.1
+	s.Color = color
+	local r = 0.45 + math.random() * 0.4
+	s.Size = Vector3.new(r, r, r)
+	local sz = best.Size * 0.5
+	local lp = best.CFrame:PointToObjectSpace(pos)
+	lp = Vector3.new(math.clamp(lp.X, -sz.X, sz.X), math.clamp(lp.Y, -sz.Y, sz.Y), math.clamp(lp.Z, -sz.Z, sz.Z) * 0.6)
+	s.CFrame = best.CFrame * CFrame.new(lp)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = best
+	w.Part1 = s
+	w.Parent = s
+	s.Parent = model
+end
+
+function Fx.blood(pos: Vector3, dir: Vector3, n: number, color: Color3?, model: Model?)
+	local c = color or Color3.fromRGB(120, 0, 0)
+	refreshSurfaces()
+	for _ = 1, n do
+		local spread = Vector3.new(math.random() - 0.5, math.random() - 0.3, 0) * 1.1
+		local v = (dir + spread).Unit * (14 + math.random() * 26) + Vector3.new(0, 6, (math.random() - 0.5) * 12)
+		drop(pos + Vector3.new(0, 0, (math.random() - 0.5) * 0.6), v, c, 0.18 + math.random() * 0.3)
+	end
+	mist(pos, dir, c, math.min(10, 3 + n))
+	stain(model, pos, c)
+end
+
+-- a spreading pool under a body, and drips from it for a while
+local function pool(model: Model, pos: Vector3, color: Color3)
+	refreshSurfaces()
+	local res = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -25, 0), surfParams)
+	if res then
+		local p = splat(res.Position, res.Normal, color:Lerp(Color3.new(0, 0, 0), 0.2), 0.8)
+		TweenService:Create(p, TweenInfo.new(5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.05, 6 + math.random() * 3, 5 + math.random() * 3),
+		}):Play()
+	end
+	task.spawn(function()
+		for _ = 1, 24 do
+			task.wait(0.22)
+			local torso = (model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")) :: BasePart?
+			if not torso or not torso.Parent then
+				return
+			end
+			drop(
+				torso.Position + Vector3.new((math.random() - 0.5) * 1.2, -0.6, 0),
+				Vector3.new(0, -2, (math.random() - 0.5) * 2),
+				color,
+				0.18 + math.random() * 0.12
+			)
+		end
+	end)
+end
+
+---------------------------------------------------------------- swing animations (bend the joints for a moment)
+local baseC0: { [Motor6D]: CFrame } = {}
+local busy: { [Motor6D]: number } = {}
+
+local function motor(model: Model, partName: string, name: string): Motor6D?
+	local p = model:FindFirstChild(partName)
+	local m = p and p:FindFirstChild(name)
+	if m and m:IsA("Motor6D") then
+		if not baseC0[m] then
+			baseC0[m] = m.C0
+		end
+		return m
+	end
+	return nil
+end
+
+local function bend(m: Motor6D?, ang: CFrame, dur: number)
+	if not m then
+		return
+	end
+	local base = baseC0[m]
+	busy[m] = os.clock() + dur
+	local out = TweenService:Create(m, TweenInfo.new(dur * 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { C0 = base * ang })
+	out:Play()
+	task.delay(dur * 0.4, function()
+		if m.Parent then
+			TweenService:Create(m, TweenInfo.new(dur * 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { C0 = base }):Play()
+		end
+	end)
+end
+
+local jabSide: { [Model]: boolean } = {}
+function Fx.swing(model: Model, move: string)
+	if move == "jab" then
+		jabSide[model] = not jabSide[model]
+		local m = jabSide[model] and motor(model, "RightUpperArm", "RightShoulder") or motor(model, "LeftUpperArm", "LeftShoulder")
+		bend(m, CFrame.Angles(math.rad(95), 0, 0), 0.22)
+		sound("whoosh", 0.35, 1.3)
+	elseif move == "kick" then
+		bend(motor(model, "RightUpperLeg", "RightHip"), CFrame.Angles(math.rad(95), 0, 0), 0.35)
+		sound("whoosh", 0.4, 0.9)
+	elseif move == "upper" then
+		bend(motor(model, "RightUpperArm", "RightShoulder"), CFrame.Angles(math.rad(165), 0, 0), 0.32)
+		sound("whoosh", 0.4, 1.1)
+	else
+		-- weapon: wind up overhead then chop down to the front
+		local m = motor(model, "RightUpperArm", "RightShoulder")
+		if m then
+			local base = baseC0[m]
+			busy[m] = os.clock() + 0.4
+			m.C0 = base * CFrame.Angles(math.rad(170), 0, 0)
+			TweenService:Create(m, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { C0 = base * CFrame.Angles(math.rad(40), 0, 0) })
+				:Play()
+			task.delay(0.2, function()
+				if m.Parent then
+					TweenService:Create(m, TweenInfo.new(0.2), { C0 = base }):Play()
+				end
+			end)
+		end
+		sound("slash", 0.45)
+	end
+end
+
+-- standing poses: arm out while holding a gun, both arms up while blocking
+local GUNS = { pistol = true, rifle = true, shotgun = true }
+local function poses()
+	local now = os.clock()
+	for _, model in CollectionService:GetTagged("Fighter") do
+		if model:IsA("Model") and model.Parent then
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			local alive = hum and hum.Health > 0
+			local gun = alive and GUNS[model:GetAttribute("Weapon") :: string? or ""]
+			local block = alive and model:GetAttribute("Block")
+			local r = motor(model, "RightUpperArm", "RightShoulder")
+			local l = motor(model, "LeftUpperArm", "LeftShoulder")
+			if r and (busy[r] or 0) < now then
+				r.C0 = baseC0[r]
+					* ((block and CFrame.Angles(math.rad(110), 0, math.rad(-35))) or (gun and CFrame.Angles(math.rad(90), 0, 0)) or CFrame.identity)
+			end
+			if l and (busy[l] or 0) < now then
+				l.C0 = baseC0[l] * (block and CFrame.Angles(math.rad(110), 0, math.rad(35)) or CFrame.identity)
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- tracers, popups, hit flashes
+local function tracer(a: Vector3, b: Vector3)
+	local len = (b - a).Magnitude
+	if len < 0.1 then
+		return
+	end
+	local p = Instance.new("Part")
+	bare(p)
+	p.Material = Enum.Material.Neon
+	p.Color = Color3.fromRGB(255, 230, 150)
+	p.Size = Vector3.new(0.14, 0.14, len)
+	p.CFrame = CFrame.lookAt((a + b) / 2, b)
+	p.Parent = folder
+	TweenService:Create(p, TweenInfo.new(0.12), { Transparency = 1, Size = Vector3.new(0.04, 0.04, len) }):Play()
+	Debris:AddItem(p, 0.15)
+end
+
+function Fx.text(pos: Vector3, text: string, color: Color3?)
+	local a = Instance.new("Part")
+	bare(a)
+	a.Transparency = 1
+	a.Size = Vector3.new(0.2, 0.2, 0.2)
+	a.Position = pos
+	a.Parent = folder
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(260, 44)
+	bb.AlwaysOnTop = true
+	bb.Parent = a
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBlack
+	t.TextScaled = true
+	t.Text = text
+	t.TextColor3 = color or Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.2
+	t.Parent = bb
+	TweenService:Create(a, TweenInfo.new(1.1), { Position = pos + Vector3.new(0, 4, 0) }):Play()
+	TweenService:Create(t, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(a, 1.2)
+end
+
+local function flash(model: Model, col: Color3)
+	local h = Instance.new("Highlight")
+	h.FillColor = col
+	h.FillTransparency = 0.45
+	h.OutlineTransparency = 1
+	h.DepthMode = Enum.HighlightDepthMode.Occluded
+	h.Parent = model
+	Debris:AddItem(h, 0.09)
+end
+
+---------------------------------------------------------------- events from the server
+local me = game:GetService("Players").LocalPlayer
+function Fx.handle(kind: string, ...)
+	local args = { ... }
+	if kind == "blood" then
+		local pos: Vector3, dir: Vector3, n: number, color: Color3 = args[1], args[2], args[3], args[4]
+		local model: Model? = nil
+		for _, m in CollectionService:GetTagged("Fighter") do
+			if m:IsA("Model") and m.PrimaryPart and (m:GetPivot().Position - pos).Magnitude < 4.5 then
+				model = m
+				break
+			end
+		end
+		Fx.blood(pos, dir, n, color, model)
+	elseif kind == "hit" then
+		local model: Model, dmg: number = args[1], args[2]
+		if model and model.Parent then
+			flash(model, Color3.new(1, 1, 1))
+			sound("thud", math.clamp(dmg / 25, 0.25, 0.8), 0.8)
+			if model == me.Character then
+				Fx.shake = math.max(Fx.shake, math.clamp(dmg / 30, 0.2, 1))
+			else
+				Fx.shake = math.max(Fx.shake, math.clamp(dmg / 70, 0.05, 0.4))
+			end
+		end
+	elseif kind == "swing" then
+		if args[1] and args[1].Parent then
+			Fx.swing(args[1], args[2])
+		end
+	elseif kind == "shot" then
+		local origin: Vector3, ends: { Vector3 }, weapon: string = args[2], args[3], args[4]
+		for _, e in ends do
+			tracer(origin, e)
+		end
+		local f = Instance.new("Part")
+		bare(f)
+		f.Shape = Enum.PartType.Ball
+		f.Material = Enum.Material.Neon
+		f.Color = Color3.fromRGB(255, 210, 120)
+		f.Size = Vector3.new(1.1, 1.1, 1.1)
+		f.Position = origin
+		f.Parent = folder
+		local l = Instance.new("PointLight")
+		l.Color = Color3.fromRGB(255, 200, 120)
+		l.Range = 14
+		l.Brightness = 3
+		l.Parent = f
+		Debris:AddItem(f, 0.05)
+		sound("gun", weapon == "shotgun" and 0.8 or 0.55, weapon == "shotgun" and 0.6 or weapon == "rifle" and 1.15 or 0.85)
+		if args[1] == me.Character then
+			Fx.shake = math.max(Fx.shake, weapon == "shotgun" and 0.45 or 0.12)
+		end
+	elseif kind == "text" then
+		Fx.text(args[1], args[2], args[3])
+	elseif kind == "block" then
+		local model: Model = args[1]
+		if model and model.Parent then
+			flash(model, args[2] and Color3.fromRGB(120, 220, 255) or Color3.fromRGB(200, 200, 255))
+			sound("slash", 0.3, args[2] and 1.6 or 1.3)
+		end
+	elseif kind == "death" then
+		local model: Model, pos: Vector3, color: Color3 = args[1], args[2], args[3]
+		Fx.blood(pos + Vector3.new(0, 1, 0), Vector3.new(0, 1, 0), 18, color, nil)
+		if model then
+			pool(model, pos, color)
+		end
+		Fx.shake = math.max(Fx.shake, 0.5)
+	elseif kind == "equip" then
+		sound("equip", 0.4)
+	elseif kind == "feed" then
+		if Fx.onFeed then
+			Fx.onFeed(args[1])
+		end
+	elseif kind == "clear" then
+		for _, d in drops do
+			d.p:Destroy()
+		end
+		table.clear(drops)
+		for _, s in splats do
+			s:Destroy()
+		end
+		table.clear(splats)
+		table.clear(baseC0)
+		table.clear(busy)
+		table.clear(jabSide)
+	end
+end
+
+---------------------------------------------------------------- per-frame
+RunService.RenderStepped:Connect(function(dt)
+	dt = math.min(dt, 0.1)
+	if #drops > 0 then
+		refreshSurfaces()
+	end
+	for i = #drops, 1, -1 do
+		local d = drops[i]
+		d.vel += GRAV * dt
+		local np = d.pos + d.vel * dt
+		local res = workspace:Raycast(d.pos, np - d.pos, surfParams)
+		d.life -= dt
+		if res then
+			splat(res.Position, res.Normal, d.color, d.size * (2.2 + math.random() * 2.5))
+			d.p:Destroy()
+			table.remove(drops, i)
+		elseif d.life <= 0 then
+			d.p:Destroy()
+			table.remove(drops, i)
+		else
+			d.pos = np
+			d.p.Position = np
+		end
+	end
+	poses()
+	Fx.shake = math.max(0, Fx.shake - dt * 2.5)
+end)
+
+return Fx
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="24">
+          <Properties>
+            <string name="Name">Main</string>
+            <string name="Source"><![CDATA[-- Ragdoll Rumble (Roblox), player side: side-view camera, controls, HUD, touch buttons
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
+local StarterGui = game:GetService("StarterGui")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Knock = require(ReplicatedStorage.Shared:WaitForChild("Knock"))
+local Fx = require(script.Parent:WaitForChild("Fx"))
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
+local KnockRemote = Remotes:WaitForChild("Knock") :: RemoteEvent
+local FxRemote = Remotes:WaitForChild("Fx") :: RemoteEvent
+
+local plr = Players.LocalPlayer
+local cam = workspace.CurrentCamera
+
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
+task.spawn(function()
+	for _ = 1, 20 do
+		if pcall(function()
+			StarterGui:SetCore("ResetButtonCallback", false)
+		end) then
+			break
+		end
+		task.wait(0.5)
+	end
+end)
+
+local controls: any = nil
+task.spawn(function()
+	local ok, pm = pcall(function()
+		return require(plr:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: ModuleScript)
+	end)
+	if ok and pm then
+		controls = (pm :: any):GetControls()
+	end
+end)
+
+FxRemote.OnClientEvent:Connect(Fx.handle)
+
+---------------------------------------------------------------- my fighter
+type Me = { char: Model, hum: Humanoid, hrp: BasePart }
+local function mine(): Me?
+	local c = plr.Character
+	if not c then
+		return nil
+	end
+	local hum = c:FindFirstChildOfClass("Humanoid")
+	local hrp = c:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hum or not hrp or hum.Health <= 0 then
+		return nil
+	end
+	return { char = c, hum = hum, hrp = hrp }
+end
+
+local stunUntil = 0
+local blocking = false
+local attackHeld = false
+local nextAuto = 0
+local stick2 = Vector3.zero
+
+KnockRemote.OnClientEvent:Connect(function(v: Vector3, down: number, stun: number)
+	local m = mine()
+	if not m then
+		return
+	end
+	stunUntil = math.max(stunUntil, os.clock() + (stun or 0))
+	Knock(m.hrp, m.hum, v, down)
+end)
+
+---------------------------------------------------------------- aiming
+local function enemies(): { BasePart }
+	local list = {}
+	for _, model in CollectionService:GetTagged("Fighter") do
+		if model ~= plr.Character and model:IsA("Model") then
+			local h = model:FindFirstChildOfClass("Humanoid")
+			local r = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if h and r and h.Health > 0 then
+				table.insert(list, r)
+			end
+		end
+	end
+	return list
+end
+
+local function facing(m: Me): number
+	return m.hrp.CFrame.LookVector.X >= 0 and 1 or -1
+end
+
+local function usingMouse(): boolean
+	local t = UserInputService:GetLastInputType()
+	if t == Enum.UserInputType.Touch or t.Name:sub(1, 7) == "Gamepad" then
+		return false
+	end
+	return UserInputService.MouseEnabled
+end
+
+local function aimDir(m: Me): Vector3
+	local from = m.hrp.Position + Vector3.new(0, 1.5, 0)
+	if usingMouse() then
+		local ml = UserInputService:GetMouseLocation()
+		local ray = cam:ViewportPointToRay(ml.X, ml.Y)
+		if math.abs(ray.Direction.Z) > 1e-3 then
+			local pt = ray.Origin + ray.Direction * (-ray.Origin.Z / ray.Direction.Z)
+			local d = Vector3.new(pt.X - from.X, pt.Y - from.Y, 0)
+			if d.Magnitude > 0.5 then
+				return d.Unit
+			end
+		end
+	end
+	if stick2.Magnitude > 0.4 then
+		return Vector3.new(stick2.X, stick2.Y, 0).Unit
+	end
+	-- touch / gamepad: aim at the nearest enemy, preferring the way we face
+	local f = facing(m)
+	local best, bs = nil, math.huge
+	for _, r in enemies() do
+		local d = r.Position - from
+		local s = d.Magnitude + ((d.X * f < 0) and 25 or 0)
+		if d.Magnitude < 80 and s < bs then
+			best, bs = d, s
+		end
+	end
+	if best then
+		return Vector3.new(best.X, best.Y + 0.5, 0).Unit
+	end
+	return Vector3.new(f, 0, 0)
+end
+
+local function turn(m: Me, f: number)
+	local p = m.hrp.Position
+	m.hrp.CFrame = CFrame.lookAt(p, p + Vector3.new(f, 0, 0))
+end
+
+local function send(kind: string)
+	local m = mine()
+	if not m then
+		return
+	end
+	local aim = aimDir(m)
+	local f = facing(m)
+	if kind ~= "block" and kind ~= "unblock" and math.abs(aim.X) > 0.2 then
+		f = aim.X > 0 and 1 or -1
+		if f ~= facing(m) then
+			turn(m, f)
+		end
+	end
+	ActionRemote:FireServer(kind, aim, f)
+end
+
+---------------------------------------------------------------- controls
+local function bind(name: string, fn: (boolean) -> (), ...: any)
+	ContextActionService:BindAction(name, function(_, state)
+		if state == Enum.UserInputState.Begin then
+			fn(true)
+		elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+			fn(false)
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, ...)
+end
+
+local function attack(down: boolean)
+	attackHeld = down
+	if down then
+		send("attack")
+		nextAuto = os.clock() + 0.12
+	end
+end
+local function block(down: boolean)
+	if down ~= blocking then
+		blocking = down
+		send(down and "block" or "unblock")
+	end
+end
+
+bind("RR_Attack", attack, Enum.KeyCode.F, Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonR2)
+bind("RR_Kick", function(d)
+	if d then
+		send("kick")
+	end
+end, Enum.KeyCode.X, Enum.KeyCode.ButtonR1)
+bind("RR_Upper", function(d)
+	if d then
+		send("upper")
+	end
+end, Enum.KeyCode.E, Enum.KeyCode.ButtonL1)
+bind("RR_Block", block, Enum.KeyCode.Q, Enum.UserInputType.MouseButton2, Enum.KeyCode.ButtonB)
+bind("RR_Throw", function(d)
+	if d then
+		send("throw")
+	end
+end, Enum.KeyCode.T, Enum.KeyCode.ButtonY)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Thumbstick2 then
+		stick2 = input.Position
+	end
+end)
+
+-- movement: only left/right, run after Roblox's own controls so ours wins
+local wHeld = false
+RunService:BindToRenderStep("RR_Move", Enum.RenderPriority.Input.Value + 1, function()
+	local m = mine()
+	if not m then
+		return
+	end
+	local mv = controls and controls:GetMoveVector() or Vector3.zero
+	local x = mv.X
+	if os.clock() < stunUntil or blocking then
+		x = 0
+	end
+	m.hum:Move(Vector3.new(x, 0, 0), false)
+	local up = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up)
+	if up and not wHeld then
+		m.hum.Jump = true
+	end
+	wHeld = up
+	-- held trigger on an automatic weapon keeps firing
+	if attackHeld and os.clock() >= nextAuto then
+		local w = m.char:GetAttribute("Weapon")
+		local W = w and Config.Weapons[w :: string]
+		if W and W.auto then
+			nextAuto = os.clock() + W.cd
+			send("attack")
+		end
+	end
+end)
+
+-- stay on the fighting plane and face left or right
+local UPRIGHT = {
+	[Enum.HumanoidStateType.Running] = true,
+	[Enum.HumanoidStateType.RunningNoPhysics] = true,
+	[Enum.HumanoidStateType.Jumping] = true,
+	[Enum.HumanoidStateType.Freefall] = true,
+	[Enum.HumanoidStateType.Landed] = true,
+}
+RunService.Stepped:Connect(function()
+	local m = mine()
+	if not m then
+		return
+	end
+	local p = m.hrp.Position
+	if math.abs(p.Z) > 0.02 then
+		m.hrp.CFrame = m.hrp.CFrame - Vector3.new(0, 0, p.Z)
+	end
+	local v = m.hrp.AssemblyLinearVelocity
+	if math.abs(v.Z) > 0.01 then
+		m.hrp.AssemblyLinearVelocity = Vector3.new(v.X, v.Y, 0)
+	end
+	local lv = m.hrp.CFrame.LookVector
+	if math.abs(lv.Z) > 0.05 and UPRIGHT[m.hum:GetState()] then
+		turn(m, lv.X >= 0 and 1 or -1)
+	end
+end)
+
+---------------------------------------------------------------- camera: side view that frames every fighter still standing
+local camCF: CFrame? = nil
+RunService:BindToRenderStep("RR_Camera", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	cam.CameraType = Enum.CameraType.Scriptable
+	cam.FieldOfView = 45
+	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+	local n = 0
+	for _, model in CollectionService:GetTagged("Fighter") do
+		if model:IsA("Model") then
+			local h = model:FindFirstChildOfClass("Humanoid")
+			local r = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if h and r and h.Health > 0 and r.Position.Y > -60 then
+				local p = r.Position
+				minX, maxX = math.min(minX, p.X), math.max(maxX, p.X)
+				minY, maxY = math.min(minY, p.Y), math.max(maxY, p.Y)
+				n += 1
+			end
+		end
+	end
+	local center, w, h
+	if n == 0 then
+		center, w, h = Vector3.new(0, 10, 0), 110, 50
+	else
+		center = Vector3.new((minX + maxX) / 2, (minY + maxY) / 2 + 2, 0)
+		w, h = maxX - minX + 24, maxY - minY + 18
+	end
+	local vp = cam.ViewportSize
+	local tanV = math.tan(math.rad(cam.FieldOfView) / 2)
+	local dist = math.max(h / 2 / tanV, w / 2 / (tanV * vp.X / math.max(1, vp.Y)))
+	dist = math.clamp(dist, 42, 150)
+	local target = CFrame.lookAt(center + Vector3.new(0, 4, dist), center)
+	camCF = camCF and camCF:Lerp(target, 1 - math.exp(-6 * math.min(dt, 0.1))) or target
+	local s = Fx.shake * Fx.shake
+	local shake = Vector3.new((math.random() - 0.5) * s * 2.4, (math.random() - 0.5) * s * 2.4, 0)
+	cam.CFrame = (camCF :: CFrame) + shake
+end)
+
+---------------------------------------------------------------- HUD
+local gui = Instance.new("ScreenGui")
+gui.Name = "RagdollRumbleHUD"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = plr:WaitForChild("PlayerGui")
+
+local function label(parent: Instance, size: UDim2, pos: UDim2, anchor: Vector2, textSize: number): TextLabel
+	local t = Instance.new("TextLabel")
+	t.Size = size
+	t.Position = pos
+	t.AnchorPoint = anchor
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBlack
+	t.TextSize = textSize
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.3
+	t.Text = ""
+	t.Parent = parent
+	return t
+end
+
+local status = label(gui, UDim2.new(1, 0, 0, 60), UDim2.new(0.5, 0, 0, 60), Vector2.new(0.5, 0), 38)
+local function showStatus()
+	status.Text = (workspace:GetAttribute("Status") :: string?) or ""
+end
+workspace:GetAttributeChangedSignal("Status"):Connect(showStatus)
+showStatus()
+
+local weaponLbl = label(gui, UDim2.new(0, 300, 0, 30), UDim2.new(0.5, 0, 1, -24), Vector2.new(0.5, 1), 22)
+
+local feed = Instance.new("Frame")
+feed.BackgroundTransparency = 1
+feed.Size = UDim2.new(0, 360, 0, 120)
+feed.Position = UDim2.new(1, -16, 0, 110)
+feed.AnchorPoint = Vector2.new(1, 0)
+feed.Parent = gui
+local layout = Instance.new("UIListLayout")
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+layout.Parent = feed
+Fx.onFeed = function(text: string)
+	local t = label(feed, UDim2.new(1, 0, 0, 24), UDim2.new(), Vector2.zero, 18)
+	t.TextXAlignment = Enum.TextXAlignment.Right
+	t.Text = text
+	local kids = feed:GetChildren()
+	if #kids > 5 then
+		for _, k in kids do
+			if k:IsA("TextLabel") and k ~= t then
+				k:Destroy()
+				break
+			end
+		end
+	end
+	task.delay(5, function()
+		t:Destroy()
+	end)
+end
+
+local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local help = label(gui, UDim2.new(0, 560, 0, 40), UDim2.new(0, 14, 1, -12), Vector2.new(0, 1), 14)
+help.TextXAlignment = Enum.TextXAlignment.Left
+help.TextWrapped = true
+help.TextStrokeTransparency = 0.5
+help.Font = Enum.Font.GothamBold
+help.Text =
+	"A/D move · W/Space jump · F or Click attack · X kick · E uppercut · Q or Right-click block · T throw weapon\nCombos: kick then uppercut = LAUNCHER · uppercut then kick = SKY KICK"
+help.Visible = not touch
+
+RunService.Heartbeat:Connect(function()
+	local c = plr.Character
+	local w = c and c:GetAttribute("Weapon")
+	if w then
+		local W = Config.Weapons[w :: string]
+		local ammo = c and c:GetAttribute("Ammo")
+		weaponLbl.Text = W.name .. (ammo and ("  " .. tostring(ammo) .. "/" .. W.ammo) or "")
+	else
+		weaponLbl.Text = ""
+	end
+end)
+
+---------------------------------------------------------------- touch buttons (phones and tablets)
+if UserInputService.TouchEnabled then
+	local function tbtn(text: string, pos: UDim2, size: number, onDown: () -> (), onUp: (() -> ())?)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromOffset(size, size)
+		b.Position = pos
+		b.AnchorPoint = Vector2.new(0.5, 0.5)
+		b.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+		b.BackgroundTransparency = 0.35
+		b.Font = Enum.Font.GothamBlack
+		b.TextSize = 15
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Text = text
+		b.AutoButtonColor = true
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(1, 0)
+		corner.Parent = b
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.new(1, 1, 1)
+		stroke.Transparency = 0.6
+		stroke.Thickness = 2
+		stroke.Parent = b
+		b.InputBegan:Connect(function(i)
+			if i.UserInputType == Enum.UserInputType.Touch then
+				onDown()
+			end
+		end)
+		b.InputEnded:Connect(function(i)
+			if i.UserInputType == Enum.UserInputType.Touch and onUp then
+				onUp()
+			end
+		end)
+		b.Parent = gui
+		return b
+	end
+	tbtn("HIT", UDim2.new(1, -190, 1, -150), 84, function()
+		attack(true)
+	end, function()
+		attack(false)
+	end)
+	tbtn("KICK", UDim2.new(1, -290, 1, -110), 64, function()
+		send("kick")
+	end)
+	tbtn("UPPER", UDim2.new(1, -270, 1, -200), 64, function()
+		send("upper")
+	end)
+	tbtn("BLOCK", UDim2.new(1, -180, 1, -250), 64, function()
+		block(true)
+	end, function()
+		block(false)
+	end)
+	tbtn("THROW", UDim2.new(1, -90, 1, -250), 56, function()
+		send("throw")
+	end)
+end
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="25">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <float name="Gravity">196.2</float>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+    <Item class="Folder" referent="26">
+      <Properties>
+        <string name="Name">Fighters</string>
+      </Properties>
+    </Item>
+    <Item class="Folder" referent="27">
+      <Properties>
+        <string name="Name">Fx</string>
+      </Properties>
+    </Item>
+    <Item class="Folder" referent="28">
+      <Properties>
+        <string name="Name">Pickups</string>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>
