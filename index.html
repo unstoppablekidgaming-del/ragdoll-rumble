@@ -7139,6 +7139,132 @@ function tearFx(mv, M, c, t, dt) {
 { const j0 = CMOVES.jaw.jaw; CMOVES.jaw.jaw = function (c, t, V, K) { const r = j0.call(this, c, t, V, K); if (t > 1.15 && t < 1.7) { const pull = ez(sg(t, 1.15, 1.7)); r.y += pull * 9; r.a = -c.f * pull * .22; } return r; }; }
 // the head is hauled well clear of the shoulders so the neck visibly stretches before it tears
 { const v0 = CMOVES.spine.vPose; CMOVES.spine.vPose = function (c, t) { const J = v0.call(this, c, t); if (t > 1.1 && t < 2.0) { const s = ez(sg(t, 1.1, 2.0)); J[0] = { x: J[0].x - c.f * 2 * s, y: J[0].y - 13 * s }; } return J; }; }
+
+// ================================================================
+//  1) No hit-freeze: hits no longer pause the game for a few frames.
+//  2) Dead bodies can still be shot and cut: bullet holes, cuts, blood, and the body jolts.
+//  3) Low performance mode for weak devices: lower render resolution, fewer particles,
+//     simpler blood drawing, no weather / lights / flash frames, and an optional FPS counter.
+// ================================================================
+hitStop = function () { };   // the micro-freeze on hits read as lag
+
+// ---------- shooting corpses ----------
+function ragHitAt(x1, y1, x2, y2, skip, pad) {   // first ragdoll bone the segment touches: { r, bone, t, at }
+  let best = null;
+  for (const r of G.rags) {
+    if (!r.pts || r.burnt || (skip && skip.has(r))) continue;
+    const J = r.gib ? gibJoints(r) : r.pts; if (!J || J.length < 11) continue;
+    for (let k = 0; k < BONES.length; k++) {
+      const [a, b] = BONES[k], A = J[a], B = J[b]; if (!A || !B) continue;
+      if (k === 0 && r.noHead) continue;
+      const rad = k === 0 ? 10 : 4.5 + (pad || 0);
+      for (let i = 0; i <= 4; i++) {
+        const tt = i / 4, px = k === 0 ? A.x : A.x + (B.x - A.x) * tt, py = k === 0 ? A.y : A.y + (B.y - A.y) * tt;
+        const s = segCircle(x1, y1, x2, y2, px, py, rad);
+        if (s !== null && (!best || s < best.at)) best = { r, bone: k, t: k === 0 ? .5 : tt, at: s, x: px, y: py };
+        if (k === 0) break;
+      }
+    }
+  }
+  return best;
+}
+function corpseHit(h, type, dmg, ux, uy) {
+  const r = h.r;
+  if (!r.wounds) r.wounds = (r.pl && r.pl.wounds) ? r.pl.wounds.slice() : [];
+  const R = mulberry((Math.random() * 1e9) | 0), seg = BONE2W[h.bone];
+  const [a, b] = WSEGS[seg];
+  r.wounds.push({ a, b, t: clamp(h.t, .08, .95), dx: ux, dy: uy, spurt: 0, side: (R() - .5) * 1.4, type, sz: clamp(dmg / 14, .7, 2.2) * (type === 'big' ? 1.4 : 1), ang: (R() - .5) * 1.2, born: G.t, sd: (R() * 1e9) | 0, drip: .6 + R() * .6 });
+  if (r.wounds.length > 40) r.wounds.shift();
+  // the body jolts with the hit
+  r.asleep = false; r.sleepT = 0;
+  const push = clamp(dmg * 9, 60, 420) * STEP;
+  for (const q of r.pts) { const d = Math.hypot(q.x - h.x, q.y - h.y); if (d < 26) { const f = 1 - d / 26; q.px -= ux * push * f; q.py -= uy * push * f + push * .25 * f; } }
+  // blood out of the hole: a spray carried with the shot and a little back-spatter
+  const sp = SET.fx ? 1 : .5;
+  paint(h.x, h.y, ux, uy - .2, BLOOD, Math.round(clamp(dmg / 2, 4, 16) * sp));
+  paint(h.x, h.y, -ux * .5, -uy * .5 - .5, BLOOD, Math.round(3 * sp));
+  part(h.x, h.y, ux * 60, uy * 60 - 10, .45, 5, '#7a0a12', 'mist', { grow: 14, dr: 3.5 });
+  if (h.bone === 0 && dmg >= 20 && SET.chunks !== false && SET.gore === 'extreme' && Math.random() < .35) popGore(h.x, h.y, ux * 300, uy * 300 - 150, 'brain', 2);
+}
+// projectiles: bullets pass through bodies, leaving a hole in each one they cross
+const _updateProjsC = updateProjs;
+updateProjs = function (dt) {
+  for (const b of G.projs) {
+    if (b.dead || b.type !== 'bullet' && b.type !== 'ice' && b.type !== 'pellet') continue;
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    if (!b.ragHit) b.ragHit = new Set();
+    const h = ragHitAt(b.x, b.y, nx, ny, b.ragHit); if (!h) continue;
+    b.ragHit.add(h.r);
+    const w = b.w || {}, sp = Math.hypot(b.vx, b.vy) || 1;
+    corpseHit(h, w.cat === 'shotgun' ? 'pellet' : (w.cat === 'sniper' || w.id === 'revolver' || w.id === 'dmr') ? 'big' : 'bullet', b.dmg || w.dmg || 12, b.vx / sp, b.vy / sp);
+  }
+  return _updateProjsC(dt);
+};
+// hitscan guns
+const _hitscanC = hitscan;
+hitscan = function (owner, x, y, ang, w, depth) {
+  const r = _hitscanC(owner, x, y, ang, w, depth);
+  if (depth) return r;
+  const R = 3600, x2 = x + Math.cos(ang) * R, y2 = y + Math.sin(ang) * R;
+  let tEnd = 1; if (!w.wallPierce) { const wh = rayWalls(x, y, x2, y2); if (wh) tEnd = wh.t; }
+  if (!w.pierce) for (const p of G.players) { if (!p.alive || p === owner) continue; const s = segRect(x, y, x2, y2, p.x - p.w / 2 - 4, p.y - p.h - 4, p.w + 8, p.h + 4); if (s && s.t < tEnd) tEnd = s.t; }
+  const ex = x + (x2 - x) * tEnd, ey = y + (y2 - y) * tEnd, seen = new Set(); let n = 0;
+  while (n++ < 4) { const h = ragHitAt(x, y, ex, ey, seen); if (!h) break; seen.add(h.r); corpseHit(h, ENERGY.has(w.id) ? 'energy' : (w.cat === 'sniper' || w.id === 'revolver' || w.id === 'dmr') ? 'big' : 'bullet', w.dmg || 12, Math.cos(ang), Math.sin(ang)); }
+  return r;
+};
+// melee blades and fists on bodies lying around
+const _swingCheckC = Player.prototype.swingCheck;
+Player.prototype.swingCheck = function () {
+  _swingCheckC.call(this);
+  const w = this.weapon; if (!w || !this.swingHits) return; const pr = 1 - this.swingT / this.swingDur; if (pr < .12 || pr > .9) return;
+  const b = this.bladeSeg(), h = ragHitAt(b.hx, b.hy, b.tx, b.ty, this.swingHits, 2); if (!h) return;
+  this.swingHits.add(h.r);
+  const t = (w.id === 'bat' || w.id === 'hammer') ? 'blunt' : w.id === 'spear' ? 'stab' : 'slash';
+  corpseHit(h, t, w.dmg, Math.cos(this.aim), Math.sin(this.aim) * .5);
+  if (t === 'slash') slashSpray(h.x, h.y, b.a + this.face * Math.PI / 2, w.dmg * .7);
+  Snd.punch();
+};
+
+// ---------- low performance mode ----------
+if (SET.perf === undefined) SET.perf = (typeof TOUCH !== 'undefined' && TOUCH.on && ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4));
+if (SET.fps === undefined) SET.fps = false;
+const PERF = { applied: null, fps: 60, acc: 0, n: 0 };
+const _resizeP = resize;
+resize = function () {
+  _resizeP();
+  if (SET.perf) { DPR = Math.min(1, devicePixelRatio || 1) * .7; cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR); }
+};
+removeEventListener('resize', _resizeP); addEventListener('resize', () => resize());
+function perfApply() {
+  if (PERF.applied === !!SET.perf) return; PERF.applied = !!SET.perf;
+  if (SET.perf) { if (SET._fxKeep === undefined) SET._fxKeep = SET.fx; SET.fx = 0; }
+  else if (SET._fxKeep !== undefined) { SET.fx = SET._fxKeep; delete SET._fxKeep; }
+  cv.style.imageRendering = SET.perf ? 'auto' : '';
+  resize();
+}
+setInterval(perfApply, 250); perfApply();
+// fewer, cheaper effects
+const _updateWeatherP = updateWeather; updateWeather = function (rdt, m) { if (SET.perf) return; return _updateWeatherP(rdt, m); };
+const _drawWeatherP = drawWeather; drawWeather = function (g) { if (SET.perf) return; return _drawWeatherP(g); };
+const _impactP = impactFrame; impactFrame = function () { if (SET.perf) return; return _impactP.apply(this, arguments); };
+const _glowP = glow; glow = function (g, x, y, r, col, a) { if (SET.perf && r > 60) return; return _glowP(g, x, y, r, col, a); };
+const asClassic = fn => function () { if (!SET.perf || SET.gore !== 'extreme') return fn.apply(this, arguments); SET.gore = 'classic'; try { return fn.apply(this, arguments); } finally { SET.gore = 'extreme'; } };
+drawDecals = asClassic(drawDecals); drawWounds = asClassic(drawWounds);
+function perfTrim() {
+  if (!SET.perf || !G.map) return;
+  if (G.parts.length > 160) G.parts.splice(0, G.parts.length - 160);
+  if (G.decals.length > 260) G.decals.splice(0, G.decals.length - 260);
+  if (G.lights.length > 6) G.lights.splice(0, G.lights.length - 6);
+  if (G.rags.length > 8) G.rags.splice(0, G.rags.length - 8);
+  if (typeof JETS !== 'undefined' && JETS.length > 4) JETS.splice(0, JETS.length - 4);
+}
+// FPS readout (top-left), measured over half a second
+const _renderP = render;
+render = function (rdt) {
+  perfTrim(); _renderP(rdt);
+  PERF.acc += rdt; PERF.n++; if (PERF.acc >= .5) { PERF.fps = Math.round(PERF.n / PERF.acc); PERF.acc = 0; PERF.n = 0; }
+  if (SET.fps) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.font = '800 13px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(6, VH - 26, 74, 20); ctx.fillStyle = PERF.fps >= 55 ? '#6dff7a' : PERF.fps >= 35 ? '#ffd23a' : '#ff5a5a'; ctx.fillText(PERF.fps + ' FPS' + (SET.perf ? ' ⚡' : ''), 12, VH - 11); }
+};
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
 // ================================================================
@@ -7481,6 +7607,8 @@ function buildSettings() {
     ['Gore', 'EXTREME: eyeballs on nerves, brains, bone, detailed wounds and dripping blood · CLASSIC: the older, simpler blood · LOW: almost no blood', 'gore', [['extreme', 'EXTREME'], ['classic', 'CLASSIC'], ['low', 'LOW']]],
     ['Body chunks', 'Eyeballs, brains, bone and teeth flying out on kills (blood stays either way)', 'chunks', [[true, 'ON'], [false, 'OFF']]],
     ['Screen shake', '', 'shake', [[0, 'OFF'], [.5, 'LOW'], [1, 'NORMAL'], [1.6, 'WILD']]],
+    ['Low performance mode', 'For slower phones and laptops: lower resolution, fewer particles, simpler blood, no weather or flash frames. Maxes out the frame rate', 'perf', [[true, 'ON'], [false, 'OFF']]],
+    ['FPS counter', 'Shows frames per second in the corner', 'fps', [[true, 'ON'], [false, 'OFF']]],
     ['Effects detail', 'Particles, weather and paint splatter', 'fx', [[0, 'LOW'], [1, 'HIGH']]],
     ['Health bars & tags', '', 'hud', [[true, 'ON'], [false, 'OFF']]],
     ['Power core', 'Sometimes a glowing core drops — whoever grabs it becomes the Titan boss', 'titan', [[true, 'ON'], [false, 'OFF']]],
@@ -7829,7 +7957,7 @@ function netBuildSnap(full) {
   s.g = {}; for (const k of NET_GKEYS) s.g[k] = ser(G[k], 1);
   if (G.tag) s.g.tag = { it: ser(G.tag.it, 1), t: netNum(G.tag.t), tick: G.tag.tick };
   s.p = G.players.map(p => { const d = ser(p, 0, NETSKIP_P); delete d.T; delete d.in; delete d._tmp; d.joints = []; for (const j of p.joints) d.joints.push(Math.round(j.x * 10) / 10, Math.round(j.y * 10) / 10); return d; });
-  s.rags = G.rags.map(r => ({ gib: r.gib || 0, cut: r.cut, face: r.face, spine: r.spine, guts: r.guts, noHead: r.noHead, hole: r.hole, cine: r.cine, col: r.col, burnt: r.burnt, frozen: r.frozen, t: netNum(r.t), name: r.name, pl: ser(r.pl, 1), pts: r.pts.map(q => [netNum(q.x), netNum(q.y)]) }));
+  s.rags = G.rags.map(r => ({ gib: r.gib || 0, cut: r.cut, face: r.face, spine: r.spine, guts: r.guts, noHead: r.noHead, hole: r.hole, cine: r.cine, col: r.col, burnt: r.burnt, frozen: r.frozen, t: netNum(r.t), name: r.name, pl: ser(r.pl, 1), wn: r.wounds ? r.wounds.map(w => [w.a, w.b, netNum(w.t), w.type, netNum(w.sz), w.sd, netNum(w.born), netNum(w.dx || 0), netNum(w.dy || 0), netNum(w.side || 0), netNum(w.ang || 0)]) : undefined, pts: r.pts.map(q => [netNum(q.x), netNum(q.y)]) }));
   s.projs = G.projs.map(b => ser(b, 1)); s.items = G.items.map(i => ser(i, 1));
   // crates and barrels: a compact row each, and only the ones that changed
   const pr = {}; if (full || !NET.propLast || NET.propN !== G.props.length) { NET.propLast = []; NET.propN = G.props.length; }
@@ -7883,7 +8011,7 @@ function netApplySnap(s) {
     p.netJ = p.joints.map(j => ({ x: j.x, y: j.y })); p.T = p.netJ;
     if (wasAlive && p.alive && Math.hypot(prevJ[1].x - p.netJ[1].x, prevJ[1].y - p.netJ[1].y) < 160) p.joints = prevJ;
   });
-  G.rags = s.rags.map(r => { const o = Object.create(Ragdoll.prototype); Object.assign(o, r); o.pl = deser(r.pl); if (r.gib) o.segs = GIB_SEGS; o.pts = r.pts.map(([x, y]) => ({ x, y, px: x, py: y })); return o; });
+  G.rags = s.rags.map(r => { const o = Object.create(Ragdoll.prototype); Object.assign(o, r); if (r.wn) { const prev = (G.rags.find(q => q.cine === r.cine && q.pl === deser(r.pl) && q.wounds && q.wounds.length === r.wn.length) || {}).wounds; o.wounds = prev || r.wn.map(a => ({ a: a[0], b: a[1], t: a[2], type: a[3], sz: a[4], sd: a[5], born: a[6], dx: a[7], dy: a[8], side: a[9], ang: a[10], spurt: 0, drip: .8 })); delete o.wn; } o.pl = deser(r.pl); if (r.gib) o.segs = GIB_SEGS; o.pts = r.pts.map(([x, y]) => ({ x, y, px: x, py: y })); return o; });
   G.projs = s.projs.map(deser); G.items = s.items.map(deser);
   if (s.prn !== undefined) { if (G.props.length !== s.prn) G.props = Array.from({ length: s.prn }, () => makeProp('box', 0, 0)); for (const i in s.pr) { const a = s.pr[i], p = G.props[i]; if (!p) continue; Object.assign(p, { kind: a[0] ? 'barrel' : 'box', x: a[1], y: a[2], rot: a[3], alive: !!a[4], fuse: a[5] ? .1 : 0, w: a[6], h: a[7] }); } }
   G.tgts = []; NET.ready = true;
