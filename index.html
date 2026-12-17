@@ -386,7 +386,7 @@ const COLORS = [
   { n: 'PURPLE', c: '#b56bff' }, { n: 'ORANGE', c: '#ff9a2e' }, { n: 'PINK', c: '#ff6bd0' }, { n: 'WHITE', c: '#eef2f6' }
 ];
 const DEFAULT_SET = {
-  mode: 'versus', look: 'minimal', titan: true, bomb: true, winScore: 5, crate: 1, hp: 100, cpu: 1, slowmo: true, killcam: 'final', impact: true, shake: 1, volume: 0.6, fx: 1, order: 'cycle', hud: true,
+  mode: 'versus', gore: 'extreme', look: 'minimal', titan: true, bomb: true, winScore: 5, crate: 1, hp: 100, cpu: 1, slowmo: true, killcam: 'final', impact: true, shake: 1, volume: 0.6, fx: 1, order: 'cycle', hud: true,
   slots: [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ mode: i === 0 ? 'k1' : i === 1 ? 'k2' : 'off', color: i })),
   wOff: {}, mOff: {}
 };
@@ -6279,11 +6279,13 @@ const CH_SZ = { brain: 7.5, bone: 9, tooth: 3, flesh: 6.5, skull: 8 };
 // ---------- blood decals: textured splats, spreading pools, drips running down walls ----------
 const _drawDecalsOld = drawDecals;
 drawDecals = function (g) {
-  const now = G.t, rest = [];
+  if (SET.gore === 'classic') return _drawDecalsOld(g);
+  const now = G.t, rest = [], low = SET.gore === 'low';
   for (const d of G.decals) {
     if (!d.pl.alive) continue;
     const isBlood = d.col === BLOOD || d.col === '#7a0c16' || d.col === '#a3121e';
     if (!isBlood) { rest.push(d); continue; }
+    if (low) continue;
     const x = d.pl.x + d.rx, y = d.pl.y + d.ry, age = now - (d.born ?? now), dry = clamp((age - 6) / 30, 0, .85), R = mulberry(d.sd || 7), vi = Math.floor(R() * 6);
     const a = d.a === undefined ? 1 : Math.min(1, d.a * 1.15);
     if (d.pool) {   // pools spread out for a few seconds, then stay
@@ -6336,6 +6338,8 @@ function mixA(a, b, k, al) { const A = hexRgb(a), B = hexRgb(b); return 'rgba(' 
 function jag(g, r, R, n, amt) { g.beginPath(); for (let i = 0; i <= n; i++) { const a = i / n * TAU, rr = r * (1 + (R() - .5) * amt); i ? g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); }
 drawWounds = function (g, p, J) {
   if (!p.wounds || !p.wounds.length) return;
+  if (SET.gore === 'classic') return _drawWoundsOld(g, p, J);
+  if (SET.gore === 'low') { const o = p.wounds.filter(w => !WOUND_NEW.has(w.type)); if (o.length) _drawWoundsOld(g, { wounds: o }, J); return; }
   const old = p.wounds.filter(w => !WOUND_NEW.has(w.type)); if (old.length) _drawWoundsOld(g, { wounds: old }, J);
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   for (const w of p.wounds) {
@@ -6394,6 +6398,7 @@ drawWounds = function (g, p, J) {
 const EYES = [], GCH = [];
 const IRIS = ['#5a3a1e', '#3a6a9a', '#4a7a3a', '#6a4a2a', '#2a2a2a', '#7a8a9a'];
 function eyesRaw(x, y, kx, ky, n, o = {}) {
+  if (SET.gore !== 'extreme') return;
   const k = Math.hypot(kx, ky) || 1, sp = clamp(k * .5, 140, 520);
   for (let i = 0; i < n; i++) {
     if (EYES.length > 24) EYES.shift();
@@ -6405,6 +6410,7 @@ function eyesRaw(x, y, kx, ky, n, o = {}) {
   }
 }
 function goreRaw(x, y, kx, ky, kind, n, spd = 1) {
+  if (SET.gore !== 'extreme') return;
   const k = Math.hypot(kx, ky) || 1;
   for (let i = 0; i < n; i++) {
     if (GCH.length > 160) GCH.shift();
@@ -6471,6 +6477,7 @@ function drawEye(g, e) {
   g.globalAlpha = 1;
 }
 function drawGore(g) {
+  if (SET.gore !== 'extreme') return;
   for (const q of GCH) {
     const T = CHTEX[q.kind][q.v], sc = q.sz / Math.max(T.width, T.height) * 2, fade = Math.min(1, (q.life - q.t) / 2);
     g.save(); g.globalAlpha = fade; g.translate(q.x, q.y - q.sz * .3); g.rotate(q.gnd ? Math.round(q.rot / Math.PI) * Math.PI + (q.kind === 'skull' ? 0 : q.rot * .05) : q.rot); g.scale(sc * q.flip, sc);
@@ -6478,7 +6485,7 @@ function drawGore(g) {
   }
   g.globalAlpha = 1;
 }
-function drawEyes(g) { for (const e of EYES) drawEye(g, e); g.globalAlpha = 1; }
+function drawEyes(g) { if (SET.gore !== 'extreme') return; for (const e of EYES) drawEye(g, e); g.globalAlpha = 1; }
 
 // ---------- when to spray gore: kills (host decides, everyone simulates) ----------
 function goreKill(p, rg, h, kx, ky, o, wname) {
@@ -6509,6 +6516,12 @@ cineAdd('halve', 1.35, c => { const V = CMOVES.halve.base(c); lgore(c.x, V[2].y 
 cineAdd('heart', .9, c => { const V = CMOVES.heart.vPose(c, .9), h = CMOVES.heart.chest(V); lgore(h.x, h.y, c.f * 300, -100, 'bone', 3); lgore(h.x, h.y, c.f * 300, -100, 'flesh', 4); });
 cineAdd('stomp', 1.47, c => { const h = CMOVES.stomp.head(c), pt = { x: h.x, y: c.y - 6 }; for (const s of [-1, 1]) leyes(h.x + s * 3, c.y - 7, s * 300, -150, 1, { anchor: pt, len: 18, vx: s * 260, vy: -220 }); lgore(h.x, c.y - 5, 0, -400, 'tooth', 6); });
 cineAdd('stomp', 2.25, c => { const h = CMOVES.stomp.head(c); lgore(h.x, c.y - 5, 0, -600, 'brain', 7); lgore(h.x, c.y - 5, 0, -600, 'skull', 4); });
+
+// LOW gore: no blood drops, mist or splats at all
+const _bloodDropG = bloodDrop;
+bloodDrop = function (...a) { if (SET.gore === 'low') return; return _bloodDropG(...a); };
+const _drawBloodPartG = drawBloodPart;
+drawBloodPart = function (q) { if (SET.gore === 'low' && (q.k === 'mist' || q.col === BLOOD || q.col === '#7a0c16' || q.col === '#9c101c' || q.col === '#7a0a12')) return true; return _drawBloodPartG(q); };
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
 // ================================================================
@@ -6848,6 +6861,7 @@ function buildSettings() {
     ['Stage look', 'Minimal flat blocks, or the detailed textured stages', 'look', [['minimal', 'MINIMAL'], ['detailed', 'DETAILED']]],
     ['Kill cam', 'Slow-motion camera that rides the bullet, fist or blade into the kill', 'killcam', [['final', 'FINAL KILL'], ['every', 'EVERY KILL'], [false, 'OFF']]],
     ['Impact frames', 'Ink-style black & white flash frames on kills and huge hits (turn off if sensitive to flashing)', 'impact', [[true, 'HARD'], ['soft', 'SOFT'], [false, 'OFF']]],
+    ['Gore', 'EXTREME: eyeballs on nerves, brains, bone, detailed wounds and dripping blood · CLASSIC: the older, simpler blood · LOW: almost no blood', 'gore', [['extreme', 'EXTREME'], ['classic', 'CLASSIC'], ['low', 'LOW']]],
     ['Screen shake', '', 'shake', [[0, 'OFF'], [.5, 'LOW'], [1, 'NORMAL'], [1.6, 'WILD']]],
     ['Effects detail', 'Particles, weather and paint splatter', 'fx', [[0, 'LOW'], [1, 'HIGH']]],
     ['Health bars & tags', '', 'hud', [[true, 'ON'], [false, 'OFF']]],
