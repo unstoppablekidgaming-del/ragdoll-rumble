@@ -7246,7 +7246,6 @@ setInterval(perfApply, 250); perfApply();
 // fewer, cheaper effects
 const _updateWeatherP = updateWeather; updateWeather = function (rdt, m) { if (SET.perf) return; return _updateWeatherP(rdt, m); };
 const _drawWeatherP = drawWeather; drawWeather = function (g) { if (SET.perf) return; return _drawWeatherP(g); };
-const _impactP = impactFrame; impactFrame = function () { if (SET.perf) return; return _impactP.apply(this, arguments); };
 const _glowP = glow; glow = function (g, x, y, r, col, a) { if (SET.perf && r > 60) return; return _glowP(g, x, y, r, col, a); };
 const asClassic = fn => function () { if (!SET.perf || SET.gore !== 'extreme') return fn.apply(this, arguments); SET.gore = 'classic'; try { return fn.apply(this, arguments); } finally { SET.gore = 'extreme'; } };
 drawDecals = asClassic(drawDecals); drawWounds = asClassic(drawWounds);
@@ -7264,6 +7263,36 @@ render = function (rdt) {
   perfTrim(); _renderP(rdt);
   PERF.acc += rdt; PERF.n++; if (PERF.acc >= .5) { PERF.fps = Math.round(PERF.n / PERF.acc); PERF.acc = 0; PERF.n = 0; }
   if (SET.fps) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.font = '800 13px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(6, VH - 26, 74, 20); ctx.fillStyle = PERF.fps >= 55 ? '#6dff7a' : PERF.fps >= 35 ? '#ffd23a' : '#ff5a5a'; ctx.fillText(PERF.fps + ' FPS' + (SET.perf ? ' ⚡' : ''), 12, VH - 11); }
+};
+
+// cheap impact frames for low performance mode: the frozen scene is inked once at a third of the
+// resolution when the frame starts, then every flash/smear just stretches that small picture
+const IMPC = { c: document.createElement('canvas'), ci: document.createElement('canvas') };
+const _snapImpactP = snapImpact;
+snapImpact = function () {
+  if (!SET.perf) return _snapImpactP();
+  const w = Math.max(64, Math.round(VW / 3)), h = Math.max(36, Math.round(VH / 3));
+  for (const k of ['c', 'ci']) { const c = IMPC[k]; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
+  const g = IMPC.c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+  g.drawImage(cv, 0, 0, w, h);
+  if (IFILTER) { const t = IMPC.ci.getContext('2d'); t.filter = 'none'; t.globalCompositeOperation = 'source-over'; t.drawImage(IMPC.c, 0, 0); g.filter = 'grayscale(1) brightness(1.7) contrast(30)'; g.drawImage(IMPC.ci, 0, 0); g.filter = 'none'; }
+  else {   // no canvas filters (older Safari): threshold the small picture by hand
+    const d = g.getImageData(0, 0, w, h), a = d.data; let L = 0; for (let i = 0; i < a.length; i += 4) L += a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11; const th = L / (a.length / 4);
+    for (let i = 0; i < a.length; i += 4) { const v = (a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11) > th ? 255 : 0; a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = 255; } g.putImageData(d, 0, 0);
+  }
+  const gi = IMPC.ci.getContext('2d'); gi.setTransform(1, 0, 0, 1, 0, 0); gi.filter = 'none'; gi.globalCompositeOperation = 'source-over'; gi.drawImage(IMPC.c, 0, 0);
+  gi.globalCompositeOperation = 'difference'; gi.fillStyle = '#fff'; gi.fillRect(0, 0, w, h); gi.globalCompositeOperation = 'source-over';
+  G.impactSnapped = true;
+};
+const _inkSceneP = inkScene;
+inkScene = function (sx, sy, zoom, invert) {
+  if (!SET.perf) return _inkSceneP(sx, sy, zoom, invert);
+  ctx.save(); impXf(zoom); ctx.imageSmoothingEnabled = false; ctx.drawImage(invert ? IMPC.ci : IMPC.c, 0, 0, VW, VH); ctx.restore();
+};
+const _smearSceneP = smearScene;
+smearScene = function (sx, sy, z) {
+  if (!SET.perf) return _smearSceneP(sx, sy, z);
+  inkScene(sx, sy, z, false); for (let i = 1; i <= 2; i++) { ctx.globalAlpha = .3; inkScene(sx, sy, z * (1 + i * .12), false); } ctx.globalAlpha = 1;
 };
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
