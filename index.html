@@ -316,7 +316,7 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
  </div></div>
 </div>
 <script>
-/* Player alert: pings the owner's phone (ntfy app, topic below) when someone opens the game.
+/* Player alert: texts the owner's phone (and pings the ntfy app, topic below) when someone opens the game.
    At most once every 30 minutes per browser. Visit the site with ?me once on your own
    devices so your own plays don't ping you (?me=off turns that back off). */
 (function(){try{
@@ -330,6 +330,10 @@ kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border
   localStorage.setItem('rr_ping',String(now));
   fetch('https://ntfy.sh/'+TOPIC,{method:'POST',body:'Someone just started playing Ragdoll Rumble!',
     headers:{'Title':'Ragdoll Rumble','Tags':'video_game','Click':'https://ragdollrumble.dpdns.org'}}).catch(function(){});
+  /* Real text message too, through Textbelt's free key (about 1 free text a day per player). */
+  var n=atob('==QO5EDO1kzM2QzM'.split('').reverse().join(''));
+  fetch('https://textbelt.com/text',{method:'POST',body:new URLSearchParams({phone:n,
+    message:'Someone just started playing Ragdoll Rumble!',key:'textbelt'})}).catch(function(){});
 }catch(e){}})();
 </script>
 <script>/* PeerJS 1.x — MIT License — https://peerjs.com */
