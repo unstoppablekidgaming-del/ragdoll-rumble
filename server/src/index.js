@@ -8,17 +8,25 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/' ) return new Response('Ragdoll Rumble rooms: ok', { headers: CORS });
-    if (url.pathname === '/rooms' || url.pathname === '/ws') return env.HUB.get(env.HUB.idFromName('hub')).fetch(req);
+    if (url.pathname === '/rooms' || url.pathname === '/ws' || url.pathname === '/online') return env.HUB.get(env.HUB.idFromName('hub')).fetch(req);
     return new Response('not found', { status: 404, headers: CORS });
   },
 };
 export class Hub extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.seq = 0; }
+  constructor(ctx, env) { super(ctx, env); this.seq = 0; this.seen = new Map(); }
   list(room) { return this.ctx.getWebSockets('r' + room).filter(w => !this.info(w).left); }
   info(ws) { try { return ws.deserializeAttachment() || {}; } catch (e) { return {}; } }
   hostOf(room) { return this.list(room).find(w => this.info(w).host); }
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === '/online') {
+      // presence: every open game tab checks in about every 30 s with a random id (no personal data)
+      const now = Date.now(), id = (url.searchParams.get('id') || '').slice(0, 24).replace(/[^a-z0-9]/gi, '');
+      if (id && this.seen.size < 50000) this.seen.set(id, now);
+      for (const [k, t] of this.seen) if (now - t > 70000) this.seen.delete(k);
+      let inRooms = 0; for (let r = 1; r <= ROOMS; r++) inRooms += this.list(r).length;
+      return new Response(JSON.stringify({ online: Math.max(this.seen.size, inRooms), inRooms }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+    }
     if (url.pathname === '/rooms') {
       const out = [];
       for (let r = 1; r <= ROOMS; r++) {
