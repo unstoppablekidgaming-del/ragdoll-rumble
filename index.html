@@ -3985,7 +3985,7 @@ function drawFinBanner(rdt) {
 // ================================================================
 //  RENDERING
 // ================================================================
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d', { alpha: false });
 let VW = innerWidth, VH = innerHeight, DPR = 1, vignette = null;
 function resize() {
   DPR = Math.min(2, devicePixelRatio || 1); VW = innerWidth; VH = innerHeight;
@@ -4546,12 +4546,14 @@ function render(rdt) {
   const m = G.map; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (!m) { ctx.fillStyle = '#07070c'; ctx.fillRect(0, 0, VW, VH); return; }
   if (G.impact > 0 && G.impactSnapped) { renderImpact(); return; }
+  if (!(SET.perf && perfBG(m))) {
   drawSky(m);
   worldTransform();
   for (const L of m.layers) { const sx = (G.cam.x - m.W / 2) * (1 - L.p), sy = (G.cam.y - m.H / 2) * (1 - L.p) * .55; ctx.drawImage(L.img, L.x + sx, L.y + sy, L.w, L.h); }
   // depth fog
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const fg = ctx.createLinearGradient(0, VH * .35, 0, VH); fg.addColorStop(0, rgba(m.theme.fog, 0)); fg.addColorStop(1, rgba(m.theme.fog, .16)); ctx.fillStyle = fg; ctx.fillRect(0, 0, VW, VH);
+  }
   worldTransform();
   drawHazardsBack(ctx, m);
   for (const s of m.plats) if (s.swing && s.alive) drawSwingChains(ctx, s);
@@ -4601,7 +4603,7 @@ function render(rdt) {
   if (SET.fx) drawGrade(m);
   drawWeather(ctx);
   if (G.flash > 0) { ctx.globalAlpha = Math.min(1, G.flash); ctx.fillStyle = G.flashCol; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; }
-  ctx.drawImage(vignette, 0, 0, VW, VH);
+  if (!SET.perf) ctx.drawImage(vignette, 0, 0, VW, VH);
   drawScreenBlood(ctx);
   drawCineHUD(ctx);
   if (G.slow > 0 && SET.slowmo) { ctx.fillStyle = 'rgba(255,255,255,' + (.05 * Math.min(1, G.slow)) + ')'; ctx.fillRect(0, 0, VW, VH); }
@@ -7228,11 +7230,11 @@ Player.prototype.swingCheck = function () {
 // ---------- low performance mode ----------
 if (SET.perf === undefined) SET.perf = (typeof TOUCH !== 'undefined' && TOUCH.on && ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4));
 if (SET.fps === undefined) SET.fps = false;
-const PERF = { applied: null, fps: 60, acc: 0, n: 0 };
+const PERF = { applied: null, fps: 60, acc: 0, n: 0, scale: .7, low: 0, high: 0, last: 0 };
 const _resizeP = resize;
 resize = function () {
   _resizeP();
-  if (SET.perf) { DPR = Math.min(1, devicePixelRatio || 1) * .7; cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR); }
+  if (SET.perf) { DPR = Math.min(1, devicePixelRatio || 1) * PERF.scale; cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR); }
 };
 removeEventListener('resize', _resizeP); addEventListener('resize', () => resize());
 function perfApply() {
@@ -7243,6 +7245,21 @@ function perfApply() {
   resize();
 }
 setInterval(perfApply, 250); perfApply();
+// watches the real frame rate while a match is running: a slow device switches itself into low performance mode,
+// and in that mode the resolution steps down (or back up) to hold a smooth frame rate
+function perfAdapt() {
+  const live = G.map && !G.paused && !G.attract && !document.hidden && !G.cine;
+  if (!live) { PERF.low = PERF.high = 0; return; }
+  const f = PERF.fps;
+  if (!SET.perf) {
+    PERF.low = f < 40 ? PERF.low + 1 : Math.max(0, PERF.low - 1);
+    if (PERF.low >= 6 && SET.autoPerf !== false) { SET.perf = true; SET.autoPerf = false; saveSet(); perfApply(); PERF.low = 0; try { coinToast('Low performance mode turned on for smoother play (Settings)'); } catch (e) { } }
+    return;
+  }
+  PERF.low = f < 40 ? PERF.low + 1 : 0; PERF.high = f >= 57 ? PERF.high + 1 : 0;
+  if (PERF.low >= 4 && PERF.scale > .46) { PERF.scale = Math.max(.45, PERF.scale - .08); PERF.low = 0; resize(); }
+  else if (PERF.high >= 10 && PERF.scale < .7) { PERF.scale = Math.min(.7, PERF.scale + .08); PERF.high = 0; resize(); }
+}
 // fewer, cheaper effects
 const _updateWeatherP = updateWeather; updateWeather = function (rdt, m) { if (SET.perf) return; return _updateWeatherP(rdt, m); };
 const _drawWeatherP = drawWeather; drawWeather = function (g) { if (SET.perf) return; return _drawWeatherP(g); };
@@ -7261,7 +7278,8 @@ function perfTrim() {
 const _renderP = render;
 render = function (rdt) {
   perfTrim(); _renderP(rdt);
-  PERF.acc += rdt; PERF.n++; if (PERF.acc >= .5) { PERF.fps = Math.round(PERF.n / PERF.acc); PERF.acc = 0; PERF.n = 0; }
+  const nw = performance.now(), fd = PERF.last ? Math.min(1, (nw - PERF.last) / 1000) : 0; PERF.last = nw;
+  PERF.acc += fd; PERF.n++; if (PERF.acc >= .5) { PERF.fps = Math.round(PERF.n / PERF.acc); PERF.acc = 0; PERF.n = 0; perfAdapt(); }
   if (SET.fps) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.font = '800 13px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(6, VH - 26, 74, 20); ctx.fillStyle = PERF.fps >= 55 ? '#6dff7a' : PERF.fps >= 35 ? '#ffd23a' : '#ff5a5a'; ctx.fillText(PERF.fps + ' FPS' + (SET.perf ? ' ⚡' : ''), 12, VH - 11); }
 };
 
@@ -7293,6 +7311,47 @@ const _smearSceneP = smearScene;
 smearScene = function (sx, sy, z) {
   if (!SET.perf) return _smearSceneP(sx, sy, z);
   inkScene(sx, sy, z, false); for (let i = 1; i <= 2; i++) { ctx.globalAlpha = .3; inkScene(sx, sy, z * (1 + i * .12), false); } ctx.globalAlpha = 1;
+};
+
+// ---- low performance mode: the whole backdrop (sky, distant layers, fog) is drawn into one small buffer,
+// redrawn only when the camera moves, then stretched over the screen in a single copy
+const PBG = { c: null, g: null, key: '', grad: null, gk: '' };
+function perfBG(m) {
+  const sc = Math.max(.25, DPR * .5), bw = Math.max(64, Math.round(VW * sc)), bh = Math.max(48, Math.round(VH * sc));
+  if (!PBG.c) { PBG.c = document.createElement('canvas'); PBG.g = PBG.c.getContext('2d', { alpha: false }); }
+  const B = PBG.c, g = PBG.g;
+  if (B.width !== bw || B.height !== bh) { B.width = bw; B.height = bh; PBG.key = ''; }
+  const c = G.cam, key = m.def.id + '|' + Math.round(c.x / 3) + '|' + Math.round(c.y / 3) + '|' + Math.round(c.z * 120) + '|' + bw + 'x' + bh;
+  if (key !== PBG.key) {
+    PBG.key = key; const th = m.theme;
+    g.setTransform(sc, 0, 0, sc, 0, 0);
+    const gk = m.def.id + '|' + VH;
+    if (PBG.gk !== gk) { PBG.gk = gk; const gr = g.createLinearGradient(0, 0, 0, VH); gr.addColorStop(0, th.sky[0]); gr.addColorStop(.62, th.sky[1]); gr.addColorStop(1, th.sky[2]); PBG.grad = gr;
+      const fg = g.createLinearGradient(0, VH * .35, 0, VH); fg.addColorStop(0, rgba(th.fog, 0)); fg.addColorStop(1, rgba(th.fog, .16)); PBG.fog = fg; }
+    g.fillStyle = PBG.grad; g.fillRect(0, 0, VW, VH);
+    if (th.sun) { const s = th.sun, r = s.r * Math.min(1.4, VH / 800); g.fillStyle = s.c; g.beginPath(); g.arc(VW * s.x, VH * s.y, r, 0, TAU); g.fill(); }
+    g.setTransform(sc * c.z, 0, 0, sc * c.z, sc * (VW / 2 - c.x * c.z), sc * (VH / 2 - c.y * c.z));
+    for (const L of m.layers) { const sx = (c.x - m.W / 2) * (1 - L.p), sy = (c.y - m.H / 2) * (1 - L.p) * .55;
+      if (L._loSrc !== L.img) { const lw = Math.max(1, Math.round(Math.min(L.img.width, L.w * .45))), lh = Math.max(1, Math.round(L.img.height * lw / L.img.width)), lc = document.createElement('canvas'); lc.width = lw; lc.height = lh; lc.getContext('2d').drawImage(L.img, 0, 0, lw, lh); L._lo = lc; L._loSrc = L.img; }
+      g.drawImage(L._lo, L.x + sx, L.y + sy, L.w, L.h); }
+    g.setTransform(sc, 0, 0, sc, 0, 0); g.fillStyle = PBG.fog; g.fillRect(0, 0, VW, VH);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(B, 0, 0, cv.width, cv.height);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  return true;
+}
+// low performance mode: platforms use a small copy of their pre-drawn picture (the full one is 1.5x size and gets shrunk every frame)
+const _drawPlatformP = drawPlatform;
+drawPlatform = function (g, s, m) {
+  if (!SET.perf || !s.img) return _drawPlatformP(g, s, m);
+  if (s._loSrc !== s.img) {
+    const k = Math.min(1, .55 / (s.RS || 1)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(s.img.width * k)); c.height = Math.max(1, Math.round(s.img.height * k));
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s.img, 0, 0, c.width, c.height);
+    s._loSrc = s.img; s._lo = c; s._loRS = (s.RS || 1) * k;
+  }
+  const im = s.img, rs = s.RS; s.img = s._lo; s.RS = s._loRS;
+  try { return _drawPlatformP(g, s, m); } finally { s.img = im; s.RS = rs; }
 };
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
@@ -7448,7 +7507,7 @@ function updateParts(dt) {
   G.parts = G.parts.filter(q => q.t > 0);
 }
 function frame(now) {
-  let rdt = Math.min(.05, (now - last) / 1000); last = now;
+  let rdt = Math.min(.1, (now - last) / 1000); last = now; // keep real-time speed down to 10 fps instead of slowing the game
   if (!G.paused && G.map) {
     if (NET.role === 'client' && NET.started) netClientFrame(rdt);
     else {
@@ -7460,8 +7519,8 @@ function frame(now) {
     else {
       if (kcOn) G.timeScale = .025; else if (G.slow > 0) { G.slow -= rdt; const k = clamp(G.slow / .35, 0, 1); G.timeScale = lerp(1, G.slowAmt, k); } else G.timeScale = 1;
       acc += rdt * G.timeScale; let n = 0;
-      while (acc >= STEP && n < 10) { step(STEP); acc -= STEP; n++; }
-      if (n >= 10) acc = 0;
+      while (acc >= STEP && n < 13) { step(STEP); acc -= STEP; n++; }
+      if (n >= 13) acc = 0;
     }
     }
     G.trauma = Math.max(0, G.trauma - rdt * 1.7);
@@ -8057,6 +8116,8 @@ function netApplyMine(p, o, wasAlive) {
   const snap = !p.netLocal || !wasAlive || !o.alive || (o.kb | 0) !== (p.kbSeen | 0) || p.farN > 20;
   if (snap) p.farN = 0;
   if (!snap) { for (const k of NET_LOCAL_KEEP) delete o[k]; Object.assign(p, o); return; }
+  // dying is the host's call, but where we were is ours: keep our own spot unless it's far off (avoids a backwards hop on death)
+  if (p.netLocal && wasAlive && !o.alive && (o.kb | 0) === (p.kbSeen | 0) && Math.hypot((o.x || 0) - p.x, (o.y || 0) - p.y) < 90) { o.x = p.x; o.y = p.y; }
   Object.assign(p, o); p.kbSeen = o.kb | 0; p.netJ = null; p.netLocal = true; p.mode = 'kb';
   if (p.pts) for (let i = 0; i < 11 && i < p.joints.length; i++) { const q = p.pts[i], j = p.joints[i]; q.x = q.px = j.x; q.y = q.py = j.y; }
   if (p.off) for (const q of p.off) { q.vx = 0; q.vy = 0; }
@@ -8072,7 +8133,11 @@ function netLocalSim(rdt) {
 function netRemoteMove(p) {
   const I = NET.inputs[p.idx]; if (!I || !I.pos || !I.posNew) return; I.posNew = false;
   const q = I.pos; if ((q[5] | 0) !== (p.kb | 0) || p.titan) return;
-  p.x = q[0]; p.y = q[1]; p.vx = q[2]; p.vy = q[3]; if (q[4] === 1 || q[4] === -1) p.face = q[4];
+  // the report is half a round trip old: carry it forward by that much, then ease toward it instead of yanking the fighter back
+  const lat = clamp(((q[6] | 0) || 80) / 2000, 0, .2), tx = q[0] + q[2] * lat, ty = q[1] + (p.grounded && q[3] >= 0 ? 0 : q[3] * lat);
+  const d = Math.hypot(tx - p.x, ty - p.y);
+  if (d > 140) { p.x = tx; p.y = ty; } else if (d > 1.5) { const k = d > 40 ? .6 : .35; p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; }
+  p.vx = q[2]; p.vy = q[3]; if (q[4] === 1 || q[4] === -1) p.face = q[4];
 }
 function netClientFrame(rdt) {
   NET.pingT = (NET.pingT || 0) - rdt; if (NET.pingT <= 0 && NET.host && NET.host.open) { NET.pingT = 1; try { NET.host.send(JSON.stringify({ t: 'pg', ts: performance.now() })); } catch (e) { } }
@@ -8081,7 +8146,7 @@ function netClientFrame(rdt) {
   if (s.jump && !NET.prevJ) NET.jN++; if (s.attack && !NET.prevA) NET.aN++; NET.prevJ = s.jump; NET.prevA = s.attack; if (s.throw && !NET.prevT) NET.tN = (NET.tN || 0) + 1; NET.prevT = s.throw; if (s.kick && !NET.prevK) NET.kN = (NET.kN || 0) + 1; NET.prevK = s.kick; if (s.upper && !NET.prevU) NET.uN = (NET.uN || 0) + 1; NET.prevU = s.upper;
   const me = netLocalMe();
   const msg = { t: 'in', s: { left: s.left, right: s.right, up: s.up, jump: s.jump, down: s.down, attack: s.attack, block: s.block, kick: s.kick, upper: s.upper, aim: s.aim, ax: netNum(s.ax), ay: netNum(s.ay) }, j: NET.jN, a: NET.aN, h: NET.tN || 0, k: NET.kN || 0, u: NET.uN || 0,
-    m: me && me.alive && me.netLocal ? [Math.round(me.x * 10) / 10, Math.round(me.y * 10) / 10, Math.round(me.vx), Math.round(me.vy), me.face, me.kbSeen | 0] : null };
+    m: me && me.alive && me.netLocal ? [Math.round(me.x * 10) / 10, Math.round(me.y * 10) / 10, Math.round(me.vx), Math.round(me.vy), me.face, me.kbSeen | 0, NET.ping | 0] : null };
   const js = JSON.stringify(msg); NET.inT -= rdt; NET.inGap = (NET.inGap || 0) - rdt;
   if (((js !== NET.lastIn && NET.inGap <= 0) || NET.inT <= 0) && NET.host && NET.host.open) { NET.lastIn = js; NET.inT = .1; NET.inGap = 1 / 30; try { NET.host.send(js); } catch (e) { } }
   // effect timers the host's own loop would count down (left alone they freeze lights, trails and impact frames)
