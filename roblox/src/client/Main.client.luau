@@ -31,6 +31,10 @@ local Hud = require(script.Parent.Hud)
 local Menu = require(script.Parent.Menu)
 local MainMenu = require(script.Parent.MainMenu)
 local BossView = require(script.Parent.BossView)
+local KillCam = require(script.Parent.KillCam)
+local Cine = require(script.Parent.Cine)
+local CineMoves = require(Shared.Sim.CineMoves)
+local WEAPONS = require(Shared.Data.Weapons)
 
 local rand, pick, lerp, hypot, angDiff, STEP = Core.rand, Core.pick, Core.lerp, Core.hypot, Core.angDiff, Core.STEP
 
@@ -65,7 +69,7 @@ local SnapR, EvR, InR, ReqR, ProfR, RosterR, ToastR, PingR =
 	NetF:WaitForChild("Ping")
 
 local RoomR = NetF:WaitForChild("Room")
-local DELAY = 0.1 -- how far behind the server the other fighters are shown (smooth even with jitter)
+local DELAY = 0.075 -- how far behind the server the other fighters are shown (smooth even with jitter)
 local corpseFolder = Gfx.folder("Corpses")
 local fighterFolder = Gfx.folder("Fighters")
 
@@ -88,6 +92,8 @@ local ping = 0.1
 local seq = 0
 local lastCount = nil
 local lastState = nil
+local pendingCine = nil
+local startCine
 
 ---------------------------------------------------------------- helpers
 local function lookOf(r)
@@ -159,6 +165,13 @@ local function loadMap(id, serial)
 	local def = World.mapById(id)
 	if not def then
 		return
+	end
+	local cc = Cine.active()
+	if cc then
+		Cine.stop()
+		if cc.view then
+			cc.view:destroy()
+		end
 	end
 	G.map = World.loadMap(def)
 	G.props = {}
@@ -394,9 +407,16 @@ local function predictMe(p, dt, inp)
 		meState.alive = false
 		return
 	end
+	if meState.serial ~= G.mapSerial then
+		-- new stage: never carry an old position onto it
+		meState.serial = G.mapSerial
+		meState.alive = false
+	end
 	if not me.alive or not meState.alive then
 		me:reset(src.x, src.y, src.face)
 		me.kb = src.kb
+		me.vx, me.vy = src.vx, src.vy
+		me.limp, me.muscle = src.limp, src.muscle
 		me.pts = nil
 		me:computePose(0)
 		for i = 1, 11 do
@@ -436,6 +456,7 @@ local function predictMe(p, dt, inp)
 	local n = 0
 	local ammo0 = me.ammo
 	while meState.acc >= STEP and n < 12 do
+		meState.px, meState.py = me.x, me.y
 		me:update(STEP)
 		meState.acc -= STEP
 		n += 1
@@ -447,6 +468,13 @@ local function predictMe(p, dt, inp)
 		localMuzzle = me.weapon
 	end
 	me:computePose(dt)
+	-- draw between the last two fixed steps, so high refresh-rate screens don't stutter
+	local a = math.clamp(meState.acc / STEP, 0, 1)
+	local dx, dy = me.x - (meState.px or me.x), me.y - (meState.py or me.y)
+	if math.abs(dx) + math.abs(dy) > 60 then
+		dx, dy = 0, 0
+	end
+	me.rdx, me.rdy = dx * (a - 1), dy * (a - 1)
 end
 
 ---------------------------------------------------------------- effects from server events
@@ -485,6 +513,17 @@ local function corpseFrom(idx, kx, ky, flags)
 		burnt = bit32.band(flags, 2) ~= 0,
 		frozen = bit32.band(flags, 4) ~= 0,
 	}
+	rag.onImpact = function(fx, fy, speed)
+		if c.cine then
+			return
+		end
+		local k = math.clamp(speed / 900, 0.2, 1)
+		Fx.dust(fx, fy, math.floor(3 + 6 * k))
+		Fx.snd("crush", rand(1.3, 1.6), 0.25 + 0.4 * k)
+		if Fx.gore >= 1 and not c.burnt and not c.frozen and speed > 420 then
+			Fx.blood(fx, fy - 4, rand(-0.4, 0.4), -1, c.col, 4 * k, 220)
+		end
+	end
 	table.insert(corpses, c)
 	if #corpses > 14 then
 		local o = table.remove(corpses, 1)
@@ -558,6 +597,7 @@ E.zap = function(...)
 end
 E.boom = function(x, y, R)
 	Fx.boom(x, y, R)
+	View.zoomPunch(0.035)
 	for _, c in corpses do
 		c.rag:impulse(x, y, R, 14)
 	end
@@ -575,7 +615,8 @@ E.punch = function(hx, hy, a, heavy)
 	end
 	Fx.ring(hx, hy, heavy == 1 and 46 or 28, "#ffffff", 0.18, heavy == 1 and 6 or 4)
 	Fx.sparks(hx, hy, a, 0.7, heavy == 1 and 10 or 5, "#ffffff", 200, 700, 0.15)
-	Fx.snd("punch", heavy == 1 and 0.8 or 1.1)
+	Fx.snd(heavy == 1 and "punchHeavy" or "punch", heavy == 1 and 1 or 1.1)
+	View.zoomPunch(heavy == 1 and 0.025 or 0.01)
 end
 E.swipe = function(idx, k, dx, dy)
 	local s = (idx == myIdx and me) or sims[idx]
@@ -680,6 +721,133 @@ E.finisher = function(victimIdx, killerIdx, finIdx)
 		View.cam.focus = { x = x, y = y }
 		View.cam.focusT = 1.6
 	end
+end
+local function parsePath(str)
+	local P = {}
+	for a, b in string.gmatch(str, "(-?%d+),(-?%d+)") do
+		table.insert(P, { tonumber(a), tonumber(b) })
+	end
+	return P
+end
+E.kc = function(vIdx, kIdx, melee, col, dur, pathStr)
+	local P = parsePath(pathStr or "")
+	if #P < 2 then
+		return
+	end
+	local kr, vr = rosterBy[kIdx], rosterBy[vIdx]
+	KillCam.start({
+		path = P,
+		dur = dur,
+		col = col,
+		melee = melee,
+		killerName = kr and kr.name or "",
+		victimName = vr and vr.name or "",
+		killerCol = kr and Gfx.col(kr.colorHex) or nil,
+	})
+end
+startCine = function(a)
+	local vIdx, kIdx, fin, x, y, f, kx0, ky0, mi, wid = table.unpack(a)
+	-- the victim's ragdoll is taken over by the cutscene and handed back at the end
+	local view, col = nil, colorOf(vIdx)
+	for i = #corpses, 1, -1 do
+		local c = corpses[i]
+		if c.idx == vIdx then
+			view, col = c.view, c.col
+			table.remove(corpses, i)
+			break
+		end
+	end
+	if not view then
+		local r = rosterBy[vIdx]
+		view = Fighters.new(corpseFolder, r and lookOf(r) or {})
+	end
+	local kView = views[kIdx]
+	local wdef = nil
+	for _, w in WEAPONS do
+		if w.id == wid then
+			wdef = w
+		end
+	end
+	if kView and wdef then
+		kView:setWeapon(wdef)
+	end
+	local finDef = Cos.FINISHERS[fin]
+	Cine.start({
+		v = vIdx,
+		k = kIdx,
+		fin = fin,
+		x = x,
+		y = y,
+		f = f,
+		kx0 = kx0,
+		ky0 = ky0,
+		mi = mi,
+		view = view,
+		vCol = col,
+		kHex = rosterBy[kIdx] and rosterBy[kIdx].colorHex or "#ffffff",
+		wlen = wdef and wdef.len or 46,
+		hooks = {
+			wound = function(bone, tt, r)
+				if Fx.gore > 0 then
+					view:addWound(bone, tt, r)
+				end
+			end,
+			flash = function(c, a2)
+				Hud.flash(Gfx.col(c), a2)
+			end,
+			splat = function(sx, sy)
+				if Fx.gore > 0 then
+					Fx.splat(sx, sy, 16, col)
+				end
+			end,
+			done = function(V, c)
+				-- back to a normal ragdoll, lying where the move left it
+				local s = (vIdx == myIdx and me) or sims[vIdx]
+				if s then
+					s.joints = V
+					s.vx, s.vy = 0, 0
+					local cp = corpseFrom(vIdx, 0, 0, 0)
+					if cp then
+						for i = 1, 11 do
+							cp.rag.pts[i] = { x = V[i].x, y = V[i].y, px = V[i].x, py = V[i].y }
+						end
+						cp.face = -c.f
+						cp.view:destroy()
+						cp.view = view
+					else
+						view:destroy()
+					end
+				else
+					view:destroy()
+				end
+				local mv = CineMoves.LIST[mi]
+				if finDef and fin > 1 then
+					Fx.finisher(finDef.n, x, y - 46, col, Gfx.col(c.kHex))
+				end
+				Hud.banner(mv and mv.name or "FINISHED", c.kHex)
+				Fx.snd("win", 0.7, 0.6)
+			end,
+		},
+	})
+end
+E.cine = function(...)
+	local a = { ... }
+	if KillCam.active() then
+		pendingCine = a
+	else
+		startCine(a)
+	end
+end
+E.drop = function(x, gy, wid)
+	-- a light beam marks where a weapon is about to land
+	if not G.map then
+		return
+	end
+	Fx.line(x, -200, x, gy, "#fff3c4", 26, 1.1, -0.3)
+	Fx.line(x, -200, x, gy, "#ffffff", 6, 1.1, -0.25)
+	Fx.ring(x, gy - 2, 60, "#ffe9a0", 0.9, 4)
+	Fx.light(x, gy - 30, 18, "#ffe9a0", 1, 3)
+	Fx.snd("drop", 1, 0.7)
 end
 E.killcam = function(x, y)
 	Hud.flash(Color3.new(1, 1, 1), 0.22)
@@ -787,7 +955,7 @@ local function applySettings(st)
 	if not st then
 		return
 	end
-	Fx.gore = st.gore or 2
+	Fx.gore = st.gore or 1
 	View.shakeMul = st.shake or 1
 	Fx.volume = st.sound or 1
 end
@@ -964,7 +1132,21 @@ local function drawFighter(idx, s, v, t, dt)
 		o.tint = Color3.new(1, 1, 1)
 	end
 	v:setAlpha(s.spawnInv > 0 and (math.floor(t * 14) % 2 == 0 and 0.5 or 0.1) or 0)
-	v:draw(s.joints, o)
+	local J = s.joints
+	if idx == myIdx and me and ((me.rdx or 0) ~= 0 or (me.rdy or 0) ~= 0) then
+		J = {}
+		for i, q in s.joints do
+			J[i] = { x = q.x + me.rdx, y = q.y + me.rdy }
+		end
+		if o.grip then
+			o.grip = { o.grip[1] + me.rdx, o.grip[2] + me.rdy }
+		end
+		if o.blade then
+			local b = o.blade
+			o.blade = { b[1] + me.rdx, b[2] + me.rdy, b[3] + me.rdx, b[4] + me.rdy, b[5] }
+		end
+	end
+	v:draw(J, o)
 	if s.burn > 0 and math.random() < 0.5 then
 		Fx.fire(s.x + rand(-10, 10), s.y - rand(10, 60), 1)
 	end
@@ -1019,7 +1201,7 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		m.t = W.mt - dt
 		m.ht = W.ht
 		pcall(World.updateMap, dt)
-		for _, ps in W.plats do
+		for _, ps in (latest and latest.serial == G.mapSerial and latest.plats or W.plats) do
 			local s = m.plats[ps.i]
 			if s then
 				s.dx, s.dy = ps.x - s.x, ps.y - s.y
@@ -1052,7 +1234,10 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		end
 		for idx, p in W.players do
 			if idx == myIdx then
-				predictMe(p, dt * (W.mode == "sandbox" and (W.ts or 1) or 1), inp)
+				local cc = Cine.active()
+				if not (KillCam.active() or (cc and cc.k == myIdx)) then
+					predictMe(p, dt * (W.mode == "sandbox" and (W.ts or 1) or 1), inp)
+				end
 				sims[idx] = me
 				if me.alive then
 					table.insert(plist, me)
@@ -1103,6 +1288,31 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			BossView.draw(nil)
 			Hud.boss(nil)
 		end
+		-- cutscenes take the camera
+		-- (guarded: a cutscene bug must never stop the frame loop)
+		local okK, kcView = pcall(KillCam.update, dt)
+		if not okK then
+			warn("killcam: " .. tostring(kcView))
+			kcView = nil
+		end
+		if not KillCam.active() and pendingCine then
+			local pc = pendingCine
+			pendingCine = nil
+			pcall(startCine, pc)
+		end
+		local okC, cV, cK, cW, cCam = pcall(Cine.update, dt)
+		if not okC then
+			warn("finisher: " .. tostring(cV))
+			local bad = Cine.active()
+			Cine.stop()
+			if bad and bad.view then
+				bad.view:destroy()
+			end
+			cV, cK, cW, cCam = nil, nil, nil, nil
+		end
+		local cc = Cine.active()
+		KillCam.bars(cc ~= nil, cc and Gfx.darken(cc.vCol, 0.75) or nil)
+		View.override = kcView or cCam
 		-- draw
 		View.updateCamera(dt, camList)
 		View.update(dt)
@@ -1110,8 +1320,20 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		for idx, s in sims do
 			local v = viewFor(idx)
 			if v then
-				drawFighter(idx, s, v, t, dt)
+				if cc and cK and cc.k == idx then
+					local o = { face = cc.f, t = t, z = 0.06 }
+					if cW then
+						o.blade, o.grip, o.aim = cW.blade, cW.grip, cW.aim
+					end
+					v:setAlpha(0)
+					v:draw(cK, o)
+				else
+					drawFighter(idx, s, v, t, dt)
+				end
 			end
+		end
+		if cc and cV and cc.view then
+			cc.view:draw(cV, { face = -cc.f, t = t, z = 0, dead = cc.t > (cc.move.land or 0.95) })
 		end
 		if dripT <= 0 then
 			dripT = 0.12
@@ -1124,10 +1346,13 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			for k = 1, 11 do
 				J[k] = c.rag.pts[k]
 			end
-			c.view:draw(
-				J,
-				{ face = c.face, t = t, z = -0.05, tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil) }
-			)
+			c.view:draw(J, {
+				face = c.face,
+				t = t,
+				z = -0.05,
+				dead = true,
+				tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil),
+			})
 			if not c.pooled and c.t > 0.8 and c.rag.asleep ~= false then
 				local hip = c.rag.pts[3]
 				local s = World.solidAt(hip.x, hip.y + 14, true)

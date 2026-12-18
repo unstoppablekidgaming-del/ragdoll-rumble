@@ -15,7 +15,8 @@ local rand, pick, TAU = Core.rand, Core.pick, Core.TAU
 local HIDE = CFrame.new(0, -5000, 0)
 
 local Fx = {}
-Fx.gore = 2 -- 0 off, 1 normal, 2 extreme
+Fx.gore = 1 -- 0 off, 1 low, 2 medium, 3 high
+Fx.GOREK = { [0] = 0, 0.35, 0.75, 1.25 }
 Fx.volume = 1
 local folder = Gfx.folder("Fx")
 local decalFolder = Gfx.folder("Decals")
@@ -235,7 +236,7 @@ end
 local decals = {}
 local MAXDECALS = 260
 function Fx.splat(x, y, r, col, onWall)
-	if Fx.gore == 0 then
+	if (Fx.GOREK[Fx.gore] or 0) == 0 then
 		return
 	end
 	local p = Gfx.part("Y", "#000000", decalFolder)
@@ -265,10 +266,10 @@ end
 
 -- a spray of droplets in the victim's colour
 function Fx.blood(x, y, dx, dy, col, n, speed)
-	if Fx.gore == 0 then
+	if (Fx.GOREK[Fx.gore] or 0) == 0 then
 		return
 	end
-	n = math.floor(n * (Fx.gore == 2 and 1.4 or 0.7))
+	n = math.max(1, math.floor(n * (Fx.GOREK[Fx.gore] or 0.35)))
 	local dark = Gfx.darken(col, 0.25)
 	local base = math.atan2(dy, dx)
 	for _ = 1, n do
@@ -295,18 +296,21 @@ end
 -- dying bodies leave a slowly spreading pool under them
 Fx.pools = {}
 function Fx.pool(x, y, col)
-	if Fx.gore == 0 then
+	if (Fx.gore or 0) < 2 then
 		return
 	end
 	local p = Gfx.part("B", "#000000", decalFolder)
 	p.Color = Gfx.darken(col, 0.35)
 	p.Size = Vector3.new(4 * S, 2 * S, 1.4)
 	p.CFrame = CFrame.new(x * S, -(y - 0.8) * S, 0.05)
-	table.insert(Fx.pools, { p = p, x = x, y = y, w = 4, max = rand(40, 70) * (Fx.gore == 2 and 1.3 or 0.8) })
+	table.insert(Fx.pools, { p = p, x = x, y = y, w = 4, max = rand(40, 70) * (Fx.GOREK[Fx.gore] or 0.35) })
 	table.insert(decals, p)
 end
 
----------------------------------------------------------------- sounds (Roblox's built-in sound files)
+---------------------------------------------------------------- sounds
+-- The game's own synthesized sounds (roblox/sounds, uploaded when publishing) are used when their asset IDs
+-- exist; until then it falls back to Roblox's built-in files below.
+local OWN = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundIds"))
 local SND = {
 	jump = { "rbxasset://sounds/action_jump.mp3", 0.35 },
 	land = { "rbxasset://sounds/action_jump_land.mp3", 0.5 },
@@ -338,6 +342,15 @@ local SND = {
 	parry = { "rbxasset://sounds/unsheath.wav", 0.7, 1.6 },
 	coin = { "rbxasset://sounds/electronicpingshort.wav", 0.4, 1.5 },
 }
+SND.punchHeavy = SND.punchHeavy or { "rbxasset://sounds/swordlunge.wav", 0.7, 0.9 }
+SND.drop = SND.drop or { "rbxasset://sounds/electronicpingshort.wav", 0.4, 0.6 }
+SND.kc = SND.kc or { "rbxasset://sounds/Rocket whoosh 01.wav", 0.5, 0.4 }
+for name, d in SND do
+	if OWN[name] then
+		-- own sounds are mixed to the same level, so they share one volume curve
+		SND[name] = { OWN[name], math.min(1, d[2] * 1.3), 1 }
+	end
+end
 local sndPool = {}
 local sndFolder = Instance.new("Folder")
 sndFolder.Name = "RRSounds"

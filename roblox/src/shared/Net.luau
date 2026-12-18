@@ -370,21 +370,18 @@ function Net.decode(b)
 	for _ = 1, r:u16() do
 		local i = r:u16()
 		local f = r:u8()
-		table.insert(
-			s.plats,
-			{
-				i = i,
-				alive = bit32.btest(f, 1),
-				falling = bit32.btest(f, 2),
-				crumbling = bit32.btest(f, 4),
-				hot = bit32.rshift(f, 3),
-				x = r:i16(),
-				y = r:i16(),
-				rot = r:i16() / 1000,
-				hp = r:u8() / 255,
-				load = r:u8() / 80,
-			}
-		)
+		table.insert(s.plats, {
+			i = i,
+			alive = bit32.btest(f, 1),
+			falling = bit32.btest(f, 2),
+			crumbling = bit32.btest(f, 4),
+			hot = bit32.rshift(f, 3),
+			x = r:i16(),
+			y = r:i16(),
+			rot = r:i16() / 1000,
+			hp = r:u8() / 255,
+			load = r:u8() / 80,
+		})
 	end
 	if r:u8() == 1 then
 		local B = { x = r:i16(), y = r:i16(), vx = r:i16(), vy = r:i16(), hp = r:f32(), maxhp = r:f32(), phase = r:u8(), level = r:u8(), rot = unang8(r:u8()) }

@@ -70,18 +70,12 @@ local function makeCard(idx)
 	sw.BorderSizePixel = 0
 	corner(sw, 4)
 	sw.Parent = f
-	local name = label(
-		f,
-		"",
-		14,
-		nil,
-		{
-			Position = UDim2.fromOffset(16, 3),
-			Size = UDim2.new(1, -46, 0, 18),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}
-	)
+	local name = label(f, "", 14, nil, {
+		Position = UDim2.fromOffset(16, 3),
+		Size = UDim2.new(1, -46, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
 	local score = label(
 		f,
 		"0",

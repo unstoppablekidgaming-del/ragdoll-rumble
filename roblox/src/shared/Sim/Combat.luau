@@ -174,7 +174,12 @@ local function projHitPlayer(b, p)
 	local w = b.w
 	local sp = math.max(1, hypot(b.vx, b.vy))
 	local ux, uy = b.vx / sp, b.vy / sp
-	local o = { bullet = true, fx = b.x - ux * 30, hx = b.x, hy = b.y }
+	local o = { bullet = true, fx = b.x - ux * 30, hx = b.x, hy = b.y, tracer = w.tracer }
+	if b.path then
+		local path = table.clone(b.path)
+		table.insert(path, { b.x, b.y })
+		o.path = path
+	end
 	local ty = b.type
 	if ty == "fireball" then
 		p.burn = math.max(p.burn, 2)
@@ -345,6 +350,21 @@ function Combat.updateProjs(dt)
 			continue
 		end
 		b.t += dt
+		-- where it has been, for the kill cam (server only, never sent in snapshots)
+		if not G.isClient then
+			local h = b.path
+			if not h then
+				h = { { b.x, b.y } }
+				b.path, b.pathT = h, 0
+			end
+			if b.t - b.pathT >= 0.016 then
+				b.pathT = b.t
+				table.insert(h, { b.x, b.y })
+				if #h > 90 then
+					table.remove(h, 1)
+				end
+			end
+		end
 		if b.t > b.life and not (b.type == "mine" and b.stuck) then
 			if b.type == "flame" then
 				b.dead = true
@@ -569,7 +589,14 @@ function Combat.hitscan(owner, x, y, ang, w, depth)
 			n = 0
 			break
 		end
-		h.p:hurt(w.dmg, math.cos(ang) * w.kb, math.sin(ang) * w.kb * 0.6 - w.kb * 0.2, owner, w.name, { bullet = true, fx = x, hx = hx, hy = hy })
+		h.p:hurt(
+			w.dmg,
+			math.cos(ang) * w.kb,
+			math.sin(ang) * w.kb * 0.6 - w.kb * 0.2,
+			owner,
+			w.name,
+			{ bullet = true, fx = x, hx = hx, hy = hy, path = { { x, y }, { hx, hy } }, tracer = w.tracer }
+		)
 		n -= 1
 		if n <= 0 then
 			endT = h.t

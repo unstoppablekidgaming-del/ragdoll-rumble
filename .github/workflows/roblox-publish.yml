@@ -1,6 +1,7 @@
 # Builds the Roblox game with Rojo and publishes it to your live Roblox place on every push that changes it.
 # One-time setup (GitHub repo → Settings → Secrets and variables → Actions):
 #   Secret   ROBLOX_API_KEY   an Open Cloud API key with "universe-places: write" for this game
+#                             (and the "assets" API with Read + Write, so the game's own sounds can be uploaded)
 #   Variable ROBLOX_UNIVERSE_ID  the game's Universe ID
 #   Variable ROBLOX_PLACE_ID     the start place's Place ID
 # Until those exist, the workflow only builds and skips publishing.
@@ -11,6 +12,9 @@ on:
     branches: [main]
     paths: ["roblox/**", ".github/workflows/roblox-publish.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: roblox-publish
@@ -28,6 +32,13 @@ jobs:
           unzip -q rojo.zip -d rojo-bin
           chmod +x rojo-bin/rojo
           echo "$PWD/rojo-bin" >> "$GITHUB_PATH"
+
+      - name: Upload the game's own sounds
+        env:
+          API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
+        working-directory: roblox
+        run: python3 sounds/upload.py
 
       - name: Build place file
         working-directory: roblox
@@ -57,3 +68,13 @@ jobs:
             exit 1
           fi
           echo "Published version $(grep -o '[0-9]*' resp.json | head -1)"
+
+      - name: Remember uploaded sound IDs
+        run: |
+          if [ -n "$(git status --porcelain roblox/sounds/ids.json roblox/src/shared/SoundIds.luau)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add roblox/sounds/ids.json roblox/src/shared/SoundIds.luau
+            git commit -m "Save uploaded sound IDs [skip ci]"
+            git pull --rebase -q origin main && git push -q origin HEAD:main || echo "::warning::Could not save the sound IDs back to the repo"
+          fi

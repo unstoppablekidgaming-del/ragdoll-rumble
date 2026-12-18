@@ -66,7 +66,8 @@ function Fighters.new(parent, look)
 	end
 	for i = 2, 11 do
 		local b = Gfx.part("S", "#ffffff", self.folder)
-		local d = (i == 3 and SPINE or LIMB) * S
+		-- fists and feet a touch chunkier than the joints
+		local d = (i == 3 and SPINE or (i == 5 or i == 7) and 7.5 or (i == 9 or i == 11) and 7 or LIMB) * S
 		b.Size = Vector3.new(d, d, d)
 		self.balls[i] = b
 	end
@@ -359,7 +360,21 @@ function Fighters:draw(J, o)
 		return H.x + lx * c - ly * s, H.y + lx * s + ly * c
 	end
 	local ex, ey = headPt(4.5, -1.5)
-	put(self.eye, Gfx.cf(ex, ey, z + HEAD * S * 0.95, th))
+	if o.dead then
+		-- knocked out cold: X eyes
+		if not self.xA then
+			self.xA = Gfx.part("B", "#15151c", self.folder)
+			self.xB = Gfx.part("B", "#15151c", self.folder)
+			self.xA.Size = Vector3.new(7 * S, 1.8 * S, 0.1)
+			self.xB.Size = Vector3.new(7 * S, 1.8 * S, 0.1)
+		end
+		put(self.eye, HIDE)
+		local base = Gfx.cf(ex, ey, z + HEAD * S * 0.96, th)
+		put(self.xA, base * CFrame.Angles(0, 0, math.pi / 4))
+		put(self.xB, base * CFrame.Angles(0, 0, -math.pi / 4))
+	else
+		put(self.eye, Gfx.cf(ex, ey, z + HEAD * S * 0.95, th))
+	end
 	-- torso frame
 	local Nk, Hp = J[2], J[3]
 	local sx, sy = Hp.x - Nk.x, Hp.y - Nk.y

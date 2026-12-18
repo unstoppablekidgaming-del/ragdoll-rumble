@@ -76,7 +76,7 @@ local function fresh()
 		claimedDay = 0,
 		ch = {},
 		receipts = {},
-		settings = { gore = 2, shake = 1, sound = 1, music = 1 },
+		settings = { gore = 1, shake = 1, sound = 1, music = 1 },
 	}
 end
 

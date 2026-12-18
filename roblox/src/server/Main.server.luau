@@ -264,8 +264,11 @@ F.onKill = function(victim, killer, how, o)
 				left += 1
 			end
 		end
-		if left == 0 and killer.alive and killer.look and killer.look.fin > 1 then
-			Core.ev("finisher", victim.idx, killer.idx, killer.look.fin)
+		if left == 0 and killer.alive and not o.fell then
+			local fin = killer.look and killer.look.fin or 1
+			if not (F.cineStart and F.cineStart(victim, killer, fin)) and fin > 1 then
+				Core.ev("finisher", victim.idx, killer.idx, fin)
+			end
 		end
 	end
 end
@@ -574,7 +577,7 @@ RunService.Heartbeat:Connect(function(dt)
 		G.events = {}
 	end
 	snapT += dt
-	if snapT >= 0.05 then
+	if snapT >= 0.03 then -- 30 per second
 		snapT = 0
 		local okE, buf = pcall(Net.encode, G, wIndex)
 		if okE then

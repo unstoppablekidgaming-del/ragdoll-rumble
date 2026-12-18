@@ -711,11 +711,9 @@ function World.spawnCrate(topY)
 	end
 	local x, def = rand(s.x + 24, s.x + s.w - 24), Core.pick(pool)
 	local top = topY or -80
-	if Core.chance(0.4) then
-		table.insert(G.items, World.makeItem("gun", x, top, def, def.ammo, { vr = rand(-4, 4), t = 0.4, chute = false }))
-	else
-		table.insert(G.items, World.makeItem("crate", x, top, def, def.ammo))
-	end
+	-- weapons drop straight in from the sky (no supply crates), with a beam marking where
+	table.insert(G.items, World.makeItem("gun", x, top, def, def.ammo, { vr = rand(-6, 6), t = 0.4, chute = false }))
+	Core.ev("drop", x, s.y, def.id)
 end
 
 function World.updateItems(dt)

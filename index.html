@@ -39,6 +39,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:cros
 .menuCol .btn:not(.small):not(.primary){min-width:330px}
 @media (max-height:760px){.logo .l1{font-size:clamp(40px,7vw,92px)}.logo .l2{font-size:clamp(46px,8.4vw,108px)}.menuCol{margin-top:22px;gap:9px}}
 .foot{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:12px;opacity:.55;letter-spacing:.2em}
+@media (max-height:820px){.foot{display:none}}
 .panel{position:relative;background:linear-gradient(180deg,rgba(18,20,36,.9),rgba(8,9,18,.92));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:24px 30px 22px;width:min(1120px,95vw);max-height:92vh;overflow:auto;box-shadow:0 24px 90px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.08)}
 .panel h2{font-size:34px;font-weight:900;letter-spacing:.12em;margin-bottom:4px;transform:skew(-6deg);display:inline-block;background:linear-gradient(90deg,#ffe27a,#ff7a2e);-webkit-background-clip:text;background-clip:text;color:transparent}
 .panel .hint{font-size:13px;opacity:.6;margin-bottom:16px;letter-spacing:.05em}
@@ -4711,6 +4712,7 @@ function render(rdt) {
   for (const pp of G.pops) { const k = pp.t / pp.life; ctx.globalAlpha = 1 - k * k; ctx.font = '900 ' + pp.size + 'px "Segoe UI",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.7)'; const y = pp.y - easeOut(Math.min(1, k * 2)) * 30; ctx.strokeText(pp.txt, pp.x, y); ctx.fillStyle = pp.col; ctx.fillText(pp.txt, pp.x, y); }
   ctx.globalAlpha = 1;
   // screen space
+  if (SET.fx && !SET.perf) drawBloom(rdt);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (SET.fx) drawGrade(m);
   drawWeather(ctx);
@@ -7465,6 +7467,30 @@ drawPlatform = function (g, s, m) {
   const im = s.img, rs = s.RS; s.img = s._lo; s.RS = s._loRS;
   try { return _drawPlatformP(g, s, m); } finally { s.img = im; s.RS = rs; }
 };
+
+// ================================================================
+//  v12 polish: a soft bloom pass so lights, muzzle flashes, neon and
+//  blood glow like a console game. Quarter-resolution, only on HIGH
+//  effects and when the browser supports canvas filters.
+// ================================================================
+const BLOOM = { a: document.createElement('canvas'), b: document.createElement('canvas'), ok: true, slowT: 0 };
+function drawBloom(rdt) {
+  if (!IFILTER || !BLOOM.ok || PLAIN) return;
+  const t0 = performance.now();
+  const w = Math.max(2, (cv.width / 4) | 0), h = Math.max(2, (cv.height / 4) | 0), A = BLOOM.a, B = BLOOM.b;
+  if (A.width !== w || A.height !== h) { A.width = B.width = w; A.height = B.height = h; }
+  const ga = A.getContext('2d'), gb = B.getContext('2d');
+  // keep only the bright parts
+  ga.setTransform(1, 0, 0, 1, 0, 0); ga.globalCompositeOperation = 'source-over'; ga.filter = 'brightness(.75) contrast(3.2) saturate(1.4)';
+  ga.drawImage(cv, 0, 0, w, h); ga.filter = 'none';
+  gb.setTransform(1, 0, 0, 1, 0, 0); gb.clearRect(0, 0, w, h); gb.filter = 'blur(' + Math.max(2, (w / 160) | 0) + 'px)'; gb.drawImage(A, 0, 0); gb.filter = 'none';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = .38;
+  ctx.drawImage(B, 0, 0, cv.width, cv.height); ctx.restore();
+  // a slow machine turns it off by itself rather than dropping frames
+  const ms = performance.now() - t0;
+  BLOOM.slowT = ms > 6 ? BLOOM.slowT + rdt : Math.max(0, BLOOM.slowT - rdt);
+  if (BLOOM.slowT > 3) BLOOM.ok = false;
+}
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
 // ================================================================

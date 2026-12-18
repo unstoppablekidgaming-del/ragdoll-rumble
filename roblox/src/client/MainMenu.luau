@@ -284,16 +284,13 @@ local _ = foot
 
 ---------------------------------------------------------------- PANELS (modal windows over the menu)
 local shade = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, Visible = false, ZIndex = 20 })
-local panel = frame(
-	shade,
-	{
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(0.8, 0, 0.8, 0),
-		BackgroundColor3 = Color3.fromRGB(16, 15, 26),
-		ZIndex = 21,
-	}
-)
+local panel = frame(shade, {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.new(0.8, 0, 0.8, 0),
+	BackgroundColor3 = Color3.fromRGB(16, 15, 26),
+	ZIndex = 21,
+})
 corner(panel, 12)
 stroke(panel, Color3.fromRGB(90, 90, 140), 2)
 do
@@ -308,20 +305,14 @@ local pTitle = label(
 	WHITE,
 	{ Position = UDim2.fromOffset(20, 10), Size = UDim2.new(1, -90, 0, 36), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 }
 )
-local pHint = label(
-	panel,
-	"",
-	14,
-	Color3.fromRGB(190, 190, 210),
-	{
-		Position = UDim2.fromOffset(20, 46),
-		Size = UDim2.new(1, -40, 0, 18),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = FONT2,
-		ZIndex = 22,
-		TextWrapped = true,
-	}
-)
+local pHint = label(panel, "", 14, Color3.fromRGB(190, 190, 210), {
+	Position = UDim2.fromOffset(20, 46),
+	Size = UDim2.new(1, -40, 0, 18),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = FONT2,
+	ZIndex = 22,
+	TextWrapped = true,
+})
 local pBody = frame(panel, { BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 72), Size = UDim2.new(1, -32, 1, -88), ZIndex = 22 })
 local pClose = button(panel, "✕", "red", UDim2.fromOffset(40, 36), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), ZIndex = 23 })
 local panelKind = nil
@@ -398,19 +389,13 @@ local function roomsPanel()
 		for i, r in rooms do
 			local f = frame(sf, { Size = UDim2.new(1, -12, 0, 54), BackgroundColor3 = Color3.fromRGB(30, 30, 46), LayoutOrder = i, ZIndex = 22 })
 			corner(f, 8)
-			label(
-				f,
-				tostring(r.name or "Room"),
-				20,
-				WHITE,
-				{
-					Position = UDim2.fromOffset(14, 4),
-					Size = UDim2.new(0.5, 0, 0, 26),
-					TextXAlignment = Enum.TextXAlignment.Left,
-					ZIndex = 23,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-				}
-			)
+			label(f, tostring(r.name or "Room"), 20, WHITE, {
+				Position = UDim2.fromOffset(14, 4),
+				Size = UDim2.new(0.5, 0, 0, 26),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 23,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
 			label(
 				f,
 				tostring(r.mode or "") .. " · CODE " .. tostring(r.code or ""),
@@ -517,20 +502,14 @@ local function weaponsPanel()
 		b.ZIndex = 22
 		corner(b, 8)
 		stroke(b, isOff and Color3.fromRGB(120, 50, 60) or Color3.fromRGB(80, 90, 130), 2, 0.2)
-		label(
-			b,
-			string.upper(w.name),
-			15,
-			isOff and Color3.fromRGB(130, 120, 130) or WHITE,
-			{
-				Position = UDim2.fromOffset(10, 6),
-				Size = UDim2.new(1, -20, 0, 20),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				ZIndex = 23,
-				TextScaled = false,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(b, string.upper(w.name), 15, isOff and Color3.fromRGB(130, 120, 130) or WHITE, {
+			Position = UDim2.fromOffset(10, 6),
+			Size = UDim2.new(1, -20, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 23,
+			TextScaled = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 		local kind = w.kind == "melee" and "MELEE" or string.upper(w.cat or w.kind or "")
 		label(
 			b,
@@ -585,33 +564,21 @@ local function stagesPanel()
 		corner(b, 8)
 		stroke(b, isOff and Color3.fromRGB(120, 50, 60) or Color3.fromRGB(80, 90, 130), 2, 0.2)
 		local tagT = m.boss and "BOSS" or m.tagOnly and "TAG" or m.cage and "CAGE" or m.liminal and "LIMINAL" or ""
-		label(
-			b,
-			string.upper(m.name or m.id),
-			15,
-			isOff and Color3.fromRGB(130, 120, 130) or WHITE,
-			{
-				Position = UDim2.fromOffset(10, 6),
-				Size = UDim2.new(1, -20, 0, 20),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				ZIndex = 23,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
-		label(
-			b,
-			string.upper(m.gim or ""),
-			11,
-			Color3.fromRGB(180, 180, 200),
-			{
-				Position = UDim2.fromOffset(10, 28),
-				Size = UDim2.new(1, -20, 0, 16),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = FONT2,
-				ZIndex = 23,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(b, string.upper(m.name or m.id), 15, isOff and Color3.fromRGB(130, 120, 130) or WHITE, {
+			Position = UDim2.fromOffset(10, 6),
+			Size = UDim2.new(1, -20, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 23,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		label(b, string.upper(m.gim or ""), 11, Color3.fromRGB(180, 180, 200), {
+			Position = UDim2.fromOffset(10, 28),
+			Size = UDim2.new(1, -20, 0, 16),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = FONT2,
+			ZIndex = 23,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 		label(
 			b,
 			(isOff and "OFF" or "ON") .. (tagT ~= "" and ("  ·  " .. tagT) or ""),
@@ -648,20 +615,14 @@ BOSS FIGHT: everyone teams up against The Warden. Clear a level and it comes bac
 local function controlsPanel()
 	openPanel("controls", "CONTROLS", "")
 	local sf = scroller(pBody)
-	label(
-		sf,
-		CONTROLS,
-		16,
-		Color3.fromRGB(220, 220, 235),
-		{
-			Size = UDim2.new(1, -16, 0, 470),
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			Font = FONT2,
-			ZIndex = 23,
-		}
-	)
+	label(sf, CONTROLS, 16, Color3.fromRGB(220, 220, 235), {
+		Size = UDim2.new(1, -16, 0, 470),
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Font = FONT2,
+		ZIndex = 23,
+	})
 end
 
 -------- host settings
@@ -921,18 +882,15 @@ function MM.matchOver(name, colHex, isMe)
 end
 
 ---------------------------------------------------------------- SANDBOX TOOLBAR
-local sbx = frame(
-	gui,
-	{
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.fromOffset(980, 46),
-		BackgroundColor3 = Color3.fromRGB(14, 14, 24),
-		BackgroundTransparency = 0.2,
-		Visible = false,
-		ZIndex = 4,
-	}
-)
+local sbx = frame(gui, {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -12),
+	Size = UDim2.fromOffset(980, 46),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 24),
+	BackgroundTransparency = 0.2,
+	Visible = false,
+	ZIndex = 4,
+})
 corner(sbx, 10)
 do
 	local l = list(sbx, 6, Enum.FillDirection.Horizontal)
@@ -977,7 +935,7 @@ end)
 sb("SPAWN", 64, function()
 	ask("sbx", "give", SBX_LIST[sbxW].id)
 end)
-sb("CRATE", 64, function()
+sb("DROP", 64, function()
 	ask("sbx", "crate", SBX_LIST[sbxW].id)
 end)
 sb("NEXT STAGE", 96, function()

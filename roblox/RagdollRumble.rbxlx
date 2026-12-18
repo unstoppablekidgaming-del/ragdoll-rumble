@@ -3499,21 +3499,18 @@ function Net.decode(b)
 	for _ = 1, r:u16() do
 		local i = r:u16()
 		local f = r:u8()
-		table.insert(
-			s.plats,
-			{
-				i = i,
-				alive = bit32.btest(f, 1),
-				falling = bit32.btest(f, 2),
-				crumbling = bit32.btest(f, 4),
-				hot = bit32.rshift(f, 3),
-				x = r:i16(),
-				y = r:i16(),
-				rot = r:i16() / 1000,
-				hp = r:u8() / 255,
-				load = r:u8() / 80,
-			}
-		)
+		table.insert(s.plats, {
+			i = i,
+			alive = bit32.btest(f, 1),
+			falling = bit32.btest(f, 2),
+			crumbling = bit32.btest(f, 4),
+			hot = bit32.rshift(f, 3),
+			x = r:i16(),
+			y = r:i16(),
+			rot = r:i16() / 1000,
+			hp = r:u8() / 255,
+			load = r:u8() / 80,
+		})
 	end
 	if r:u8() == 1 then
 		local B = { x = r:i16(), y = r:i16(), vx = r:i16(), vy = r:i16(), hp = r:f32(), maxhp = r:f32(), phase = r:u8(), level = r:u8(), rot = unang8(r:u8()) }
@@ -4377,6 +4374,54 @@ return Boss
         </Item>
         <Item class="ModuleScript" referent="19">
           <Properties>
+            <string name="Name">CineMoves</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Finisher cutscenes shared by the server (timing, where the killer stands) and the client (the animation).
+-- None of them take anyone apart: bodies stay in one piece.
+local M = {}
+
+-- off: how far in front of the victim the killer ends up
+M.LIST = {
+	{ id = "uppercut", name = "SKY HIGH", dur = 2.7, off = 30 },
+	{ id = "stomp", name = "LIGHTS OUT", dur = 3.0, off = 34 },
+	{ id = "slash", name = "CLEAN CUT", dur = 2.6, off = 58 },
+	{ id = "execute", name = "POINT BLANK", dur = 2.8, off = 70 },
+	{ id = "suplex", name = "TOUCHDOWN", dur = 2.9, off = 22 },
+}
+
+-- the move suits what the killer is holding
+function M.choose(killer, fin)
+	local w = killer.weapon
+	if w and w.kind == "melee" then
+		return 3
+	elseif w and w.kind ~= "throw" and w.kind ~= "beam" then
+		return 4
+	end
+	local bare = { 1, 2, 5 }
+	return bare[(fin or 1) % #bare + 1]
+end
+
+local function ez(t)
+	return t * t * (3 - 2 * t)
+end
+M.ez = ez
+function M.sg(t, a, b)
+	return math.clamp((t - a) / (b - a), 0, 1)
+end
+
+-- the killer's dash into place: from (kx0, ky0) to (kx, y) in the first 0.45 s, with a hop
+function M.kPos(c, t)
+	local s = ez(M.sg(t, 0, 0.45))
+	local dx, dy = c.kx - c.kx0, c.y - c.ky0
+	return c.kx0 + dx * s, c.ky0 + dy * s - math.sin(math.pi * s) * math.min(90, math.abs(dx) * 0.25 + math.max(0, -dy) * 0.3), s
+end
+
+return M
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="20">
+          <Properties>
             <string name="Name">Combat</string>
             <string name="Source"><![CDATA[--!nocheck
 -- Projectiles, hitscan shots, beams, tesla chains and explosions.
@@ -4554,7 +4599,12 @@ local function projHitPlayer(b, p)
 	local w = b.w
 	local sp = math.max(1, hypot(b.vx, b.vy))
 	local ux, uy = b.vx / sp, b.vy / sp
-	local o = { bullet = true, fx = b.x - ux * 30, hx = b.x, hy = b.y }
+	local o = { bullet = true, fx = b.x - ux * 30, hx = b.x, hy = b.y, tracer = w.tracer }
+	if b.path then
+		local path = table.clone(b.path)
+		table.insert(path, { b.x, b.y })
+		o.path = path
+	end
 	local ty = b.type
 	if ty == "fireball" then
 		p.burn = math.max(p.burn, 2)
@@ -4725,6 +4775,21 @@ function Combat.updateProjs(dt)
 			continue
 		end
 		b.t += dt
+		-- where it has been, for the kill cam (server only, never sent in snapshots)
+		if not G.isClient then
+			local h = b.path
+			if not h then
+				h = { { b.x, b.y } }
+				b.path, b.pathT = h, 0
+			end
+			if b.t - b.pathT >= 0.016 then
+				b.pathT = b.t
+				table.insert(h, { b.x, b.y })
+				if #h > 90 then
+					table.remove(h, 1)
+				end
+			end
+		end
 		if b.t > b.life and not (b.type == "mine" and b.stuck) then
 			if b.type == "flame" then
 				b.dead = true
@@ -4949,7 +5014,14 @@ function Combat.hitscan(owner, x, y, ang, w, depth)
 			n = 0
 			break
 		end
-		h.p:hurt(w.dmg, math.cos(ang) * w.kb, math.sin(ang) * w.kb * 0.6 - w.kb * 0.2, owner, w.name, { bullet = true, fx = x, hx = hx, hy = hy })
+		h.p:hurt(
+			w.dmg,
+			math.cos(ang) * w.kb,
+			math.sin(ang) * w.kb * 0.6 - w.kb * 0.2,
+			owner,
+			w.name,
+			{ bullet = true, fx = x, hx = hx, hy = hy, path = { { x, y }, { hx, hy } }, tracer = w.tracer }
+		)
 		n -= 1
 		if n <= 0 then
 			endT = h.t
@@ -5141,7 +5213,7 @@ return Combat
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="20">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">Core</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5372,7 +5444,7 @@ return Core
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="21">
+        <Item class="ModuleScript" referent="22">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5384,6 +5456,7 @@ local Player = require(script.Parent.Player)
 local Combat = require(script.Parent.Combat)
 local AI = require(script.Parent.AI)
 local Boss = require(script.Parent.Boss)
+local CineMoves = require(script.Parent.CineMoves)
 
 local G, F, ev = Core.G, Core.F, Core.ev
 local STEP = Core.STEP
@@ -5654,7 +5727,10 @@ function Game.spawnPoints(n)
 		local bb = sp[k % base + 1]
 		local off = (k // base + 1) * 70 * (k % 2 == 1 and -1 or 1)
 		k += 1
-		table.insert(sp, World.safeSpawn(bb[1] + off, bb[2], sp) or World.safeSpawn(bb[1] - off, bb[2], sp) or { bb[1] + off * 0.4, bb[2] })
+		table.insert(
+			sp,
+			World.safeSpawn(bb[1] + off, bb[2], sp) or World.safeSpawn(bb[1] - off, bb[2], sp) or World.safeSpawn(bb[1], bb[2], {}) or { bb[1], bb[2] }
+		)
 	end
 	return sp
 end
@@ -5674,6 +5750,7 @@ function Game.resetWorld(def)
 		table.insert(G.props, p)
 	end
 	G.slow, G.timeScale, G.hitstop, G.roundOver = 0, 1, 0, 0
+	G.kc, G.cine = nil, nil
 	G.crateT = 1.2
 	G.tag = nil
 	G.boss = nil
@@ -6024,8 +6101,16 @@ end
 -- a real player's own machine runs their movement; follow it unless the server knocked them since
 function Game.applyNetPos(p)
 	local n = p.netPos
-	if n.kb ~= p.kb or p.ledge then
+	if n.kb ~= p.kb or p.ledge or p.cineLock then
 		return
+	end
+	-- after a spawn or a knock, wait until the player's screen has caught up with where the server put them
+	if p.syncKb ~= p.kb then
+		if hypot(n.x - p.x, n.y - p.y) < 120 then
+			p.syncKb = p.kb
+		else
+			return
+		end
 	end
 	local lead = math.min(0.15, (n.ping or 0) / 2)
 	local tx, ty = n.x + n.vx * lead, n.y + n.vy * lead
@@ -6057,7 +6142,17 @@ function Game.frame(rdt, inputFor)
 			p:poll(inputFor and inputFor(p) or nil)
 		end
 	end
-	if G.hitstop > 0 then
+	if G.kc then
+		-- kill cam: the world holds still while every screen rides the shot in, then the hit lands
+		local k = G.kc
+		k.t += rdt
+		if k.t >= k.dur or not k.victim.alive then
+			G.kc = nil
+			if k.victim.alive then
+				k.apply()
+			end
+		end
+	elseif G.hitstop > 0 then
 		G.hitstop -= rdt
 	else
 		if G.slow > 0 then
@@ -6078,6 +6173,7 @@ function Game.frame(rdt, inputFor)
 			acc = 0
 		end
 	end
+	Game.cineStep(rdt)
 	-- round flow (real time)
 	local alive = 0
 	for _, p in G.players do
@@ -6102,6 +6198,9 @@ function Game.frame(rdt, inputFor)
 		-- no rounds in the sandbox
 	elseif G.state == "play" and G.mode ~= "tag" and alive <= (fighters >= 2 and 1 or 0) then
 		G.roundOver += rdt
+		if G.cine or G.kc then
+			G.roundOver = math.min(G.roundOver, 0.7) -- let the finisher play out
+		end
 		if G.roundOver > 1.9 then
 			Game.endRound()
 		end
@@ -6139,6 +6238,25 @@ end
 
 -- deaths slow the action briefly; the last one of a round more so
 F.slowmo = Game.slowmo
+
+-- put someone back on solid ground (used when a fresh spawn falls straight out of the map)
+F.safeRespawn = function(p)
+	local taken = {}
+	for _, q in G.players do
+		if q ~= p and q.alive then
+			table.insert(taken, { q.x, q.y })
+		end
+	end
+	local s = Game.sandboxSpot(math.random(1, 9), taken)
+	local hp = p.hp
+	local spawnT = p.spawnT
+	p:spawn(s[1], s[2])
+	p.hp = hp
+	p.spawnT = spawnT
+	p.safeUsed = true
+	p.spawnInv = 1
+	ev("ring", p.x, p.y - 40, 60, p.colorHex)
+end
 
 ---------------------------------------------------------------- sandbox: dummies stand still, everyone respawns, gravity dial
 function Game.sandboxSpot(k, taken)
@@ -6193,6 +6311,149 @@ function Game.sandboxStep(dt)
 	end
 end
 
+---------------------------------------------------------------- kill cam
+local function thinPath(pts, max)
+	if #pts <= max then
+		return pts
+	end
+	local out = {}
+	for i = 0, max - 1 do
+		table.insert(out, pts[math.floor(i * (#pts - 1) / (max - 1) + 0.5) + 1])
+	end
+	return out
+end
+
+F.kcWants = function(v, src, dmg, o)
+	if G.settings.killcam == false or G.kc or o.kc or o.explosion or (o.burn and not o.path) then
+		return false
+	end
+	if not src or not src.isPlayer or src == v or not src.alive or v.blocking then
+		return false
+	end
+	if not (o.path or o.melee) then
+		return false
+	end
+	if (G.mode ~= "versus" and G.mode ~= "cage") or G.state ~= "play" then
+		return false
+	end
+	if v.hp - dmg * (v.frozen > 0 and 1.5 or 1) > 0 then
+		return false
+	end
+	local alive = 0
+	for _, q in G.players do
+		if q.alive then
+			alive += 1
+		end
+	end
+	return alive == 2 -- the round-deciding kill
+end
+
+F.kcStart = function(v, src, o, apply)
+	local path
+	if o.melee then -- from behind the attacker's shoulder, through the strike, into the victim
+		local sh, f, vx, vy = src.joints[2], src.face or 1, v.x, v.y - 50
+		path = { { sh.x - f * 70, sh.y - 30 }, { sh.x, sh.y }, { lerp(sh.x, vx, 0.6), lerp(sh.y, vy, 0.6) - 10 }, { vx, vy } }
+	else
+		path = thinPath(o.path, 24)
+	end
+	local P = { path[1] }
+	for _, q in path do
+		local l = P[#P]
+		if hypot(q[1] - l[1], q[2] - l[2]) > 2 then
+			table.insert(P, q)
+		end
+	end
+	if #P < 2 then
+		local e = P[1]
+		local a = math.atan2(v.y - 50 - e[2], v.x - e[1])
+		table.insert(P, 1, { e[1] - math.cos(a) * 140, e[2] - math.sin(a) * 140 })
+	end
+	local total = 0
+	for i = 2, #P do
+		total += hypot(P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2])
+	end
+	local dur = o.melee and 0.9 or clamp(0.6 + total / 1400, 0.8, 1.6)
+	G.kc = { t = 0, dur = dur, apply = apply, victim = v }
+	local flat = {}
+	for _, q in P do
+		table.insert(flat, math.floor(q[1] + 0.5) .. "," .. math.floor(q[2] + 0.5))
+	end
+	ev("kc", v.idx, src.idx, o.melee and true or false, o.melee and "#ffffff" or (o.tracer or "#ffe9a0"), dur, table.concat(flat, ";"))
+end
+
+---------------------------------------------------------------- finisher cutscenes
+-- the killer is pinned in place (and can't be hurt) while every screen plays the move
+F.cineStart = function(v, killer, fin)
+	if G.cine or G.kc or not killer.alive or not G.map then
+		return false
+	end
+	local mi = CineMoves.choose(killer, fin)
+	local mv = CineMoves.LIST[mi]
+	local gb = World.groundBelow(v.x, v.y - 4, 500)
+	if not gb then
+		return false
+	end
+	local y = gb.y
+	local function okAt(x)
+		local s = World.groundBelow(x, y - 4, 14)
+		return s and math.abs(s.y - y) < 6
+	end
+	local f = Core.sgn(v.x - killer.x)
+	if f == 0 then
+		f = killer.face or 1
+	end
+	local function fits(ff)
+		return okAt(v.x - ff * mv.off) and okAt(v.x) and okAt(v.x + ff * 30)
+	end
+	if not fits(f) then
+		f = -f
+		if not fits(f) then
+			return false
+		end
+	end
+	local c = {
+		t = 0,
+		dur = mv.dur,
+		k = killer,
+		x = v.x,
+		y = y,
+		f = f,
+		kx = v.x - f * mv.off,
+		kx0 = killer.x,
+		ky0 = killer.grounded and killer.y or math.min(killer.y, y),
+	}
+	G.cine = c
+	G.slow = 0
+	killer.cineLock = true
+	killer.spawnInv = math.max(killer.spawnInv, 0.5)
+	local wi = killer.weapon and killer.weapon.id or ""
+	ev("cine", v.idx, killer.idx, fin, math.floor(c.x), math.floor(y), f, math.floor(c.kx0), math.floor(c.ky0), mi, wi)
+	return true
+end
+
+function Game.cineStep(rdt)
+	local c = G.cine
+	if not c then
+		return
+	end
+	c.t += rdt
+	local k = c.k
+	if not k.alive or not G.players[k.idx] or G.state ~= "play" then
+		k.cineLock = nil
+		G.cine = nil
+		return
+	end
+	local x, y = CineMoves.kPos(c, math.min(c.t, c.dur))
+	k.x, k.y, k.vx, k.vy = x, y, 0, 0
+	k.face = c.f
+	k.spawnInv = math.max(k.spawnInv, 0.3)
+	if c.t >= c.dur then
+		k.cineLock = nil
+		k.kb = (k.kb or 0) + 1 -- the killer's own screen snaps back to where the server has them
+		G.cine = nil
+	end
+end
+
 F.onDeath = function(p, killer, how, o)
 	local alive = 0
 	for _, q in G.players do
@@ -6218,7 +6479,7 @@ return Game
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">Player</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -6305,6 +6566,8 @@ function Player:spawn(x, y)
 	end
 	self.prevIn = emptyIn()
 	self.kb = (self.kb or 0) + 1
+	self.spawnT = G.t
+	self.safeUsed = false
 end
 
 -- every per-life field, without touching the map (the shop preview uses this too)
@@ -6341,7 +6604,7 @@ function Player:reset(x, y, face)
 end
 
 function Player:poll(src)
-	local inp = src or emptyIn()
+	local inp = (not self.cineLock and src) or emptyIn()
 	local p = self.prevIn
 	if b(inp.jump) and not b(p.jump) then
 		self.jumpBuf = 0.13
@@ -6685,6 +6948,13 @@ function Player:update(dt)
 	-- out of bounds
 	if self.y > m.killY or self.x < -600 or self.x > m.W + 600 or self.y < -3000 then
 		if not G.isClient then
+			-- never lose a life to a bad spawn: falling out within moments of spawning, untouched, puts you back
+			local untouched = not self.lastHitT or self.lastHitT < (self.spawnT or 0)
+			if untouched and not self.safeUsed and G.t - (self.spawnT or -99) < 3 and F.safeRespawn then
+				self.safeUsed = true
+				F.safeRespawn(self)
+				return
+			end
 			self:die(0, 0, nil, "", { fell = true })
 		end
 		return
@@ -7418,6 +7688,16 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 			end
 		end
 	end
+	-- the round-deciding hit is held back while the kill cam rides it in
+	if F.kcWants and F.kcWants(self, src, dmg, o) then
+		local kx0, ky0, wn = kx, ky, wname
+		F.kcStart(self, src, o, function()
+			local o2 = table.clone(o)
+			o2.kc = true
+			self:hurt(dmg, kx0, ky0, src, wn, o2)
+		end)
+		return
+	end
 	if self.frozen > 0 then
 		dmg *= 1.5
 		if dmg >= 18 then
@@ -7804,7 +8084,7 @@ return Player
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">Ragdoll</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -7819,6 +8099,8 @@ local rand, hypot = Core.rand, Core.hypot
 local Ragdoll = {}
 Ragdoll.__index = Ragdoll
 
+-- knees bend forward and elbows backward: {upper joint, middle joint, end joint, side}
+local HINGES = { { 3, 8, 9, 1 }, { 3, 10, 11, 1 }, { 2, 4, 5, -1 }, { 2, 6, 7, -1 } }
 local SOFT = { { 3, 9, 31 }, { 3, 11, 31 }, { 2, 5, 19 }, { 2, 7, 19 }, { 1, 8, 34 }, { 1, 10, 34 } }
 
 function Ragdoll.new(p, kx, ky, flags)
@@ -7846,6 +8128,15 @@ function Ragdoll.new(p, kx, ky, flags)
 		table.insert(self.cons, { a, c, hypot(self.pts[a].x - self.pts[c].x, self.pts[a].y - self.pts[c].y) })
 	end
 	table.insert(self.cons, { 1, 3, hypot(self.pts[1].x - self.pts[3].x, self.pts[1].y - self.pts[3].y) })
+	-- which way each hinge bends, taken from the pose at the moment of death
+	self.hinge = {}
+	for i, h in HINGES do
+		local A, B, C = self.pts[h[1]], self.pts[h[2]], self.pts[h[3]]
+		local cr = (B.x - A.x) * (C.y - B.y) - (B.y - A.y) * (C.x - B.x)
+		self.hinge[i] = cr >= 0 and 1 or -1
+	end
+	self.twitch = rand(0.5, 0.9)
+	self.impactCd = 0
 	return self
 end
 
@@ -7910,6 +8201,24 @@ function Ragdoll:update(dt)
 		self.sleepT = 0
 	end
 	local g = GRAV * G.map.grav * dt * dt
+	-- the last few nerve twitches right after death
+	if self.twitch > 0 and not self.frozen then
+		self.twitch -= dt
+		if math.random() < dt * 14 then
+			local q = self.pts[math.random(4, 11)]
+			local k = self.twitch * 2.2
+			q.px += rand(-k, k)
+			q.py += rand(-k, k * 0.5)
+		end
+	end
+	self.impactCd -= dt
+	local fastest, fx, fy = 0, 0, 0
+	for _, p in self.pts do
+		local v = p.y - p.py
+		if v > fastest then
+			fastest, fx, fy = v, p.x, p.y
+		end
+	end
 	for _, p in self.pts do
 		local vx, vy = (p.x - p.px) * 0.996, (p.y - p.py) * 0.996
 		p.px, p.py = p.x, p.y
@@ -7944,6 +8253,36 @@ function Ragdoll:update(dt)
 			World.collidePt(p)
 		end
 		World.collideBones(self.pts, BONES, near)
+		-- hinge limits: a joint folded the wrong way is pushed back across the line
+		for i, h in HINGES do
+			local A, B, C = self.pts[h[1]], self.pts[h[2]], self.pts[h[3]]
+			local cr = (B.x - A.x) * (C.y - B.y) - (B.y - A.y) * (C.x - B.x)
+			if cr * self.hinge[i] < -20 then
+				local mx, my = (A.x + C.x) / 2, (A.y + C.y) / 2
+				B.x += (mx - B.x) * 0.6
+				B.y += (my - B.y) * 0.6
+			end
+		end
+	end
+	-- ground friction: bodies lying down slide to a stop instead of skating
+	for _, p in self.pts do
+		local s = World.solidAt(p.x, p.y + 2.5, true)
+		if s then
+			p.px = p.px + (p.x - p.px) * 0.18
+		end
+	end
+	-- a heavy landing: thud, dust (and a little blood) on the client
+	if fastest > 7 and self.impactCd <= 0 then
+		local now = 0
+		for _, p in self.pts do
+			now = math.max(now, p.y - p.py)
+		end
+		if now < fastest * 0.35 then
+			self.impactCd = 0.25
+			if self.onImpact then
+				self.onImpact(fx, fy, fastest / math.max(dt, 1e-3))
+			end
+		end
 	end
 	local sp = 0
 	for _, p in self.pts do
@@ -7979,7 +8318,7 @@ return Ragdoll
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -8695,11 +9034,9 @@ function World.spawnCrate(topY)
 	end
 	local x, def = rand(s.x + 24, s.x + s.w - 24), Core.pick(pool)
 	local top = topY or -80
-	if Core.chance(0.4) then
-		table.insert(G.items, World.makeItem("gun", x, top, def, def.ammo, { vr = rand(-4, 4), t = 0.4, chute = false }))
-	else
-		table.insert(G.items, World.makeItem("crate", x, top, def, def.ammo))
-	end
+	-- weapons drop straight in from the sky (no supply crates), with a beam marking where
+	table.insert(G.items, World.makeItem("gun", x, top, def, def.ammo, { vr = rand(-6, 6), t = 0.4, chute = false }))
+	Core.ev("drop", x, s.y, def.id)
 end
 
 function World.updateItems(dt)
@@ -9292,17 +9629,26 @@ return World
           </Properties>
         </Item>
       </Item>
+      <Item class="ModuleScript" referent="26">
+        <Properties>
+          <string name="Name">SoundIds</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Asset IDs of the game's own sound effects. Filled in by roblox/sounds/upload.py when publishing.
+return {}
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="25">
+  <Item class="ServerScriptService" referent="27">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="26">
+    <Item class="Folder" referent="28">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="Script" referent="27">
+      <Item class="Script" referent="29">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -9572,8 +9918,11 @@ F.onKill = function(victim, killer, how, o)
 				left += 1
 			end
 		end
-		if left == 0 and killer.alive and killer.look and killer.look.fin > 1 then
-			Core.ev("finisher", victim.idx, killer.idx, killer.look.fin)
+		if left == 0 and killer.alive and not o.fell then
+			local fin = killer.look and killer.look.fin or 1
+			if not (F.cineStart and F.cineStart(victim, killer, fin)) and fin > 1 then
+				Core.ev("finisher", victim.idx, killer.idx, fin)
+			end
 		end
 	end
 end
@@ -9882,7 +10231,7 @@ RunService.Heartbeat:Connect(function(dt)
 		G.events = {}
 	end
 	snapT += dt
-	if snapT >= 0.05 then
+	if snapT >= 0.03 then -- 30 per second
 		snapT = 0
 		local okE, buf = pcall(Net.encode, G, wIndex)
 		if okE then
@@ -9907,7 +10256,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="28">
+      <Item class="ModuleScript" referent="30">
         <Properties>
           <string name="Name">Profiles</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -9988,7 +10337,7 @@ local function fresh()
 		claimedDay = 0,
 		ch = {},
 		receipts = {},
-		settings = { gore = 2, shake = 1, sound = 1, music = 1 },
+		settings = { gore = 1, shake = 1, sound = 1, music = 1 },
 	}
 end
 
@@ -10366,7 +10715,7 @@ return Profiles
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="29">
+      <Item class="ModuleScript" referent="31">
         <Properties>
           <string name="Name">Rooms</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -10774,7 +11123,7 @@ function Rooms.sandbox(pl, what, val, fighter)
 			table.insert(G.items, World.makeItem("gun", x, fighter.y - 120, def, def.ammo, { vy = -200 }))
 		else
 			local x = math.clamp(fighter.x + fighter.face * 70, 40, G.map.W - 40)
-			table.insert(G.items, World.makeItem("crate", x, math.max(40, fighter.y - 380), def, def.ammo, { vr = 0 }))
+			table.insert(G.items, World.makeItem("gun", x, math.max(40, fighter.y - 420), def, def.ammo, { vr = 5 }))
 		end
 	elseif what == "stage" then
 		Rooms.restart()
@@ -10837,31 +11186,31 @@ return Rooms
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="30">
+  <Item class="SoundService" referent="32">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="31">
+  <Item class="StarterGui" referent="33">
     <Properties>
       <string name="Name">StarterGui</string>
       <bool name="ResetPlayerGuiOnSpawn">false</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="32">
+  <Item class="StarterPlayer" referent="34">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="33">
+    <Item class="StarterPlayerScripts" referent="35">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="34">
+      <Item class="Folder" referent="36">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">BossView</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11015,7 +11364,611 @@ return BossView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="38">
+          <Properties>
+            <string name="Name">Cine</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Finisher cutscenes: on the round's last kill the server pins the killer and every screen plays a short,
+-- hand-animated move in close-up. Bodies always stay in one piece; blood is the victim's colour and follows
+-- the gore setting. The posed victim becomes a normal ragdoll at the end.
+local RS = game:GetService("ReplicatedStorage")
+local Shared = RS:WaitForChild("Shared")
+local Core = require(Shared.Sim.Core)
+local CM = require(Shared.Sim.CineMoves)
+local Fx = require(script.Parent.Fx)
+local View = require(script.Parent.View)
+
+local ez, sg, ik2 = CM.ez, CM.sg, Core.ik2
+local PI = math.pi
+local function lrp(a, b, t)
+	return a + (b - a) * t
+end
+
+local Cine = {}
+
+---------------------------------------------------------------- posing
+local _ik = {}
+-- a posed stick figure: hip over x, feet on the ground y, f = the way it faces; hands and feet are targets
+local function pz(o)
+	local f, y, hx = o.f, o.y, o.x
+	local hy = y - 37 + (o.crouch or 0)
+	local nx, ny = hx + (o.lean or 0) * f, hy - 25
+	local J = {}
+	for i = 1, 11 do
+		J[i] = { x = 0, y = 0 }
+	end
+	J[3].x, J[3].y = hx, hy
+	J[2].x, J[2].y = nx, ny
+	local hd = o.head or { 0, -13 }
+	J[1].x, J[1].y = nx + hd[1] * f, ny + hd[2]
+	local hB = o.hB or { nx - 3 * f, ny + 25 }
+	local hF = o.hF or { nx + 4 * f, ny + 25 }
+	ik2(nx, ny + 3, hB[1], hB[2], 13, 13, -f, _ik)
+	J[4].x, J[4].y, J[5].x, J[5].y = _ik.kx, _ik.ky, _ik.fx, _ik.fy
+	ik2(nx, ny + 3, hF[1], hF[2], 13, 13, -f, _ik)
+	J[6].x, J[6].y, J[7].x, J[7].y = _ik.kx, _ik.ky, _ik.fx, _ik.fy
+	local fB = o.fB or { hx - 7 * f, y }
+	local fF = o.fF or { hx + 9 * f, y }
+	ik2(hx, hy, fB[1], fB[2], 19, 19, f, _ik)
+	J[8].x, J[8].y, J[9].x, J[9].y = _ik.kx, _ik.ky, _ik.fx, _ik.fy
+	ik2(hx, hy, fF[1], fF[2], 19, 19, f, _ik)
+	J[10].x, J[10].y, J[11].x, J[11].y = _ik.kx, _ik.ky, _ik.fx, _ik.fy
+	return J
+end
+Cine.pz = pz
+
+local function neckOf(o)
+	return (o.x + (o.lean or 0) * o.f), (o.y - 37 + (o.crouch or 0) - 25)
+end
+
+-- turn a pose around (px, py), then shift it
+local function rotJ(J, px, py, a, dx, dy)
+	local c, s = math.cos(a), math.sin(a)
+	local out = {}
+	for i, q in J do
+		out[i] = { x = px + (q.x - px) * c - (q.y - py) * s + (dx or 0), y = py + (q.x - px) * s + (q.y - py) * c + (dy or 0) }
+	end
+	return out
+end
+local function lerpJ(A, B, t)
+	local out = {}
+	for i, q in A do
+		out[i] = { x = lrp(q.x, B[i].x, t), y = lrp(q.y, B[i].y, t) }
+	end
+	return out
+end
+local function aW(f, a)
+	return f > 0 and a or PI - a
+end
+
+-- flat on the ground; dir = the side the head is on
+local function lying(x, y, dir)
+	local J = {}
+	local P = {
+		{ 34, -6 }, -- head
+		{ 22, -5 }, -- neck
+		{ -4, -4 }, -- hip
+		{ 14, -12 }, -- far elbow
+		{ 4, -4 }, -- far hand
+		{ 26, -2 }, -- near elbow
+		{ 36, -3 }, -- near hand
+		{ -18, -14 }, -- far knee
+		{ -34, -3 }, -- far foot
+		{ -22, -4 }, -- near knee
+		{ -40, -2 }, -- near foot
+	}
+	for i, q in P do
+		J[i] = { x = x + q[1] * dir, y = y + q[2] }
+	end
+	return J
+end
+
+-- the victim, dazed and swaying, facing the killer
+local function vDazed(c, t, extra)
+	local vf = -c.f
+	local sw = math.sin(t * 3.1) * 1.6
+	local o = { x = c.x, y = c.y, f = vf, lean = -2 + sw, head = { 1 + sw * 0.3, -12.6 } }
+	if extra then
+		for k, v in extra do
+			o[k] = v
+		end
+	end
+	return o
+end
+local function vKneel(c, t, s)
+	local o = vDazed(c, t)
+	local vf = -c.f
+	o.crouch = 19 * s
+	o.fB = { c.x - vf * 17 * s - vf * 7 * (1 - s), c.y }
+	o.fF = { c.x - vf * 12 * s + vf * 9 * (1 - s), c.y }
+	return o
+end
+-- the killer dashing into place (with running legs)
+local function kBase(c, t)
+	local x, y, s = CM.kPos(c, t)
+	local f = c.f
+	local b = { x = x, y = y, f = f }
+	if s < 1 then
+		local ph = t * 16
+		b.fB = { x - 7 * f + math.sin(ph) * 10 * f, y - math.max(0, math.cos(ph)) * 8 }
+		b.fF = { x + 9 * f - math.sin(ph) * 10 * f, y - math.max(0, -math.cos(ph)) * 8 }
+	end
+	return b
+end
+
+---------------------------------------------------------------- shared effects
+local function gush(c, x, y, ang, spread, n, speed)
+	Fx.blood(x, y, math.cos(ang), math.sin(ang), c.vCol, n, speed or 500)
+	if spread > 0.5 then
+		Fx.blood(x, y, math.cos(ang + spread * 0.6), math.sin(ang + spread * 0.6), c.vCol, n * 0.5, (speed or 500) * 0.8)
+		Fx.blood(x, y, math.cos(ang - spread * 0.6), math.sin(ang - spread * 0.6), c.vCol, n * 0.5, (speed or 500) * 0.8)
+	end
+end
+local function impact(c, x, y, shake, col)
+	View.addShake(shake)
+	Fx.ring(x, y, 50 + shake * 3, col or "#ffffff", 0.3, 5)
+	Fx.light(x, y, 18, col or "#ffffff", 0.12, 5)
+	Fx.sparks(x, y, -PI / 2, PI, 10, "#ffffff", 200, 600, 0.25)
+	if c.hooks.flash then
+		c.hooks.flash(col or "#ffffff", 0.35)
+	end
+end
+local function thud(c, x)
+	Fx.dust(x, c.y - 2, 10)
+	Fx.snd("crush", 0.9, 0.7)
+	View.addShake(8)
+end
+
+---------------------------------------------------------------- the moves
+local MOVES = {}
+
+-- uppercut: wind down, launch them into the air with a spin
+MOVES.uppercut = {
+	land = 1.65,
+	victim = function(self, c, t)
+		local f = c.f
+		if t < 0.92 then
+			return pz(vDazed(c, t))
+		end
+		local tt = math.min(t - 0.92, 0.73)
+		local dy = -950 * tt + 1300 * tt * tt
+		local u = tt / 0.73
+		local o = vDazed(c, t, { hB = { c.x + f * 8, c.y - 110 }, hF = { c.x + f * 14, c.y - 100 }, head = { -4, -12 } })
+		local J = rotJ(pz(o), c.x, c.y - 37, f * 2.5 * PI * u, f * 120 * u, dy)
+		if t < self.land then
+			return J
+		end
+		local L = lying(c.x + f * 120, c.y, f)
+		local k = ez(sg(t, self.land, self.land + 0.18))
+		local bounce = math.sin(PI * sg(t, self.land + 0.18, self.land + 0.4)) * 10
+		local R = lerpJ(J, L, k)
+		for _, q in R do
+			q.y -= bounce
+		end
+		return R
+	end,
+	killer = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local wind = ez(sg(t, 0.5, 0.85))
+		local hit = ez(sg(t, 0.85, 0.98))
+		local rel = ez(sg(t, 1.6, 2.2))
+		o.crouch = lrp(12 * wind, -6, hit) * (1 - rel)
+		o.lean = lrp(-3 * wind, 5, hit) * (1 - rel)
+		local nx, ny = neckOf(o)
+		local low = { nx - 6 * f, ny + 28 }
+		local up = { c.x - f * 4, c.y - 100 }
+		local hand = { lrp(low[1], up[1], hit), lrp(low[2], up[2], hit) }
+		if rel > 0 then
+			hand = { lrp(hand[1], nx + 6 * f, rel), lrp(hand[2], ny + 22, rel) }
+		end
+		if wind > 0 then
+			o.hF = hand
+			o.hB = { nx + 8 * f, ny + 8 }
+		end
+		return pz(o)
+	end,
+	ev = {
+		{
+			0.92,
+			function(c)
+				local hx, hy = c.x, c.y - 76
+				Fx.snd("punch", 0.6, 1.2)
+				Fx.snd("boom", 1.6, 0.5)
+				impact(c, hx, hy, 16)
+				gush(c, hx, hy, -PI / 2 + c.f * 0.5, 0.8, 34, 650)
+				c.hooks.wound(1, 0.5, 6)
+			end,
+		},
+		{
+			1.65,
+			function(c)
+				thud(c, c.x + c.f * 120)
+				gush(c, c.x + c.f * 150, c.y - 6, -PI / 2, 1.2, 14, 260)
+			end,
+		},
+	},
+	cam = function(self, c, t)
+		local up = (t > 0.92 and t < 1.7) and 70 or 0
+		return c.x + c.f * (t > 0.92 and 40 or -10), c.y - 60 - up, 560
+	end,
+}
+
+-- stomp: sweep the legs, then two heavy stomps
+MOVES.stomp = {
+	victim = function(self, c, t)
+		local f = c.f
+		if t < 0.58 then
+			return pz(vDazed(c, t))
+		end
+		local fall = ez(sg(t, 0.58, 0.95))
+		local stand = pz(vDazed(c, t, { hB = { c.x - f * 10, c.y - 60 }, hF = { c.x + f * 6, c.y - 72 } }))
+		local J = rotJ(stand, c.x, c.y, f * PI / 2 * fall, 0, 0)
+		local L = lying(c.x + f * 6, c.y, f)
+		J = lerpJ(J, L, ez(sg(t, 0.85, 1.05)))
+		-- jolt on each stomp
+		for _, st in { 1.47, 2.25 } do
+			local j = math.max(0, 1 - math.abs(t - st) * 9)
+			if j > 0 then
+				J[1].y -= 6 * j
+				J[5].y -= 10 * j
+				J[7].y -= 12 * j
+				J[9].y -= 8 * j
+				J[11].y -= 8 * j
+				J[2].y += 3 * j
+			end
+		end
+		return J
+	end,
+	killer = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local step = ez(sg(t, 0.9, 1.3)) * (1 - ez(sg(t, 2.5, 3.0)))
+		o.x += f * 24 * step
+		local H = { x = c.x + f * 22, y = c.y - 6 }
+		local kick = math.sin(PI * sg(t, 0.45, 0.62))
+		local lift = ez(sg(t, 1.0, 1.4))
+		local st = ez(sg(t, 1.4, 1.47))
+		local lift2 = math.sin(PI * sg(t, 1.95, 2.25))
+		local back = ez(sg(t, 2.5, 3.0))
+		local foot = { o.x + 9 * f, o.y }
+		if kick > 0 then
+			foot = { o.x + (9 + 22 * kick) * f, o.y - 14 * kick }
+		end
+		if lift > 0 then
+			foot = { lrp(o.x + 9 * f, H.x, lift), lrp(o.y, o.y - 44, lift) }
+			o.lean, o.crouch = -4 * lift, -2 * lift
+		end
+		if st > 0 then
+			foot = { H.x, lrp(o.y - 44, H.y, st) }
+			o.lean, o.crouch = lrp(-4, 3, st), lrp(-2, 6, st)
+		end
+		if t > 1.47 then
+			foot = { H.x, c.y - 4 - lift2 * 30 }
+			o.lean, o.crouch = 3 - lift2 * 6, 6 - lift2 * 7
+		end
+		if back > 0 then
+			foot = { lrp(H.x, o.x + 9 * f, back), c.y - math.sin(back * PI) * 10 }
+			o.lean, o.crouch = 3 * (1 - back), 6 * (1 - back)
+		end
+		o.fF = foot
+		local nx, ny = neckOf(o)
+		o.hB, o.hF = { nx - 12 * f, ny + 14 }, { nx + 10 * f, ny + 16 }
+		return pz(o)
+	end,
+	ev = {
+		{
+			0.55,
+			function(c)
+				Fx.snd("punch", 0.9)
+				View.addShake(6)
+			end,
+		},
+		{
+			0.95,
+			function(c)
+				thud(c, c.x + c.f * 6)
+			end,
+		},
+		{
+			1.47,
+			function(c)
+				local x = c.x + c.f * 22
+				Fx.snd("crush", 0.7, 1.2)
+				Fx.snd("boom", 0.8, 0.6)
+				impact(c, x, c.y - 8, 24, "#ffdddd")
+				gush(c, x, c.y - 8, -PI / 2, 1.4, 36, 600)
+				c.hooks.wound(1, 0.4, 6)
+			end,
+		},
+		{
+			2.25,
+			function(c)
+				local x = c.x + c.f * 22
+				Fx.snd("crush", 0.6, 1.1)
+				impact(c, x, c.y - 8, 16)
+				gush(c, x, c.y - 8, -PI / 2, 1.2, 24, 480)
+				c.hooks.wound(2, 0.3, 5)
+			end,
+		},
+	},
+	cam = function(self, c, t)
+		return c.x, c.y - 40, 520
+	end,
+}
+
+-- slash: raise the blade, one clean diagonal cut, they drop to their knees and fall
+MOVES.slash = {
+	victim = function(self, c, t)
+		local f = c.f
+		if t < 0.94 then
+			return pz(vDazed(c, t))
+		end
+		local stag = ez(sg(t, 0.94, 1.25))
+		local kneel = ez(sg(t, 1.25, 1.65))
+		local o = vKneel(c, t, kneel)
+		o.x += f * 10 * stag
+		o.lean = -6 * stag * (1 - kneel) + 4 * kneel
+		local nx, ny = neckOf(o)
+		o.hF = { nx - f * 6, ny + 14 } -- clutching the cut
+		o.hB = { nx - f * 2, ny + 22 }
+		local J = pz(o)
+		local top = ez(sg(t, 1.85, 2.25))
+		if top > 0 then
+			J = rotJ(J, o.x, c.y, -f * PI / 2 * top, 0, 0)
+			J = lerpJ(J, lying(o.x - f * 6, c.y, -f), ez(sg(t, 2.15, 2.35)))
+		end
+		return J
+	end,
+	killer = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local up = ez(sg(t, 0.5, 0.85))
+		local cut = ez(sg(t, 0.85, 0.98))
+		local flick = ez(sg(t, 1.8, 2.3))
+		o.crouch = 8 * cut * (1 - flick)
+		o.lean = (6 * cut - 2 * up) * (1 - flick)
+		local nx, ny = neckOf(o)
+		local hA = { nx - 6 * f, ny - 20 }
+		local hB = { nx + 22 * f, ny + 24 }
+		local hand = { lrp(lrp(nx + 6 * f, hA[1], up), hB[1], cut), lrp(lrp(ny + 22, hA[2], up), hB[2], cut) }
+		local ang = lrp(lrp(0.4, -2.3, up), 1.0, cut)
+		if flick > 0 then
+			hand = { lrp(hand[1], nx + 10 * f, flick), lrp(hand[2], ny + 20, flick) }
+			ang = lrp(1.0, 0.5 + math.sin(flick * PI) * 2.6, flick)
+		end
+		o.hF = hand
+		o.hB = { nx - 8 * f, ny + 16 }
+		local J = pz(o)
+		local a = aW(f, ang)
+		local len = c.wlen or 46
+		local bx, by = J[7].x, J[7].y
+		return J, { blade = { bx, by, bx + math.cos(a) * len, by + math.sin(a) * len, a } }
+	end,
+	ev = {
+		{
+			0.6,
+			function(c)
+				Fx.snd("whoosh", 0.7)
+			end,
+		},
+		{
+			0.92,
+			function(c)
+				Fx.snd("slash", 0.8, 1.3)
+				local f = c.f
+				-- a spray along the cut, from shoulder down to hip
+				for i = 0, 3 do
+					local k = i / 3
+					gush(c, c.x - f * 2 + f * 6 * k, c.y - 62 + 26 * k, -PI / 2 + f * 0.9, 0.6, 12, 420)
+				end
+				impact(c, c.x, c.y - 50, 14, c.kHex)
+				Fx.line(c.x - f * 20, c.y - 80, c.x + f * 26, c.y - 22, "#ffffff", 5, 0.18, 0.7)
+				c.hooks.wound(2, 0.3, 7)
+				c.hooks.wound(2, 0.7, 6)
+			end,
+		},
+		{
+			2.3,
+			function(c)
+				thud(c, c.x)
+				gush(c, c.x - c.f * 30, c.y - 6, -PI / 2, 1, 14, 240)
+			end,
+		},
+	},
+	tick = function(self, c, t, dt)
+		if t > 1.0 and t < 2.3 and math.random() < dt * 22 then
+			Fx.blood(c.x + c.f * 4, c.y - 50 + (t > 1.6 and 16 or 0), c.f * 0.3, 0.6, c.vCol, 2, 140)
+		end
+	end,
+	cam = function(self, c, t)
+		return c.x - c.f * 20, c.y - 52, 540
+	end,
+}
+
+-- execute: on their knees, the gun comes up, one shot
+MOVES.execute = {
+	victim = function(self, c, t)
+		local f = c.f
+		local kneel = ez(sg(t, 0.3, 0.8))
+		local o = vKneel(c, t, kneel)
+		local nx, ny = neckOf(o)
+		o.hB, o.hF = { nx + 4 * -f, ny + 26 }, { nx + 10 * -f, ny + 24 }
+		if t < 1.5 then
+			return pz(o)
+		end
+		local snap = ez(sg(t, 1.5, 1.58))
+		o.head = { lrp(1, -9, snap), lrp(-12.6, -9, snap) }
+		o.lean = lrp(o.lean, -8, snap)
+		local J = pz(o)
+		local fall = ez(sg(t, 1.55, 1.95))
+		J = rotJ(J, c.x, c.y, f * PI / 2 * fall, 0, 0)
+		return lerpJ(J, lying(c.x + f * 8, c.y, f), ez(sg(t, 1.85, 2.05)))
+	end,
+	killer = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local raise = ez(sg(t, 0.55, 1.15))
+		local rec = math.max(0, 1 - (t - 1.5) * 6) * (t >= 1.5 and 1 or 0)
+		local lower = ez(sg(t, 2.1, 2.6))
+		local nx, ny = neckOf(o)
+		local sx, sy = nx, ny + 3
+		local hx, hy = c.x, c.y - 62 + 19 * ez(sg(t, 0.3, 0.8))
+		local aim = math.atan2(hy - sy, hx - sx)
+		local down = aW(f, 1.2)
+		local a = lrp(down, aim, raise * (1 - lower)) - f * rec * 0.5
+		o.hF = { sx + math.cos(a) * 25, sy + math.sin(a) * 25 }
+		o.hB = raise > 0.5 and { sx + math.cos(a) * 21, sy + math.sin(a) * 21 + 3 } or nil
+		o.lean = -rec * 3
+		local J = pz(o)
+		return J, { grip = { J[7].x, J[7].y }, aim = a }
+	end,
+	ev = {
+		{
+			1.5,
+			function(c)
+				local f = c.f
+				local hx, hy = c.x, c.y - 43
+				Fx.snd("shotBig", 0.8, 1.3)
+				Fx.light(hx - f * 40, hy, 22, "#ffd27a", 0.1, 6)
+				Fx.line(hx - f * 48, hy, hx + f * 900, hy + 40, "#fff2b0", 4, 0.12, 0.6)
+				impact(c, hx, hy, 18, "#ffd27a")
+				gush(c, hx, hy, f > 0 and 0.15 or PI - 0.15, 0.5, 40, 800)
+				c.hooks.wound(1, 0.5, 7)
+				c.hooks.splat(hx + f * 60, c.y)
+			end,
+		},
+		{
+			1.95,
+			function(c)
+				thud(c, c.x + c.f * 20)
+			end,
+		},
+	},
+	cam = function(self, c, t)
+		return c.x - c.f * 30, c.y - 46, 560
+	end,
+}
+
+-- suplex: grab them round the waist and throw them back over your head
+MOVES.suplex = {
+	victim = function(self, c, t)
+		local f = c.f
+		local kx = c.kx
+		if t < 0.8 then
+			return pz(vDazed(c, t))
+		end
+		local u = ez(sg(t, 0.8, 1.4))
+		local p0 = { c.x, c.y - 37 }
+		local p1 = { kx, c.y - 160 }
+		local p2 = { kx - f * 36, c.y - 64 }
+		local hx = (1 - u) ^ 2 * p0[1] + 2 * (1 - u) * u * p1[1] + u * u * p2[1]
+		local hy = (1 - u) ^ 2 * p0[2] + 2 * (1 - u) * u * p1[2] + u * u * p2[2]
+		local o = vDazed(c, t, { hB = { c.x + f * 10, c.y - 90 }, hF = { c.x - f * 6, c.y - 96 } })
+		local J = rotJ(pz(o), c.x, c.y - 37, -f * PI * u, hx - c.x, hy - (c.y - 37))
+		if t < 1.4 then
+			return J
+		end
+		return lerpJ(J, lying(kx - f * 50, c.y, -f), ez(sg(t, 1.45, 1.8)))
+	end,
+	killer = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local grab = ez(sg(t, 0.5, 0.8))
+		local arch = ez(sg(t, 0.8, 1.4)) * (1 - ez(sg(t, 2.0, 2.6)))
+		o.crouch = 8 * grab + 8 * arch
+		o.lean = -16 * arch
+		o.head = { -4 * arch, -13 }
+		local nx, ny = neckOf(o)
+		if grab > 0 and t < 1.5 then
+			local V = self:victim(c, t)
+			local tx, ty = V[3].x, V[3].y - 4
+			o.hF = { lrp(nx + 4 * f, tx, grab), lrp(ny + 25, ty, grab) }
+			o.hB = { lrp(nx - 3 * f, tx - f * 4, grab), lrp(ny + 25, ty + 4, grab) }
+		end
+		return pz(o)
+	end,
+	ev = {
+		{
+			0.8,
+			function(c)
+				Fx.snd("whoosh", 0.6, 1.2)
+			end,
+		},
+		{
+			1.4,
+			function(c)
+				local x = c.kx - c.f * 36
+				Fx.snd("crush", 0.6, 1.3)
+				Fx.snd("boom", 0.7, 0.7)
+				impact(c, x, c.y - 4, 26)
+				Fx.dust(x, c.y - 2, 18)
+				gush(c, x, c.y - 6, -PI / 2, 1.3, 30, 520)
+				c.hooks.wound(1, 0.5, 6)
+			end,
+		},
+	},
+	cam = function(self, c, t)
+		return (c.x + c.kx) / 2, c.y - 70, 560
+	end,
+}
+
+---------------------------------------------------------------- running one
+local cur = nil
+
+-- c: v, k, fin, x, y, f, kx0, ky0, mi, vCol, kHex, wlen, hooks {wound, flash, splat, done}
+function Cine.start(c)
+	local def = CM.LIST[c.mi] or CM.LIST[1]
+	c.def = def
+	c.move = MOVES[def.id]
+	c.kx = c.x - c.f * def.off
+	c.t = 0
+	c.evI = 1
+	cur = c
+	Fx.snd("slash", 0.6, 0.6)
+end
+
+function Cine.active()
+	return cur
+end
+
+function Cine.stop()
+	cur = nil
+end
+
+-- advances the cutscene; returns victim pose, killer pose, killer weapon pose, camera override
+function Cine.update(dt)
+	local c = cur
+	if not c then
+		return nil
+	end
+	c.t += dt
+	local t = math.min(c.t, c.def.dur)
+	local M = c.move
+	while M.ev[c.evI] and M.ev[c.evI][1] <= t do
+		M.ev[c.evI][2](c)
+		c.evI += 1
+	end
+	if M.tick then
+		M:tick(c, t, dt)
+	end
+	local V = M:victim(c, t)
+	local K, kw = M:killer(c, t)
+	local cx, cy, w = M:cam(c, t)
+	local out = math.clamp((c.def.dur - t) / 0.45, 0, 1)
+	if c.t >= c.def.dur then
+		cur = nil
+		c.hooks.done(V, c)
+		return nil
+	end
+	return V, K, kw, { x = cx, y = cy, w = lrp(1100, w, out), k = t < 0.3 and 7 or 4.5 }
+end
+
+return Cine
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Fighters</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11086,7 +12039,8 @@ function Fighters.new(parent, look)
 	end
 	for i = 2, 11 do
 		local b = Gfx.part("S", "#ffffff", self.folder)
-		local d = (i == 3 and SPINE or LIMB) * S
+		-- fists and feet a touch chunkier than the joints
+		local d = (i == 3 and SPINE or (i == 5 or i == 7) and 7.5 or (i == 9 or i == 11) and 7 or LIMB) * S
 		b.Size = Vector3.new(d, d, d)
 		self.balls[i] = b
 	end
@@ -11379,7 +12333,21 @@ function Fighters:draw(J, o)
 		return H.x + lx * c - ly * s, H.y + lx * s + ly * c
 	end
 	local ex, ey = headPt(4.5, -1.5)
-	put(self.eye, Gfx.cf(ex, ey, z + HEAD * S * 0.95, th))
+	if o.dead then
+		-- knocked out cold: X eyes
+		if not self.xA then
+			self.xA = Gfx.part("B", "#15151c", self.folder)
+			self.xB = Gfx.part("B", "#15151c", self.folder)
+			self.xA.Size = Vector3.new(7 * S, 1.8 * S, 0.1)
+			self.xB.Size = Vector3.new(7 * S, 1.8 * S, 0.1)
+		end
+		put(self.eye, HIDE)
+		local base = Gfx.cf(ex, ey, z + HEAD * S * 0.96, th)
+		put(self.xA, base * CFrame.Angles(0, 0, math.pi / 4))
+		put(self.xB, base * CFrame.Angles(0, 0, -math.pi / 4))
+	else
+		put(self.eye, Gfx.cf(ex, ey, z + HEAD * S * 0.95, th))
+	end
 	-- torso frame
 	local Nk, Hp = J[2], J[3]
 	local sx, sy = Hp.x - Nk.x, Hp.y - Nk.y
@@ -11495,7 +12463,7 @@ return Fighters
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Fx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11515,7 +12483,8 @@ local rand, pick, TAU = Core.rand, Core.pick, Core.TAU
 local HIDE = CFrame.new(0, -5000, 0)
 
 local Fx = {}
-Fx.gore = 2 -- 0 off, 1 normal, 2 extreme
+Fx.gore = 1 -- 0 off, 1 low, 2 medium, 3 high
+Fx.GOREK = { [0] = 0, 0.35, 0.75, 1.25 }
 Fx.volume = 1
 local folder = Gfx.folder("Fx")
 local decalFolder = Gfx.folder("Decals")
@@ -11735,7 +12704,7 @@ end
 local decals = {}
 local MAXDECALS = 260
 function Fx.splat(x, y, r, col, onWall)
-	if Fx.gore == 0 then
+	if (Fx.GOREK[Fx.gore] or 0) == 0 then
 		return
 	end
 	local p = Gfx.part("Y", "#000000", decalFolder)
@@ -11765,10 +12734,10 @@ end
 
 -- a spray of droplets in the victim's colour
 function Fx.blood(x, y, dx, dy, col, n, speed)
-	if Fx.gore == 0 then
+	if (Fx.GOREK[Fx.gore] or 0) == 0 then
 		return
 	end
-	n = math.floor(n * (Fx.gore == 2 and 1.4 or 0.7))
+	n = math.max(1, math.floor(n * (Fx.GOREK[Fx.gore] or 0.35)))
 	local dark = Gfx.darken(col, 0.25)
 	local base = math.atan2(dy, dx)
 	for _ = 1, n do
@@ -11795,18 +12764,21 @@ end
 -- dying bodies leave a slowly spreading pool under them
 Fx.pools = {}
 function Fx.pool(x, y, col)
-	if Fx.gore == 0 then
+	if (Fx.gore or 0) < 2 then
 		return
 	end
 	local p = Gfx.part("B", "#000000", decalFolder)
 	p.Color = Gfx.darken(col, 0.35)
 	p.Size = Vector3.new(4 * S, 2 * S, 1.4)
 	p.CFrame = CFrame.new(x * S, -(y - 0.8) * S, 0.05)
-	table.insert(Fx.pools, { p = p, x = x, y = y, w = 4, max = rand(40, 70) * (Fx.gore == 2 and 1.3 or 0.8) })
+	table.insert(Fx.pools, { p = p, x = x, y = y, w = 4, max = rand(40, 70) * (Fx.GOREK[Fx.gore] or 0.35) })
 	table.insert(decals, p)
 end
 
----------------------------------------------------------------- sounds (Roblox's built-in sound files)
+---------------------------------------------------------------- sounds
+-- The game's own synthesized sounds (roblox/sounds, uploaded when publishing) are used when their asset IDs
+-- exist; until then it falls back to Roblox's built-in files below.
+local OWN = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundIds"))
 local SND = {
 	jump = { "rbxasset://sounds/action_jump.mp3", 0.35 },
 	land = { "rbxasset://sounds/action_jump_land.mp3", 0.5 },
@@ -11838,6 +12810,15 @@ local SND = {
 	parry = { "rbxasset://sounds/unsheath.wav", 0.7, 1.6 },
 	coin = { "rbxasset://sounds/electronicpingshort.wav", 0.4, 1.5 },
 }
+SND.punchHeavy = SND.punchHeavy or { "rbxasset://sounds/swordlunge.wav", 0.7, 0.9 }
+SND.drop = SND.drop or { "rbxasset://sounds/electronicpingshort.wav", 0.4, 0.6 }
+SND.kc = SND.kc or { "rbxasset://sounds/Rocket whoosh 01.wav", 0.5, 0.4 }
+for name, d in SND do
+	if OWN[name] then
+		-- own sounds are mixed to the same level, so they share one volume curve
+		SND[name] = { OWN[name], math.min(1, d[2] * 1.3), 1 }
+	end
+end
 local sndPool = {}
 local sndFolder = Instance.new("Folder")
 sndFolder.Name = "RRSounds"
@@ -12379,7 +13360,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Gfx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12503,7 +13484,7 @@ return Gfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12578,18 +13559,12 @@ local function makeCard(idx)
 	sw.BorderSizePixel = 0
 	corner(sw, 4)
 	sw.Parent = f
-	local name = label(
-		f,
-		"",
-		14,
-		nil,
-		{
-			Position = UDim2.fromOffset(16, 3),
-			Size = UDim2.new(1, -46, 0, 18),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}
-	)
+	local name = label(f, "", 14, nil, {
+		Position = UDim2.fromOffset(16, 3),
+		Size = UDim2.new(1, -46, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
 	local score = label(
 		f,
 		"0",
@@ -13028,7 +14003,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Input</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13294,7 +14269,7 @@ return Input
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Items</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13569,7 +14544,255 @@ return Items
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="42">
+        <Item class="ModuleScript" referent="45">
+          <Properties>
+            <string name="Name">KillCam</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- The kill cam: when a shot or hit decides the round, the server holds the hit back and every screen rides it
+-- along its path into the victim: letterbox bars, a red REC dot, speed lines and a glowing slug.
+-- Also draws the letterbox and vignette for finisher cutscenes (KillCam.bars).
+local Players = game:GetService("Players")
+local Gfx = require(script.Parent.Gfx)
+local Fx = require(script.Parent.Fx)
+
+local S = Gfx.S
+local KC = {}
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "RRKillCam"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 8
+gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local function frame(props)
+	local f = Instance.new("Frame")
+	f.BorderSizePixel = 0
+	for k, v in props do
+		f[k] = v
+	end
+	f.Parent = props.Parent or gui
+	return f
+end
+
+-- vignette: four soft edges
+local vig = frame({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Name = "Vig" })
+for i, rot in { 0, 90, 180, 270 } do
+	local e = frame({ Parent = vig, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0 })
+	if i % 2 == 1 then
+		e.Size = UDim2.fromScale(1, 0.35)
+		e.Position = i == 1 and UDim2.fromScale(0, 0) or UDim2.fromScale(0, 0.65)
+	else
+		e.Size = UDim2.fromScale(0.3, 1)
+		e.Position = i == 2 and UDim2.fromScale(0.7, 0) or UDim2.fromScale(0, 0)
+	end
+	local g = Instance.new("UIGradient")
+	g.Rotation = rot + 90
+	g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+	g.Parent = e
+end
+local top = frame({ BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, 0) })
+local bot = frame({ BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, 0), AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
+local dot = frame({
+	Parent = top,
+	BackgroundColor3 = Color3.fromRGB(255, 60, 60),
+	Size = UDim2.fromOffset(12, 12),
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 26, 0.5, 0),
+})
+Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+local label = Instance.new("TextLabel")
+label.BackgroundTransparency = 1
+label.Font = Enum.Font.GothamBlack
+label.TextColor3 = Color3.new(1, 1, 1)
+label.TextSize = 20
+label.TextXAlignment = Enum.TextXAlignment.Left
+label.Text = "KILL CAM"
+label.Size = UDim2.fromOffset(300, 30)
+label.AnchorPoint = Vector2.new(0, 0.5)
+label.Position = UDim2.new(0, 46, 0.5, 0)
+label.Parent = top
+local barBg = frame({
+	Parent = top,
+	BackgroundColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 0.6,
+	Size = UDim2.fromOffset(200, 4),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -30, 0.5, 0),
+})
+local bar = frame({ Parent = barBg, BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(0, 1) })
+local sub = Instance.new("TextLabel")
+sub.BackgroundTransparency = 1
+sub.Font = Enum.Font.GothamBold
+sub.TextColor3 = Color3.new(1, 1, 1)
+sub.TextTransparency = 0.25
+sub.TextSize = 18
+sub.Size = UDim2.fromScale(1, 1)
+sub.Text = ""
+sub.Parent = bot
+local lines = {}
+for i = 1, 22 do
+	local l =
+		frame({ BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(100, 2) })
+	lines[i] = l
+end
+
+-- the slug and its glow live in the world
+local slug, core = nil, nil
+local function ensureSlug()
+	if slug then
+		return
+	end
+	slug = Gfx.part("S", "#ffe9a0", nil, Enum.Material.Neon)
+	core = Gfx.part("S", "#ffffff", nil, Enum.Material.Neon)
+	local L = Instance.new("PointLight")
+	L.Range = 14
+	L.Brightness = 4
+	L.Parent = slug
+end
+local HIDE = CFrame.new(0, -1e4, 0)
+
+local cur = nil
+local barsA, barsWant, vigTint = 0, 0, Color3.new(0, 0, 0)
+
+function KC.start(o)
+	-- o: path {{x,y}...}, dur, col, melee, victimName, killerName, killerCol
+	local P = o.path
+	local cum = { 0 }
+	for i = 2, #P do
+		cum[i] = cum[i - 1] + math.sqrt((P[i][1] - P[i - 1][1]) ^ 2 + (P[i][2] - P[i - 1][2]) ^ 2)
+	end
+	o.cum, o.total, o.t = cum, math.max(1, cum[#cum]), 0
+	cur = o
+	ensureSlug()
+	slug.Color = Gfx.col(o.col)
+	slug.PointLight.Color = slug.Color
+	sub.Text = (o.killerName or "") .. "  ›  " .. (o.victimName or "")
+	sub.TextColor3 = o.killerCol or Color3.new(1, 1, 1)
+	label.Text = "KILL CAM"
+	Fx.snd("kc", 1, 1)
+	Fx.snd("whoosh", 0.7, 0.9)
+end
+
+function KC.active()
+	return cur ~= nil
+end
+
+local function posAt(k)
+	local u = math.clamp(k.t / k.dur, 0, 1)
+	local s = (k.melee and u * u * (3 - 2 * u) or 1 - (1 - u) ^ 1.6) * k.total
+	local i = 2
+	while i < #k.cum and k.cum[i] < s do
+		i += 1
+	end
+	local a, b = k.path[i - 1], k.path[i]
+	local seg = math.max(0.001, k.cum[i] - k.cum[i - 1])
+	local f = math.clamp((s - k.cum[i - 1]) / seg, 0, 1)
+	return a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, math.atan2(b[2] - a[2], b[1] - a[1]), i, u
+end
+
+-- letterbox for cutscenes; tint is the vignette colour
+function KC.bars(on, tint)
+	barsWant = on and 1 or 0
+	vigTint = tint or Color3.new(0, 0, 0)
+end
+
+-- returns a camera override {x, y, w} while the kill cam runs
+function KC.update(dt)
+	local want = barsWant
+	local ov = nil
+	if cur then
+		local k = cur
+		k.t += dt
+		if k.t >= k.dur then
+			cur = nil
+			slug.CFrame, core.CFrame = HIDE, HIDE
+			Fx.snd("punch", 0.6, 1)
+		else
+			want = 1
+			local x, y, ang, i, u = posAt(k)
+			-- the trail behind it
+			local P = k.path
+			local px, py = P[1][1], P[1][2]
+			for j = 2, i - 1 do
+				Fx.line(px, py, P[j][1], P[j][2], k.col, 7, 0.03, 0.4)
+				Fx.line(px, py, P[j][1], P[j][2], "#ffffff", 2.5, 0.03, 0.45)
+				px, py = P[j][1], P[j][2]
+			end
+			Fx.line(px, py, x, y, k.col, 7, 0.03, 0.4)
+			Fx.line(px, py, x, y, "#ffffff", 2.5, 0.03, 0.45)
+			if k.melee then
+				slug.Size = Vector3.new(44 * S, 9 * S, 9 * S)
+				core.Size = Vector3.new(20 * S, 4 * S, 4 * S)
+			else
+				slug.Size = Vector3.new(26 * S, 8 * S, 8 * S)
+				core.Size = Vector3.new(11 * S, 4 * S, 4 * S)
+			end
+			slug.CFrame = Gfx.cf(x, y, 0.6, ang)
+			core.CFrame = Gfx.cf(x + math.cos(ang) * 4, y + math.sin(ang) * 4, 0.7, ang)
+			if math.random() < 0.5 then
+				Fx.part(
+					x,
+					y,
+					-math.cos(ang) * 120 + math.random(-30, 30),
+					-math.sin(ang) * 120 + math.random(-30, 30),
+					0.25,
+					2,
+					k.col,
+					{ kind = "ball", g = 0 }
+				)
+			end
+			bar.Size = UDim2.fromScale(u, 1)
+			dot.Visible = math.floor(os.clock() * 3) % 2 == 0
+			-- speed lines streaming past
+			local vp = workspace.CurrentCamera.ViewportSize
+			local m = math.min(vp.X, vp.Y)
+			for _, l in lines do
+				local a = ang + math.pi + (math.random() - 0.5) * 1.4
+				local d0 = m * (0.32 + math.random() * 0.2)
+				local len = 90 + math.random() * 200
+				local d = d0 + len / 2
+				l.Position = UDim2.fromOffset(vp.X / 2 + math.cos(a) * d, vp.Y / 2 + math.sin(a) * d)
+				l.Size = UDim2.fromOffset(len, 2)
+				l.Rotation = math.deg(a)
+				l.BackgroundTransparency = 0.78
+			end
+			-- close in near the end
+			local w = 620 - 140 * u
+			ov = { x = x, y = y, w = w, k = 14 }
+		end
+	end
+	if not cur then
+		for _, l in lines do
+			l.BackgroundTransparency = 1
+		end
+	end
+	local rate = want > barsA and 6 or 3
+	barsA = math.clamp(barsA + (want - barsA) * math.min(1, dt * rate * 2), 0, 1)
+	if want == 0 and barsA < 0.01 then
+		barsA = 0
+	end
+	top.Size = UDim2.fromScale(1, 0.11 * barsA)
+	bot.Size = UDim2.fromScale(1, 0.11 * barsA)
+	label.Visible = cur ~= nil
+	barBg.Visible = cur ~= nil
+	dot.Visible = dot.Visible and cur ~= nil
+	sub.Visible = cur ~= nil
+	for _, e in vig:GetChildren() do
+		if e:IsA("Frame") then
+			e.BackgroundColor3 = vigTint
+			e.BackgroundTransparency = 1 - (0.14 + 0.41 * barsA) -- always a faint cinematic edge
+		end
+	end
+	vig.Visible = true
+	return ov
+end
+
+return KC
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="46">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13605,6 +14828,10 @@ local Hud = require(script.Parent.Hud)
 local Menu = require(script.Parent.Menu)
 local MainMenu = require(script.Parent.MainMenu)
 local BossView = require(script.Parent.BossView)
+local KillCam = require(script.Parent.KillCam)
+local Cine = require(script.Parent.Cine)
+local CineMoves = require(Shared.Sim.CineMoves)
+local WEAPONS = require(Shared.Data.Weapons)
 
 local rand, pick, lerp, hypot, angDiff, STEP = Core.rand, Core.pick, Core.lerp, Core.hypot, Core.angDiff, Core.STEP
 
@@ -13639,7 +14866,7 @@ local SnapR, EvR, InR, ReqR, ProfR, RosterR, ToastR, PingR =
 	NetF:WaitForChild("Ping")
 
 local RoomR = NetF:WaitForChild("Room")
-local DELAY = 0.1 -- how far behind the server the other fighters are shown (smooth even with jitter)
+local DELAY = 0.075 -- how far behind the server the other fighters are shown (smooth even with jitter)
 local corpseFolder = Gfx.folder("Corpses")
 local fighterFolder = Gfx.folder("Fighters")
 
@@ -13662,6 +14889,8 @@ local ping = 0.1
 local seq = 0
 local lastCount = nil
 local lastState = nil
+local pendingCine = nil
+local startCine
 
 ---------------------------------------------------------------- helpers
 local function lookOf(r)
@@ -13733,6 +14962,13 @@ local function loadMap(id, serial)
 	local def = World.mapById(id)
 	if not def then
 		return
+	end
+	local cc = Cine.active()
+	if cc then
+		Cine.stop()
+		if cc.view then
+			cc.view:destroy()
+		end
 	end
 	G.map = World.loadMap(def)
 	G.props = {}
@@ -13968,9 +15204,16 @@ local function predictMe(p, dt, inp)
 		meState.alive = false
 		return
 	end
+	if meState.serial ~= G.mapSerial then
+		-- new stage: never carry an old position onto it
+		meState.serial = G.mapSerial
+		meState.alive = false
+	end
 	if not me.alive or not meState.alive then
 		me:reset(src.x, src.y, src.face)
 		me.kb = src.kb
+		me.vx, me.vy = src.vx, src.vy
+		me.limp, me.muscle = src.limp, src.muscle
 		me.pts = nil
 		me:computePose(0)
 		for i = 1, 11 do
@@ -14010,6 +15253,7 @@ local function predictMe(p, dt, inp)
 	local n = 0
 	local ammo0 = me.ammo
 	while meState.acc >= STEP and n < 12 do
+		meState.px, meState.py = me.x, me.y
 		me:update(STEP)
 		meState.acc -= STEP
 		n += 1
@@ -14021,6 +15265,13 @@ local function predictMe(p, dt, inp)
 		localMuzzle = me.weapon
 	end
 	me:computePose(dt)
+	-- draw between the last two fixed steps, so high refresh-rate screens don't stutter
+	local a = math.clamp(meState.acc / STEP, 0, 1)
+	local dx, dy = me.x - (meState.px or me.x), me.y - (meState.py or me.y)
+	if math.abs(dx) + math.abs(dy) > 60 then
+		dx, dy = 0, 0
+	end
+	me.rdx, me.rdy = dx * (a - 1), dy * (a - 1)
 end
 
 ---------------------------------------------------------------- effects from server events
@@ -14059,6 +15310,17 @@ local function corpseFrom(idx, kx, ky, flags)
 		burnt = bit32.band(flags, 2) ~= 0,
 		frozen = bit32.band(flags, 4) ~= 0,
 	}
+	rag.onImpact = function(fx, fy, speed)
+		if c.cine then
+			return
+		end
+		local k = math.clamp(speed / 900, 0.2, 1)
+		Fx.dust(fx, fy, math.floor(3 + 6 * k))
+		Fx.snd("crush", rand(1.3, 1.6), 0.25 + 0.4 * k)
+		if Fx.gore >= 1 and not c.burnt and not c.frozen and speed > 420 then
+			Fx.blood(fx, fy - 4, rand(-0.4, 0.4), -1, c.col, 4 * k, 220)
+		end
+	end
 	table.insert(corpses, c)
 	if #corpses > 14 then
 		local o = table.remove(corpses, 1)
@@ -14132,6 +15394,7 @@ E.zap = function(...)
 end
 E.boom = function(x, y, R)
 	Fx.boom(x, y, R)
+	View.zoomPunch(0.035)
 	for _, c in corpses do
 		c.rag:impulse(x, y, R, 14)
 	end
@@ -14149,7 +15412,8 @@ E.punch = function(hx, hy, a, heavy)
 	end
 	Fx.ring(hx, hy, heavy == 1 and 46 or 28, "#ffffff", 0.18, heavy == 1 and 6 or 4)
 	Fx.sparks(hx, hy, a, 0.7, heavy == 1 and 10 or 5, "#ffffff", 200, 700, 0.15)
-	Fx.snd("punch", heavy == 1 and 0.8 or 1.1)
+	Fx.snd(heavy == 1 and "punchHeavy" or "punch", heavy == 1 and 1 or 1.1)
+	View.zoomPunch(heavy == 1 and 0.025 or 0.01)
 end
 E.swipe = function(idx, k, dx, dy)
 	local s = (idx == myIdx and me) or sims[idx]
@@ -14254,6 +15518,133 @@ E.finisher = function(victimIdx, killerIdx, finIdx)
 		View.cam.focus = { x = x, y = y }
 		View.cam.focusT = 1.6
 	end
+end
+local function parsePath(str)
+	local P = {}
+	for a, b in string.gmatch(str, "(-?%d+),(-?%d+)") do
+		table.insert(P, { tonumber(a), tonumber(b) })
+	end
+	return P
+end
+E.kc = function(vIdx, kIdx, melee, col, dur, pathStr)
+	local P = parsePath(pathStr or "")
+	if #P < 2 then
+		return
+	end
+	local kr, vr = rosterBy[kIdx], rosterBy[vIdx]
+	KillCam.start({
+		path = P,
+		dur = dur,
+		col = col,
+		melee = melee,
+		killerName = kr and kr.name or "",
+		victimName = vr and vr.name or "",
+		killerCol = kr and Gfx.col(kr.colorHex) or nil,
+	})
+end
+startCine = function(a)
+	local vIdx, kIdx, fin, x, y, f, kx0, ky0, mi, wid = table.unpack(a)
+	-- the victim's ragdoll is taken over by the cutscene and handed back at the end
+	local view, col = nil, colorOf(vIdx)
+	for i = #corpses, 1, -1 do
+		local c = corpses[i]
+		if c.idx == vIdx then
+			view, col = c.view, c.col
+			table.remove(corpses, i)
+			break
+		end
+	end
+	if not view then
+		local r = rosterBy[vIdx]
+		view = Fighters.new(corpseFolder, r and lookOf(r) or {})
+	end
+	local kView = views[kIdx]
+	local wdef = nil
+	for _, w in WEAPONS do
+		if w.id == wid then
+			wdef = w
+		end
+	end
+	if kView and wdef then
+		kView:setWeapon(wdef)
+	end
+	local finDef = Cos.FINISHERS[fin]
+	Cine.start({
+		v = vIdx,
+		k = kIdx,
+		fin = fin,
+		x = x,
+		y = y,
+		f = f,
+		kx0 = kx0,
+		ky0 = ky0,
+		mi = mi,
+		view = view,
+		vCol = col,
+		kHex = rosterBy[kIdx] and rosterBy[kIdx].colorHex or "#ffffff",
+		wlen = wdef and wdef.len or 46,
+		hooks = {
+			wound = function(bone, tt, r)
+				if Fx.gore > 0 then
+					view:addWound(bone, tt, r)
+				end
+			end,
+			flash = function(c, a2)
+				Hud.flash(Gfx.col(c), a2)
+			end,
+			splat = function(sx, sy)
+				if Fx.gore > 0 then
+					Fx.splat(sx, sy, 16, col)
+				end
+			end,
+			done = function(V, c)
+				-- back to a normal ragdoll, lying where the move left it
+				local s = (vIdx == myIdx and me) or sims[vIdx]
+				if s then
+					s.joints = V
+					s.vx, s.vy = 0, 0
+					local cp = corpseFrom(vIdx, 0, 0, 0)
+					if cp then
+						for i = 1, 11 do
+							cp.rag.pts[i] = { x = V[i].x, y = V[i].y, px = V[i].x, py = V[i].y }
+						end
+						cp.face = -c.f
+						cp.view:destroy()
+						cp.view = view
+					else
+						view:destroy()
+					end
+				else
+					view:destroy()
+				end
+				local mv = CineMoves.LIST[mi]
+				if finDef and fin > 1 then
+					Fx.finisher(finDef.n, x, y - 46, col, Gfx.col(c.kHex))
+				end
+				Hud.banner(mv and mv.name or "FINISHED", c.kHex)
+				Fx.snd("win", 0.7, 0.6)
+			end,
+		},
+	})
+end
+E.cine = function(...)
+	local a = { ... }
+	if KillCam.active() then
+		pendingCine = a
+	else
+		startCine(a)
+	end
+end
+E.drop = function(x, gy, wid)
+	-- a light beam marks where a weapon is about to land
+	if not G.map then
+		return
+	end
+	Fx.line(x, -200, x, gy, "#fff3c4", 26, 1.1, -0.3)
+	Fx.line(x, -200, x, gy, "#ffffff", 6, 1.1, -0.25)
+	Fx.ring(x, gy - 2, 60, "#ffe9a0", 0.9, 4)
+	Fx.light(x, gy - 30, 18, "#ffe9a0", 1, 3)
+	Fx.snd("drop", 1, 0.7)
 end
 E.killcam = function(x, y)
 	Hud.flash(Color3.new(1, 1, 1), 0.22)
@@ -14361,7 +15752,7 @@ local function applySettings(st)
 	if not st then
 		return
 	end
-	Fx.gore = st.gore or 2
+	Fx.gore = st.gore or 1
 	View.shakeMul = st.shake or 1
 	Fx.volume = st.sound or 1
 end
@@ -14538,7 +15929,21 @@ local function drawFighter(idx, s, v, t, dt)
 		o.tint = Color3.new(1, 1, 1)
 	end
 	v:setAlpha(s.spawnInv > 0 and (math.floor(t * 14) % 2 == 0 and 0.5 or 0.1) or 0)
-	v:draw(s.joints, o)
+	local J = s.joints
+	if idx == myIdx and me and ((me.rdx or 0) ~= 0 or (me.rdy or 0) ~= 0) then
+		J = {}
+		for i, q in s.joints do
+			J[i] = { x = q.x + me.rdx, y = q.y + me.rdy }
+		end
+		if o.grip then
+			o.grip = { o.grip[1] + me.rdx, o.grip[2] + me.rdy }
+		end
+		if o.blade then
+			local b = o.blade
+			o.blade = { b[1] + me.rdx, b[2] + me.rdy, b[3] + me.rdx, b[4] + me.rdy, b[5] }
+		end
+	end
+	v:draw(J, o)
 	if s.burn > 0 and math.random() < 0.5 then
 		Fx.fire(s.x + rand(-10, 10), s.y - rand(10, 60), 1)
 	end
@@ -14593,7 +15998,7 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		m.t = W.mt - dt
 		m.ht = W.ht
 		pcall(World.updateMap, dt)
-		for _, ps in W.plats do
+		for _, ps in (latest and latest.serial == G.mapSerial and latest.plats or W.plats) do
 			local s = m.plats[ps.i]
 			if s then
 				s.dx, s.dy = ps.x - s.x, ps.y - s.y
@@ -14626,7 +16031,10 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		end
 		for idx, p in W.players do
 			if idx == myIdx then
-				predictMe(p, dt * (W.mode == "sandbox" and (W.ts or 1) or 1), inp)
+				local cc = Cine.active()
+				if not (KillCam.active() or (cc and cc.k == myIdx)) then
+					predictMe(p, dt * (W.mode == "sandbox" and (W.ts or 1) or 1), inp)
+				end
 				sims[idx] = me
 				if me.alive then
 					table.insert(plist, me)
@@ -14677,6 +16085,31 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			BossView.draw(nil)
 			Hud.boss(nil)
 		end
+		-- cutscenes take the camera
+		-- (guarded: a cutscene bug must never stop the frame loop)
+		local okK, kcView = pcall(KillCam.update, dt)
+		if not okK then
+			warn("killcam: " .. tostring(kcView))
+			kcView = nil
+		end
+		if not KillCam.active() and pendingCine then
+			local pc = pendingCine
+			pendingCine = nil
+			pcall(startCine, pc)
+		end
+		local okC, cV, cK, cW, cCam = pcall(Cine.update, dt)
+		if not okC then
+			warn("finisher: " .. tostring(cV))
+			local bad = Cine.active()
+			Cine.stop()
+			if bad and bad.view then
+				bad.view:destroy()
+			end
+			cV, cK, cW, cCam = nil, nil, nil, nil
+		end
+		local cc = Cine.active()
+		KillCam.bars(cc ~= nil, cc and Gfx.darken(cc.vCol, 0.75) or nil)
+		View.override = kcView or cCam
 		-- draw
 		View.updateCamera(dt, camList)
 		View.update(dt)
@@ -14684,8 +16117,20 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		for idx, s in sims do
 			local v = viewFor(idx)
 			if v then
-				drawFighter(idx, s, v, t, dt)
+				if cc and cK and cc.k == idx then
+					local o = { face = cc.f, t = t, z = 0.06 }
+					if cW then
+						o.blade, o.grip, o.aim = cW.blade, cW.grip, cW.aim
+					end
+					v:setAlpha(0)
+					v:draw(cK, o)
+				else
+					drawFighter(idx, s, v, t, dt)
+				end
 			end
+		end
+		if cc and cV and cc.view then
+			cc.view:draw(cV, { face = -cc.f, t = t, z = 0, dead = cc.t > (cc.move.land or 0.95) })
 		end
 		if dripT <= 0 then
 			dripT = 0.12
@@ -14698,10 +16143,13 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			for k = 1, 11 do
 				J[k] = c.rag.pts[k]
 			end
-			c.view:draw(
-				J,
-				{ face = c.face, t = t, z = -0.05, tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil) }
-			)
+			c.view:draw(J, {
+				face = c.face,
+				t = t,
+				z = -0.05,
+				dead = true,
+				tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil),
+			})
 			if not c.pooled and c.t > 0.8 and c.rag.asleep ~= false then
 				local hip = c.rag.pts[3]
 				local s = World.solidAt(hip.x, hip.y + 14, true)
@@ -14757,7 +16205,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">MainMenu</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -15046,16 +16494,13 @@ local _ = foot
 
 ---------------------------------------------------------------- PANELS (modal windows over the menu)
 local shade = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, Visible = false, ZIndex = 20 })
-local panel = frame(
-	shade,
-	{
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(0.8, 0, 0.8, 0),
-		BackgroundColor3 = Color3.fromRGB(16, 15, 26),
-		ZIndex = 21,
-	}
-)
+local panel = frame(shade, {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.new(0.8, 0, 0.8, 0),
+	BackgroundColor3 = Color3.fromRGB(16, 15, 26),
+	ZIndex = 21,
+})
 corner(panel, 12)
 stroke(panel, Color3.fromRGB(90, 90, 140), 2)
 do
@@ -15070,20 +16515,14 @@ local pTitle = label(
 	WHITE,
 	{ Position = UDim2.fromOffset(20, 10), Size = UDim2.new(1, -90, 0, 36), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 }
 )
-local pHint = label(
-	panel,
-	"",
-	14,
-	Color3.fromRGB(190, 190, 210),
-	{
-		Position = UDim2.fromOffset(20, 46),
-		Size = UDim2.new(1, -40, 0, 18),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = FONT2,
-		ZIndex = 22,
-		TextWrapped = true,
-	}
-)
+local pHint = label(panel, "", 14, Color3.fromRGB(190, 190, 210), {
+	Position = UDim2.fromOffset(20, 46),
+	Size = UDim2.new(1, -40, 0, 18),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = FONT2,
+	ZIndex = 22,
+	TextWrapped = true,
+})
 local pBody = frame(panel, { BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 72), Size = UDim2.new(1, -32, 1, -88), ZIndex = 22 })
 local pClose = button(panel, "✕", "red", UDim2.fromOffset(40, 36), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), ZIndex = 23 })
 local panelKind = nil
@@ -15160,19 +16599,13 @@ local function roomsPanel()
 		for i, r in rooms do
 			local f = frame(sf, { Size = UDim2.new(1, -12, 0, 54), BackgroundColor3 = Color3.fromRGB(30, 30, 46), LayoutOrder = i, ZIndex = 22 })
 			corner(f, 8)
-			label(
-				f,
-				tostring(r.name or "Room"),
-				20,
-				WHITE,
-				{
-					Position = UDim2.fromOffset(14, 4),
-					Size = UDim2.new(0.5, 0, 0, 26),
-					TextXAlignment = Enum.TextXAlignment.Left,
-					ZIndex = 23,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-				}
-			)
+			label(f, tostring(r.name or "Room"), 20, WHITE, {
+				Position = UDim2.fromOffset(14, 4),
+				Size = UDim2.new(0.5, 0, 0, 26),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 23,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
 			label(
 				f,
 				tostring(r.mode or "") .. " · CODE " .. tostring(r.code or ""),
@@ -15279,20 +16712,14 @@ local function weaponsPanel()
 		b.ZIndex = 22
 		corner(b, 8)
 		stroke(b, isOff and Color3.fromRGB(120, 50, 60) or Color3.fromRGB(80, 90, 130), 2, 0.2)
-		label(
-			b,
-			string.upper(w.name),
-			15,
-			isOff and Color3.fromRGB(130, 120, 130) or WHITE,
-			{
-				Position = UDim2.fromOffset(10, 6),
-				Size = UDim2.new(1, -20, 0, 20),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				ZIndex = 23,
-				TextScaled = false,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(b, string.upper(w.name), 15, isOff and Color3.fromRGB(130, 120, 130) or WHITE, {
+			Position = UDim2.fromOffset(10, 6),
+			Size = UDim2.new(1, -20, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 23,
+			TextScaled = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 		local kind = w.kind == "melee" and "MELEE" or string.upper(w.cat or w.kind or "")
 		label(
 			b,
@@ -15347,33 +16774,21 @@ local function stagesPanel()
 		corner(b, 8)
 		stroke(b, isOff and Color3.fromRGB(120, 50, 60) or Color3.fromRGB(80, 90, 130), 2, 0.2)
 		local tagT = m.boss and "BOSS" or m.tagOnly and "TAG" or m.cage and "CAGE" or m.liminal and "LIMINAL" or ""
-		label(
-			b,
-			string.upper(m.name or m.id),
-			15,
-			isOff and Color3.fromRGB(130, 120, 130) or WHITE,
-			{
-				Position = UDim2.fromOffset(10, 6),
-				Size = UDim2.new(1, -20, 0, 20),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				ZIndex = 23,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
-		label(
-			b,
-			string.upper(m.gim or ""),
-			11,
-			Color3.fromRGB(180, 180, 200),
-			{
-				Position = UDim2.fromOffset(10, 28),
-				Size = UDim2.new(1, -20, 0, 16),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = FONT2,
-				ZIndex = 23,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(b, string.upper(m.name or m.id), 15, isOff and Color3.fromRGB(130, 120, 130) or WHITE, {
+			Position = UDim2.fromOffset(10, 6),
+			Size = UDim2.new(1, -20, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 23,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		label(b, string.upper(m.gim or ""), 11, Color3.fromRGB(180, 180, 200), {
+			Position = UDim2.fromOffset(10, 28),
+			Size = UDim2.new(1, -20, 0, 16),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = FONT2,
+			ZIndex = 23,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 		label(
 			b,
 			(isOff and "OFF" or "ON") .. (tagT ~= "" and ("  ·  " .. tagT) or ""),
@@ -15410,20 +16825,14 @@ BOSS FIGHT: everyone teams up against The Warden. Clear a level and it comes bac
 local function controlsPanel()
 	openPanel("controls", "CONTROLS", "")
 	local sf = scroller(pBody)
-	label(
-		sf,
-		CONTROLS,
-		16,
-		Color3.fromRGB(220, 220, 235),
-		{
-			Size = UDim2.new(1, -16, 0, 470),
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			Font = FONT2,
-			ZIndex = 23,
-		}
-	)
+	label(sf, CONTROLS, 16, Color3.fromRGB(220, 220, 235), {
+		Size = UDim2.new(1, -16, 0, 470),
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Font = FONT2,
+		ZIndex = 23,
+	})
 end
 
 -------- host settings
@@ -15683,18 +17092,15 @@ function MM.matchOver(name, colHex, isMe)
 end
 
 ---------------------------------------------------------------- SANDBOX TOOLBAR
-local sbx = frame(
-	gui,
-	{
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.fromOffset(980, 46),
-		BackgroundColor3 = Color3.fromRGB(14, 14, 24),
-		BackgroundTransparency = 0.2,
-		Visible = false,
-		ZIndex = 4,
-	}
-)
+local sbx = frame(gui, {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -12),
+	Size = UDim2.fromOffset(980, 46),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 24),
+	BackgroundTransparency = 0.2,
+	Visible = false,
+	ZIndex = 4,
+})
 corner(sbx, 10)
 do
 	local l = list(sbx, 6, Enum.FillDirection.Horizontal)
@@ -15739,7 +17145,7 @@ end)
 sb("SPAWN", 64, function()
 	ask("sbx", "give", SBX_LIST[sbxW].id)
 end)
-sb("CRATE", 64, function()
+sb("DROP", 64, function()
 	ask("sbx", "crate", SBX_LIST[sbxW].id)
 end)
 sb("NEXT STAGE", 96, function()
@@ -15849,7 +17255,7 @@ return MM
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16214,21 +17620,15 @@ local function robuxTab()
 		st.Thickness = 2
 		st.Parent = f
 		label(f, name, 20, col, { Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 26), TextXAlignment = Enum.TextXAlignment.Left })
-		label(
-			f,
-			desc,
-			13,
-			Color3.fromRGB(210, 210, 225),
-			{
-				Position = UDim2.fromOffset(10, 34),
-				Size = UDim2.new(1, -20, 0, 66),
-				TextWrapped = true,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Font = Enum.Font.GothamMedium,
-				TextStrokeTransparency = 1,
-			}
-		)
+		label(f, desc, 13, Color3.fromRGB(210, 210, 225), {
+			Position = UDim2.fromOffset(10, 34),
+			Size = UDim2.new(1, -20, 0, 66),
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Font = Enum.Font.GothamMedium,
+			TextStrokeTransparency = 1,
+		})
 		local b = button(
 			f,
 			owned and "OWNED ✓" or ("  " .. robux .. " Robux"),
@@ -16435,7 +17835,7 @@ end
 ---------------------------------------------------------------- settings and controls
 local function settingsTab()
 	local P = Menu.profile
-	local st = P and P.settings or { gore = 2, shake = 1, sound = 1, music = 1 }
+	local st = P and P.settings or { gore = 1, shake = 1, sound = 1, music = 1 }
 	local l = Instance.new("UIListLayout")
 	l.Padding = UDim.new(0, 10)
 	l.SortOrder = Enum.SortOrder.LayoutOrder
@@ -16462,7 +17862,7 @@ local function settingsTab()
 			end)
 		end
 	end
-	choice(1, "Blood", "gore", { { "Off", 0 }, { "Normal", 1 }, { "Extreme", 2 } })
+	choice(1, "Blood", "gore", { { "Off", 0 }, { "Low", 1 }, { "Medium", 2 }, { "High", 3 } })
 	choice(2, "Screen shake", "shake", { { "Off", 0 }, { "Some", 0.5 }, { "Full", 1 } })
 	choice(3, "Sound", "sound", { { "Off", 0 }, { "Quiet", 0.5 }, { "On", 1 } })
 	local help = [[CONTROLS
@@ -16473,20 +17873,14 @@ Aim with the mouse when holding a gun. Gamepad: left stick move, right stick aim
 
 Last one standing wins the round. Knock people off the map, into lava, saws and lasers.
 Blood is always the colour of the fighter it came from.]]
-	label(
-		body,
-		help,
-		14,
-		Color3.fromRGB(210, 210, 225),
-		{
-			Size = UDim2.new(1, 0, 0, 200),
-			LayoutOrder = 4,
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			Font = Enum.Font.GothamMedium,
-		}
-	)
+	label(body, help, 14, Color3.fromRGB(210, 210, 225), {
+		Size = UDim2.new(1, 0, 0, 200),
+		LayoutOrder = 4,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Font = Enum.Font.GothamMedium,
+	})
 end
 
 ---------------------------------------------------------------- open / close / refresh
@@ -16573,7 +17967,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">View</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16595,7 +17989,12 @@ local View = {}
 local cam = workspace.CurrentCamera
 local stage = Gfx.folder("Stage")
 local sky = Gfx.folder("Sky")
-View.cam = { x = 900, y = 500, w = 1800, shake = 0, trauma = 0, zoomTo = nil, focus = nil, focusT = 0 }
+View.cam = { x = 900, y = 500, w = 1800, shake = 0, trauma = 0, zoomTo = nil, focus = nil, focusT = 0, punch = 0 }
+
+-- a quick zoom-in kick on big hits (decays on its own)
+function View.zoomPunch(k)
+	View.cam.punch = math.min(0.08, View.cam.punch + k)
+end
 
 ---------------------------------------------------------------- palettes
 local STYLE = {
@@ -16682,22 +18081,41 @@ function View.updateCamera(dt, fighters)
 	local hw, hh = w / 2, w / aspect / 2
 	cx = (m.W + 240) > hw * 2 and math.clamp(cx, -120 + hw, m.W + 120 - hw) or m.W / 2
 	cy = (m.H + 200) > hh * 2 and math.clamp(cy, -100 + hh, m.H + 100 - hh) or m.H / 2
+	local O = View.override -- kill cam / finisher close-ups
+	if O then
+		cx, cy, w = O.x, O.y, O.w
+	end
 	if View.menuMode then
 		-- behind the main menu: slide the fight to the right of the menu column
 		cx -= hw * 0.32
 	end
-	local k = 1 - math.exp(-dt * (View.snap and 60 or 4))
+	local k = 1 - math.exp(-dt * (View.snap and 60 or (O and O.k) or 4))
 	View.snap = false
 	C.x = Core.lerp(C.x, cx, k)
 	C.y = Core.lerp(C.y, cy, k)
 	C.w = Core.lerp(C.w, w, k)
 	C.trauma = math.max(0, C.trauma - dt * 1.7)
+	C.punch = C.punch * math.exp(-dt * 9)
+	local wDraw = C.w * (1 - C.punch)
 	local sh = C.trauma * C.trauma * 22
 	local ox, oy = (math.noise(os.clock() * 25, 1) * 2) * sh, (math.noise(os.clock() * 25, 7) * 2) * sh
-	local hS = C.w / aspect * S
+	local hS = wDraw / aspect * S
 	local dist = (hS / 2) / math.tan(math.rad(FOV / 2))
 	C.dist = dist
 	cam.CFrame = CFrame.new((C.x + ox) * S, -(C.y + oy) * S, dist)
+	-- the fight stays sharp, the scenery behind it goes soft (only the background layers sit far back)
+	if not View.dof then
+		local L = game:GetService("Lighting")
+		local d = L:FindFirstChild("RRDepth") or Instance.new("DepthOfFieldEffect")
+		d.Name = "RRDepth"
+		d.NearIntensity = 0
+		d.FarIntensity = 0.28
+		d.Parent = L
+		View.dof = d
+	end
+	View.dof.FocusDistance = dist
+	View.dof.InFocusRadius = 30
+	View.dof.FarIntensity = View.override and 0.55 or 0.28
 	cam.Focus = CFrame.new(C.x * S, -C.y * S, 0)
 	View.updateSky(aspect)
 end
@@ -17218,7 +18636,7 @@ return View
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Weapons</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -17353,7 +18771,7 @@ return Weapons
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="47">
+  <Item class="Workspace" referent="51">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>

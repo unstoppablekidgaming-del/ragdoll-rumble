@@ -7,6 +7,7 @@ local Player = require(script.Parent.Player)
 local Combat = require(script.Parent.Combat)
 local AI = require(script.Parent.AI)
 local Boss = require(script.Parent.Boss)
+local CineMoves = require(script.Parent.CineMoves)
 
 local G, F, ev = Core.G, Core.F, Core.ev
 local STEP = Core.STEP
@@ -277,7 +278,10 @@ function Game.spawnPoints(n)
 		local bb = sp[k % base + 1]
 		local off = (k // base + 1) * 70 * (k % 2 == 1 and -1 or 1)
 		k += 1
-		table.insert(sp, World.safeSpawn(bb[1] + off, bb[2], sp) or World.safeSpawn(bb[1] - off, bb[2], sp) or { bb[1] + off * 0.4, bb[2] })
+		table.insert(
+			sp,
+			World.safeSpawn(bb[1] + off, bb[2], sp) or World.safeSpawn(bb[1] - off, bb[2], sp) or World.safeSpawn(bb[1], bb[2], {}) or { bb[1], bb[2] }
+		)
 	end
 	return sp
 end
@@ -297,6 +301,7 @@ function Game.resetWorld(def)
 		table.insert(G.props, p)
 	end
 	G.slow, G.timeScale, G.hitstop, G.roundOver = 0, 1, 0, 0
+	G.kc, G.cine = nil, nil
 	G.crateT = 1.2
 	G.tag = nil
 	G.boss = nil
@@ -647,8 +652,16 @@ end
 -- a real player's own machine runs their movement; follow it unless the server knocked them since
 function Game.applyNetPos(p)
 	local n = p.netPos
-	if n.kb ~= p.kb or p.ledge then
+	if n.kb ~= p.kb or p.ledge or p.cineLock then
 		return
+	end
+	-- after a spawn or a knock, wait until the player's screen has caught up with where the server put them
+	if p.syncKb ~= p.kb then
+		if hypot(n.x - p.x, n.y - p.y) < 120 then
+			p.syncKb = p.kb
+		else
+			return
+		end
 	end
 	local lead = math.min(0.15, (n.ping or 0) / 2)
 	local tx, ty = n.x + n.vx * lead, n.y + n.vy * lead
@@ -680,7 +693,17 @@ function Game.frame(rdt, inputFor)
 			p:poll(inputFor and inputFor(p) or nil)
 		end
 	end
-	if G.hitstop > 0 then
+	if G.kc then
+		-- kill cam: the world holds still while every screen rides the shot in, then the hit lands
+		local k = G.kc
+		k.t += rdt
+		if k.t >= k.dur or not k.victim.alive then
+			G.kc = nil
+			if k.victim.alive then
+				k.apply()
+			end
+		end
+	elseif G.hitstop > 0 then
 		G.hitstop -= rdt
 	else
 		if G.slow > 0 then
@@ -701,6 +724,7 @@ function Game.frame(rdt, inputFor)
 			acc = 0
 		end
 	end
+	Game.cineStep(rdt)
 	-- round flow (real time)
 	local alive = 0
 	for _, p in G.players do
@@ -725,6 +749,9 @@ function Game.frame(rdt, inputFor)
 		-- no rounds in the sandbox
 	elseif G.state == "play" and G.mode ~= "tag" and alive <= (fighters >= 2 and 1 or 0) then
 		G.roundOver += rdt
+		if G.cine or G.kc then
+			G.roundOver = math.min(G.roundOver, 0.7) -- let the finisher play out
+		end
 		if G.roundOver > 1.9 then
 			Game.endRound()
 		end
@@ -762,6 +789,25 @@ end
 
 -- deaths slow the action briefly; the last one of a round more so
 F.slowmo = Game.slowmo
+
+-- put someone back on solid ground (used when a fresh spawn falls straight out of the map)
+F.safeRespawn = function(p)
+	local taken = {}
+	for _, q in G.players do
+		if q ~= p and q.alive then
+			table.insert(taken, { q.x, q.y })
+		end
+	end
+	local s = Game.sandboxSpot(math.random(1, 9), taken)
+	local hp = p.hp
+	local spawnT = p.spawnT
+	p:spawn(s[1], s[2])
+	p.hp = hp
+	p.spawnT = spawnT
+	p.safeUsed = true
+	p.spawnInv = 1
+	ev("ring", p.x, p.y - 40, 60, p.colorHex)
+end
 
 ---------------------------------------------------------------- sandbox: dummies stand still, everyone respawns, gravity dial
 function Game.sandboxSpot(k, taken)
@@ -813,6 +859,149 @@ function Game.sandboxStep(dt)
 				p:spawn(s[1], s[2])
 			end
 		end
+	end
+end
+
+---------------------------------------------------------------- kill cam
+local function thinPath(pts, max)
+	if #pts <= max then
+		return pts
+	end
+	local out = {}
+	for i = 0, max - 1 do
+		table.insert(out, pts[math.floor(i * (#pts - 1) / (max - 1) + 0.5) + 1])
+	end
+	return out
+end
+
+F.kcWants = function(v, src, dmg, o)
+	if G.settings.killcam == false or G.kc or o.kc or o.explosion or (o.burn and not o.path) then
+		return false
+	end
+	if not src or not src.isPlayer or src == v or not src.alive or v.blocking then
+		return false
+	end
+	if not (o.path or o.melee) then
+		return false
+	end
+	if (G.mode ~= "versus" and G.mode ~= "cage") or G.state ~= "play" then
+		return false
+	end
+	if v.hp - dmg * (v.frozen > 0 and 1.5 or 1) > 0 then
+		return false
+	end
+	local alive = 0
+	for _, q in G.players do
+		if q.alive then
+			alive += 1
+		end
+	end
+	return alive == 2 -- the round-deciding kill
+end
+
+F.kcStart = function(v, src, o, apply)
+	local path
+	if o.melee then -- from behind the attacker's shoulder, through the strike, into the victim
+		local sh, f, vx, vy = src.joints[2], src.face or 1, v.x, v.y - 50
+		path = { { sh.x - f * 70, sh.y - 30 }, { sh.x, sh.y }, { lerp(sh.x, vx, 0.6), lerp(sh.y, vy, 0.6) - 10 }, { vx, vy } }
+	else
+		path = thinPath(o.path, 24)
+	end
+	local P = { path[1] }
+	for _, q in path do
+		local l = P[#P]
+		if hypot(q[1] - l[1], q[2] - l[2]) > 2 then
+			table.insert(P, q)
+		end
+	end
+	if #P < 2 then
+		local e = P[1]
+		local a = math.atan2(v.y - 50 - e[2], v.x - e[1])
+		table.insert(P, 1, { e[1] - math.cos(a) * 140, e[2] - math.sin(a) * 140 })
+	end
+	local total = 0
+	for i = 2, #P do
+		total += hypot(P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2])
+	end
+	local dur = o.melee and 0.9 or clamp(0.6 + total / 1400, 0.8, 1.6)
+	G.kc = { t = 0, dur = dur, apply = apply, victim = v }
+	local flat = {}
+	for _, q in P do
+		table.insert(flat, math.floor(q[1] + 0.5) .. "," .. math.floor(q[2] + 0.5))
+	end
+	ev("kc", v.idx, src.idx, o.melee and true or false, o.melee and "#ffffff" or (o.tracer or "#ffe9a0"), dur, table.concat(flat, ";"))
+end
+
+---------------------------------------------------------------- finisher cutscenes
+-- the killer is pinned in place (and can't be hurt) while every screen plays the move
+F.cineStart = function(v, killer, fin)
+	if G.cine or G.kc or not killer.alive or not G.map then
+		return false
+	end
+	local mi = CineMoves.choose(killer, fin)
+	local mv = CineMoves.LIST[mi]
+	local gb = World.groundBelow(v.x, v.y - 4, 500)
+	if not gb then
+		return false
+	end
+	local y = gb.y
+	local function okAt(x)
+		local s = World.groundBelow(x, y - 4, 14)
+		return s and math.abs(s.y - y) < 6
+	end
+	local f = Core.sgn(v.x - killer.x)
+	if f == 0 then
+		f = killer.face or 1
+	end
+	local function fits(ff)
+		return okAt(v.x - ff * mv.off) and okAt(v.x) and okAt(v.x + ff * 30)
+	end
+	if not fits(f) then
+		f = -f
+		if not fits(f) then
+			return false
+		end
+	end
+	local c = {
+		t = 0,
+		dur = mv.dur,
+		k = killer,
+		x = v.x,
+		y = y,
+		f = f,
+		kx = v.x - f * mv.off,
+		kx0 = killer.x,
+		ky0 = killer.grounded and killer.y or math.min(killer.y, y),
+	}
+	G.cine = c
+	G.slow = 0
+	killer.cineLock = true
+	killer.spawnInv = math.max(killer.spawnInv, 0.5)
+	local wi = killer.weapon and killer.weapon.id or ""
+	ev("cine", v.idx, killer.idx, fin, math.floor(c.x), math.floor(y), f, math.floor(c.kx0), math.floor(c.ky0), mi, wi)
+	return true
+end
+
+function Game.cineStep(rdt)
+	local c = G.cine
+	if not c then
+		return
+	end
+	c.t += rdt
+	local k = c.k
+	if not k.alive or not G.players[k.idx] or G.state ~= "play" then
+		k.cineLock = nil
+		G.cine = nil
+		return
+	end
+	local x, y = CineMoves.kPos(c, math.min(c.t, c.dur))
+	k.x, k.y, k.vx, k.vy = x, y, 0, 0
+	k.face = c.f
+	k.spawnInv = math.max(k.spawnInv, 0.3)
+	if c.t >= c.dur then
+		k.cineLock = nil
+		k.kb = (k.kb or 0) + 1 -- the killer's own screen snaps back to where the server has them
+		G.cine = nil
 	end
 end
 

@@ -82,6 +82,8 @@ function Player:spawn(x, y)
 	end
 	self.prevIn = emptyIn()
 	self.kb = (self.kb or 0) + 1
+	self.spawnT = G.t
+	self.safeUsed = false
 end
 
 -- every per-life field, without touching the map (the shop preview uses this too)
@@ -118,7 +120,7 @@ function Player:reset(x, y, face)
 end
 
 function Player:poll(src)
-	local inp = src or emptyIn()
+	local inp = (not self.cineLock and src) or emptyIn()
 	local p = self.prevIn
 	if b(inp.jump) and not b(p.jump) then
 		self.jumpBuf = 0.13
@@ -462,6 +464,13 @@ function Player:update(dt)
 	-- out of bounds
 	if self.y > m.killY or self.x < -600 or self.x > m.W + 600 or self.y < -3000 then
 		if not G.isClient then
+			-- never lose a life to a bad spawn: falling out within moments of spawning, untouched, puts you back
+			local untouched = not self.lastHitT or self.lastHitT < (self.spawnT or 0)
+			if untouched and not self.safeUsed and G.t - (self.spawnT or -99) < 3 and F.safeRespawn then
+				self.safeUsed = true
+				F.safeRespawn(self)
+				return
+			end
 			self:die(0, 0, nil, "", { fell = true })
 		end
 		return
@@ -1194,6 +1203,16 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 				ev("spark", self.x + self.face * 18, self.y - 48, self.face > 0 and 0 or PI, 1, 5, "#ffffff")
 			end
 		end
+	end
+	-- the round-deciding hit is held back while the kill cam rides it in
+	if F.kcWants and F.kcWants(self, src, dmg, o) then
+		local kx0, ky0, wn = kx, ky, wname
+		F.kcStart(self, src, o, function()
+			local o2 = table.clone(o)
+			o2.kc = true
+			self:hurt(dmg, kx0, ky0, src, wn, o2)
+		end)
+		return
 	end
 	if self.frozen > 0 then
 		dmg *= 1.5

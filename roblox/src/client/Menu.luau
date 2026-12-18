@@ -360,21 +360,15 @@ local function robuxTab()
 		st.Thickness = 2
 		st.Parent = f
 		label(f, name, 20, col, { Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 26), TextXAlignment = Enum.TextXAlignment.Left })
-		label(
-			f,
-			desc,
-			13,
-			Color3.fromRGB(210, 210, 225),
-			{
-				Position = UDim2.fromOffset(10, 34),
-				Size = UDim2.new(1, -20, 0, 66),
-				TextWrapped = true,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Font = Enum.Font.GothamMedium,
-				TextStrokeTransparency = 1,
-			}
-		)
+		label(f, desc, 13, Color3.fromRGB(210, 210, 225), {
+			Position = UDim2.fromOffset(10, 34),
+			Size = UDim2.new(1, -20, 0, 66),
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Font = Enum.Font.GothamMedium,
+			TextStrokeTransparency = 1,
+		})
 		local b = button(
 			f,
 			owned and "OWNED ✓" or ("  " .. robux .. " Robux"),
@@ -581,7 +575,7 @@ end
 ---------------------------------------------------------------- settings and controls
 local function settingsTab()
 	local P = Menu.profile
-	local st = P and P.settings or { gore = 2, shake = 1, sound = 1, music = 1 }
+	local st = P and P.settings or { gore = 1, shake = 1, sound = 1, music = 1 }
 	local l = Instance.new("UIListLayout")
 	l.Padding = UDim.new(0, 10)
 	l.SortOrder = Enum.SortOrder.LayoutOrder
@@ -608,7 +602,7 @@ local function settingsTab()
 			end)
 		end
 	end
-	choice(1, "Blood", "gore", { { "Off", 0 }, { "Normal", 1 }, { "Extreme", 2 } })
+	choice(1, "Blood", "gore", { { "Off", 0 }, { "Low", 1 }, { "Medium", 2 }, { "High", 3 } })
 	choice(2, "Screen shake", "shake", { { "Off", 0 }, { "Some", 0.5 }, { "Full", 1 } })
 	choice(3, "Sound", "sound", { { "Off", 0 }, { "Quiet", 0.5 }, { "On", 1 } })
 	local help = [[CONTROLS
@@ -619,20 +613,14 @@ Aim with the mouse when holding a gun. Gamepad: left stick move, right stick aim
 
 Last one standing wins the round. Knock people off the map, into lava, saws and lasers.
 Blood is always the colour of the fighter it came from.]]
-	label(
-		body,
-		help,
-		14,
-		Color3.fromRGB(210, 210, 225),
-		{
-			Size = UDim2.new(1, 0, 0, 200),
-			LayoutOrder = 4,
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			Font = Enum.Font.GothamMedium,
-		}
-	)
+	label(body, help, 14, Color3.fromRGB(210, 210, 225), {
+		Size = UDim2.new(1, 0, 0, 200),
+		LayoutOrder = 4,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Font = Enum.Font.GothamMedium,
+	})
 end
 
 ---------------------------------------------------------------- open / close / refresh

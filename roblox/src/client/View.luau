@@ -17,7 +17,12 @@ local View = {}
 local cam = workspace.CurrentCamera
 local stage = Gfx.folder("Stage")
 local sky = Gfx.folder("Sky")
-View.cam = { x = 900, y = 500, w = 1800, shake = 0, trauma = 0, zoomTo = nil, focus = nil, focusT = 0 }
+View.cam = { x = 900, y = 500, w = 1800, shake = 0, trauma = 0, zoomTo = nil, focus = nil, focusT = 0, punch = 0 }
+
+-- a quick zoom-in kick on big hits (decays on its own)
+function View.zoomPunch(k)
+	View.cam.punch = math.min(0.08, View.cam.punch + k)
+end
 
 ---------------------------------------------------------------- palettes
 local STYLE = {
@@ -104,22 +109,41 @@ function View.updateCamera(dt, fighters)
 	local hw, hh = w / 2, w / aspect / 2
 	cx = (m.W + 240) > hw * 2 and math.clamp(cx, -120 + hw, m.W + 120 - hw) or m.W / 2
 	cy = (m.H + 200) > hh * 2 and math.clamp(cy, -100 + hh, m.H + 100 - hh) or m.H / 2
+	local O = View.override -- kill cam / finisher close-ups
+	if O then
+		cx, cy, w = O.x, O.y, O.w
+	end
 	if View.menuMode then
 		-- behind the main menu: slide the fight to the right of the menu column
 		cx -= hw * 0.32
 	end
-	local k = 1 - math.exp(-dt * (View.snap and 60 or 4))
+	local k = 1 - math.exp(-dt * (View.snap and 60 or (O and O.k) or 4))
 	View.snap = false
 	C.x = Core.lerp(C.x, cx, k)
 	C.y = Core.lerp(C.y, cy, k)
 	C.w = Core.lerp(C.w, w, k)
 	C.trauma = math.max(0, C.trauma - dt * 1.7)
+	C.punch = C.punch * math.exp(-dt * 9)
+	local wDraw = C.w * (1 - C.punch)
 	local sh = C.trauma * C.trauma * 22
 	local ox, oy = (math.noise(os.clock() * 25, 1) * 2) * sh, (math.noise(os.clock() * 25, 7) * 2) * sh
-	local hS = C.w / aspect * S
+	local hS = wDraw / aspect * S
 	local dist = (hS / 2) / math.tan(math.rad(FOV / 2))
 	C.dist = dist
 	cam.CFrame = CFrame.new((C.x + ox) * S, -(C.y + oy) * S, dist)
+	-- the fight stays sharp, the scenery behind it goes soft (only the background layers sit far back)
+	if not View.dof then
+		local L = game:GetService("Lighting")
+		local d = L:FindFirstChild("RRDepth") or Instance.new("DepthOfFieldEffect")
+		d.Name = "RRDepth"
+		d.NearIntensity = 0
+		d.FarIntensity = 0.28
+		d.Parent = L
+		View.dof = d
+	end
+	View.dof.FocusDistance = dist
+	View.dof.InFocusRadius = 30
+	View.dof.FarIntensity = View.override and 0.55 or 0.28
 	cam.Focus = CFrame.new(C.x * S, -C.y * S, 0)
 	View.updateSky(aspect)
 end

@@ -403,7 +403,7 @@ function Rooms.sandbox(pl, what, val, fighter)
 			table.insert(G.items, World.makeItem("gun", x, fighter.y - 120, def, def.ammo, { vy = -200 }))
 		else
 			local x = math.clamp(fighter.x + fighter.face * 70, 40, G.map.W - 40)
-			table.insert(G.items, World.makeItem("crate", x, math.max(40, fighter.y - 380), def, def.ammo, { vr = 0 }))
+			table.insert(G.items, World.makeItem("gun", x, math.max(40, fighter.y - 420), def, def.ammo, { vr = 5 }))
 		end
 	elseif what == "stage" then
 		Rooms.restart()

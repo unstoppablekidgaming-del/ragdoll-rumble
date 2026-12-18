@@ -98,6 +98,23 @@ Rooms are reserved servers: codes and the public list are kept in MemoryStore. T
 
 Not ported from the web game yet: the Titan power core and tick bombs.
 
+## Kill cam, finishers, blood and sounds
+
+- **Kill cam**: the shot or hit that decides a round is held back. Everyone's screen rides the bullet (or fist or blade) along its real path into the victim, with letterbox bars and a KILL CAM label. Then the hit lands.
+- **Finishers**: after the last kill, the winner plays a short close-up move. The move depends on what they hold:
+  - bare hands: Sky High, Lights Out or Touchdown
+  - a blade: Clean Cut
+  - a gun: Point Blank
+
+  The winner can't be hurt while the move plays, and the round waits for it to finish. Bodies always stay in one piece. If you own a finisher effect from the shop, it plays at the end.
+- **Blood**: Settings → Blood has Off, Low (the default), Medium and High. Blood is always the colour of the fighter it came from. Pools on the floor appear at Medium and High only.
+- **Weapon drops**: there are no supply crates. Weapons fall from the sky, and a beam of light marks where each one will land.
+- **Sounds**: every sound effect is made from scratch by `sounds/make_sounds.py`. None come from Roblox. When the game is published, the workflow uploads them as Audio (only new or changed ones) and saves their IDs in `src/shared/SoundIds.luau`. Until then, the game uses Roblox's built-in sounds as a fallback.
+  - For the upload to work, the `ROBLOX_API_KEY` key also needs the **assets** API with **Read** and **Write**.
+  - To add it: create.roblox.com → Open Cloud → API Keys → edit your key → Add API System → Assets → tick Read and Write → Save.
+  - The key stays the same, so you don't need to change the GitHub secret.
+  - Roblox checks new audio before it plays. The new sounds may stay silent for a few minutes after the first upload.
+
 ## Code layout (Rojo)
 - `src/shared/Sim`: the simulation (World, Player, Combat, Ragdoll, AI, Boss, Game), in the web game's units.
 - `src/shared/Data`: maps, themes, weapons, moves, cosmetics. `src/shared/Net.luau`: binary snapshots and input.

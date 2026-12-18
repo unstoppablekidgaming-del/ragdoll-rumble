@@ -10,6 +10,8 @@ local rand, hypot = Core.rand, Core.hypot
 local Ragdoll = {}
 Ragdoll.__index = Ragdoll
 
+-- knees bend forward and elbows backward: {upper joint, middle joint, end joint, side}
+local HINGES = { { 3, 8, 9, 1 }, { 3, 10, 11, 1 }, { 2, 4, 5, -1 }, { 2, 6, 7, -1 } }
 local SOFT = { { 3, 9, 31 }, { 3, 11, 31 }, { 2, 5, 19 }, { 2, 7, 19 }, { 1, 8, 34 }, { 1, 10, 34 } }
 
 function Ragdoll.new(p, kx, ky, flags)
@@ -37,6 +39,15 @@ function Ragdoll.new(p, kx, ky, flags)
 		table.insert(self.cons, { a, c, hypot(self.pts[a].x - self.pts[c].x, self.pts[a].y - self.pts[c].y) })
 	end
 	table.insert(self.cons, { 1, 3, hypot(self.pts[1].x - self.pts[3].x, self.pts[1].y - self.pts[3].y) })
+	-- which way each hinge bends, taken from the pose at the moment of death
+	self.hinge = {}
+	for i, h in HINGES do
+		local A, B, C = self.pts[h[1]], self.pts[h[2]], self.pts[h[3]]
+		local cr = (B.x - A.x) * (C.y - B.y) - (B.y - A.y) * (C.x - B.x)
+		self.hinge[i] = cr >= 0 and 1 or -1
+	end
+	self.twitch = rand(0.5, 0.9)
+	self.impactCd = 0
 	return self
 end
 
@@ -101,6 +112,24 @@ function Ragdoll:update(dt)
 		self.sleepT = 0
 	end
 	local g = GRAV * G.map.grav * dt * dt
+	-- the last few nerve twitches right after death
+	if self.twitch > 0 and not self.frozen then
+		self.twitch -= dt
+		if math.random() < dt * 14 then
+			local q = self.pts[math.random(4, 11)]
+			local k = self.twitch * 2.2
+			q.px += rand(-k, k)
+			q.py += rand(-k, k * 0.5)
+		end
+	end
+	self.impactCd -= dt
+	local fastest, fx, fy = 0, 0, 0
+	for _, p in self.pts do
+		local v = p.y - p.py
+		if v > fastest then
+			fastest, fx, fy = v, p.x, p.y
+		end
+	end
 	for _, p in self.pts do
 		local vx, vy = (p.x - p.px) * 0.996, (p.y - p.py) * 0.996
 		p.px, p.py = p.x, p.y
@@ -135,6 +164,36 @@ function Ragdoll:update(dt)
 			World.collidePt(p)
 		end
 		World.collideBones(self.pts, BONES, near)
+		-- hinge limits: a joint folded the wrong way is pushed back across the line
+		for i, h in HINGES do
+			local A, B, C = self.pts[h[1]], self.pts[h[2]], self.pts[h[3]]
+			local cr = (B.x - A.x) * (C.y - B.y) - (B.y - A.y) * (C.x - B.x)
+			if cr * self.hinge[i] < -20 then
+				local mx, my = (A.x + C.x) / 2, (A.y + C.y) / 2
+				B.x += (mx - B.x) * 0.6
+				B.y += (my - B.y) * 0.6
+			end
+		end
+	end
+	-- ground friction: bodies lying down slide to a stop instead of skating
+	for _, p in self.pts do
+		local s = World.solidAt(p.x, p.y + 2.5, true)
+		if s then
+			p.px = p.px + (p.x - p.px) * 0.18
+		end
+	end
+	-- a heavy landing: thud, dust (and a little blood) on the client
+	if fastest > 7 and self.impactCd <= 0 then
+		local now = 0
+		for _, p in self.pts do
+			now = math.max(now, p.y - p.py)
+		end
+		if now < fastest * 0.35 then
+			self.impactCd = 0.25
+			if self.onImpact then
+				self.onImpact(fx, fy, fastest / math.max(dt, 1e-3))
+			end
+		end
 	end
 	local sp = 0
 	for _, p in self.pts do
