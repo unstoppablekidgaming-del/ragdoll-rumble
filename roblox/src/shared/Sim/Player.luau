@@ -1277,6 +1277,22 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 	end
 end
 
+-- which bone (Core.BONES index) is closest to a point
+function Player:boneAt(x, y)
+	local best, bi = 1e9, 1
+	for i, bn in Core.BONES do
+		local A, B = self.joints[bn[1] + 1], self.joints[bn[2] + 1]
+		local d = ptSegDist(x, y, A.x, A.y, B.x, B.y)
+		if i == 1 then
+			d = math.min(d, hypot(x - A.x, y - A.y) - 10) -- the head is a ball
+		end
+		if d < best then
+			best, bi = d, i
+		end
+	end
+	return bi
+end
+
 function Player:die(kx, ky, src, wname, o)
 	o = o or {}
 	if G.isClient or not self.alive then
@@ -1309,7 +1325,23 @@ function Player:die(kx, ky, src, wname, o)
 	end
 	self.weapon = nil
 	local flags = (o.fell and 1 or 0) + (o.burn and 2 or 0) + (self.frozen > 0 and 4 or 0) + (o.explosion and 8 or 0) + (o.blade and 16 or 0)
-	ev("die", self.idx, kx or 0, ky or 0, flags, killer and killer.idx or 0, how, self.vx, self.vy)
+	-- what comes off: the part a bullet or blow hit, or everything for a blast (like the web version).
+	-- 0 = stays whole, 1..10 = that bone's part (2 = both legs at the hip), 11 = blown apart, -1 = finisher follows
+	local plan = F.cinePlan and F.cinePlan(self, killer, o)
+	local cut = 0
+	if plan then
+		cut = -1
+	elseif not o.fell then
+		if (o.bullet or o.melee) and not o.explosion then
+			cut = o.hx and self:boneAt(o.hx, o.hy) or Core.pick({ 1, 3, 4, 5, 6, 7, 8, 9, 10 })
+		elseif not o.burn and self.frozen <= 0 then
+			cut = 11
+		end
+	end
+	ev("die", self.idx, kx or 0, ky or 0, flags, killer and killer.idx or 0, how, self.vx, self.vy, cut)
+	if plan then
+		F.cineBegin(plan)
+	end
 	if F.onDeath then
 		F.onDeath(self, killer, how, o)
 	end

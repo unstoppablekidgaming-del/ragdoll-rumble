@@ -228,31 +228,39 @@ C.TRAILS = {
 	{ n = "Stardust", c = "#fff6a0", p = 0, vip = true, glow = true },
 }
 
--- finishers play on the last kill of a round (the camera holds on them)
+-- finishers: a close-up cutscene on the last kill of a round (the same six as the web version)
 C.FINISHERS = {
-	{ n = "None", p = 0 },
-	{ n = "Thunderclap", p = 300 },
-	{ n = "Firework Show", p = 350 },
-	{ n = "Black Hole", p = 600 },
-	{ n = "Confetti Storm", p = 250 },
-	{ n = "Spirit Rise", p = 400 },
-	{ n = "Ice Shatter", p = 450 },
-	{ n = "Inferno Pillar", p = 500 },
-	{ n = "Gold Rush", p = 700 },
-	{ n = "Orbital Strike", p = 800 },
-	{ n = "Pixel Delete", p = 350 },
-	{ n = "Galaxy Swirl", p = 900 },
-	{ n = "Meteor", p = 650 },
-	-- new
-	{ n = "Blood Geyser", p = 400 },
-	{ n = "Paint Bomb", p = 300 },
-	{ n = "Spotlight", p = 450 },
-	{ n = "Disco Fever", p = 550 },
-	{ n = "Heartbreak", p = 300 },
-	{ n = "Tornado", p = 600 },
-	{ n = "Rocket Ride", p = 500 },
-	{ n = "Shockwave", p = 400 },
-	{ n = "Royal Decree", p = 0, vip = true },
+	{ n = "Spine Rip", p = 0, cine = "spine" },
+	{ n = "Halved", p = 400, cine = "halve" },
+	{ n = "Jaw Breaker", p = 600, cine = "jaw" },
+	{ n = "Cleaved", p = 500, cine = "cleave" },
+	{ n = "Heart Ripper", p = 550, cine = "heart" },
+	{ n = "Curb Stomp", p = 350, cine = "stomp" },
+}
+-- finishers from before the cutscenes: owners get the cutscene that replaces each one
+C.OLD_FIN = {
+	Thunderclap = "Halved",
+	["Firework Show"] = "Jaw Breaker",
+	["Black Hole"] = "Cleaved",
+	["Confetti Storm"] = "Heart Ripper",
+	["Spirit Rise"] = "Curb Stomp",
+	["Ice Shatter"] = "Halved",
+	["Inferno Pillar"] = "Jaw Breaker",
+	["Gold Rush"] = "Cleaved",
+	["Orbital Strike"] = "Heart Ripper",
+	["Pixel Delete"] = "Curb Stomp",
+	["Galaxy Swirl"] = "Jaw Breaker",
+	Meteor = "Cleaved",
+	["Blood Geyser"] = "Heart Ripper",
+	["Paint Bomb"] = "Curb Stomp",
+	Spotlight = "Halved",
+	["Disco Fever"] = "Jaw Breaker",
+	Heartbreak = "Heart Ripper",
+	Tornado = "Cleaved",
+	["Rocket Ride"] = "Curb Stomp",
+	Shockwave = "Curb Stomp",
+	["Royal Decree"] = "Spine Rip",
+	None = "Spine Rip",
 }
 
 C.KINDS = { "hat", "top", "shoe", "paint", "trail", "fin" }
@@ -265,10 +273,10 @@ C.STREAK = { 50, 75, 100, 125, 150, 200, 400 }
 C.LEVEL_REWARDS = {
 	{ lv = 5, kind = "trail", n = "Speed Lines" },
 	{ lv = 10, kind = "hat", n = "Crown" },
-	{ lv = 15, kind = "fin", n = "Shockwave" },
+	{ lv = 15, kind = "trail", n = "Sparks" },
 	{ lv = 20, kind = "paint", n = "Galaxy" },
 	{ lv = 25, kind = "top", n = "Samurai Armour" },
-	{ lv = 30, kind = "fin", n = "Galaxy Swirl" },
+	{ lv = 30, kind = "trail", n = "Lightning" },
 }
 
 function C.find(kind, name)

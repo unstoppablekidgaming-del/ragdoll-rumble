@@ -125,18 +125,29 @@ local function activateHole(b)
 	ev("ring", b.x, b.y, 120, "#b56bff")
 end
 
+-- the vortex pull. The client runs this on its own fighter too, so the pull is predicted and the
+-- server never has to snap anyone (it used to bump kb every tick, which made screens teleport).
+function Combat.holeForce(p, bx, by, k, dt)
+	local R = 470
+	local dx, dy = bx - p.x, by - (p.y - 40)
+	local d = math.max(1, hypot(dx, dy))
+	if d >= R then
+		return nil
+	end
+	local f = (1 - d / R) * 3600 * k
+	p.vx += dx / d * f * dt
+	p.vy += dy / d * f * dt - GRAV * G.map.grav * dt * 0.6 * (1 - d / R)
+	p.grounded = false
+	return d
+end
+
 local function holePull(b, dt)
-	local R, k = 470, clamp((b.t - b.actT) / 0.3, 0, 1)
+	local R = 470
+	local k = clamp((b.t - b.actT) / 0.3, 0, 1)
 	for _, p in G.players do
 		if p.alive then
-			local dx, dy = b.x - p.x, b.y - (p.y - 40)
-			local d = math.max(1, hypot(dx, dy))
-			if d < R then
-				local f = (1 - d / R) * 3600 * k
-				p.vx += dx / d * f * dt
-				p.vy += dy / d * f * dt - GRAV * G.map.grav * dt * 0.6 * (1 - d / R)
-				p.grounded = false
-				p.kb += 1
+			local d = Combat.holeForce(p, b.x, b.y, k, dt)
+			if d then
 				if d < 42 then
 					p:hurt(95 * dt, 0, 0, b.owner, b.w.name, { fx = b.x, noBlood = math.random() < 0.7 })
 				end

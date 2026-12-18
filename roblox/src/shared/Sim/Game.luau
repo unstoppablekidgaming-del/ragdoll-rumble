@@ -934,15 +934,26 @@ end
 
 ---------------------------------------------------------------- finisher cutscenes
 -- the killer is pinned in place (and can't be hurt) while every screen plays the move
-F.cineStart = function(v, killer, fin)
-	if G.cine or G.kc or not killer.alive or not G.map then
-		return false
+-- can this kill turn into a finisher cutscene? (asked before the death is announced, so the body isn't
+-- blown apart first). Returns the plan, or nil.
+F.cinePlan = function(v, killer, o)
+	if not killer or killer == v or not killer.isPlayer or not killer.alive or o.fell then
+		return nil
 	end
+	if G.cine or G.kc or not G.map or G.mode == "tag" or G.mode == "boss" or G.mode == "sandbox" or G.state ~= "play" then
+		return nil
+	end
+	for _, q in G.players do
+		if q.alive and q ~= killer then
+			return nil -- only the round's last kill
+		end
+	end
+	local fin = killer.look and killer.look.fin or 1
 	local mi = CineMoves.choose(killer, fin)
 	local mv = CineMoves.LIST[mi]
 	local gb = World.groundBelow(v.x, v.y - 4, 500)
 	if not gb then
-		return false
+		return nil
 	end
 	local y = gb.y
 	local function okAt(x)
@@ -954,18 +965,20 @@ F.cineStart = function(v, killer, fin)
 		f = killer.face or 1
 	end
 	local function fits(ff)
-		return okAt(v.x - ff * mv.off) and okAt(v.x) and okAt(v.x + ff * 30)
+		return okAt(v.x - ff * mv.off) and okAt(v.x) and (mv.id ~= "stomp" or okAt(v.x + ff * 36))
 	end
 	if not fits(f) then
 		f = -f
 		if not fits(f) then
-			return false
+			return nil
 		end
 	end
-	local c = {
+	return {
 		t = 0,
 		dur = mv.dur,
 		k = killer,
+		v = v,
+		mi = mi,
 		x = v.x,
 		y = y,
 		f = f,
@@ -973,13 +986,17 @@ F.cineStart = function(v, killer, fin)
 		kx0 = killer.x,
 		ky0 = killer.grounded and killer.y or math.min(killer.y, y),
 	}
+end
+
+-- the killer is pinned in place (and can't be hurt) while every screen plays the move
+F.cineBegin = function(c)
+	local killer, v = c.k, c.v
 	G.cine = c
 	G.slow = 0
 	killer.cineLock = true
 	killer.spawnInv = math.max(killer.spawnInv, 0.5)
 	local wi = killer.weapon and killer.weapon.id or ""
-	ev("cine", v.idx, killer.idx, fin, math.floor(c.x), math.floor(y), f, math.floor(c.kx0), math.floor(c.ky0), mi, wi)
-	return true
+	ev("cine", v.idx, killer.idx, c.mi, math.floor(c.x), math.floor(c.y), c.f, math.floor(c.kx0), math.floor(c.ky0), c.mi, wi)
 end
 
 function Game.cineStep(rdt)

@@ -329,9 +329,16 @@ function Fighters:draw(J, o)
 	elseif self.curColor ~= self.baseColor then
 		self:recolor(self.baseColor)
 	end
-	-- bones
+	-- bones (a body in pieces maps each bone to its own pair of points)
+	local cut = o.cut
+	local segs = cut and cut.segs
 	for i, bn in BONES do
-		local A, B = J[bn[1] + 1], J[bn[2] + 1]
+		local A, B
+		if segs then
+			A, B = J[segs[i][1]], J[segs[i][2]]
+		else
+			A, B = J[bn[1] + 1], J[bn[2] + 1]
+		end
 		local cf, len = Gfx.segCF(A.x, A.y, B.x, B.y, z + BONE_Z[i])
 		local p = self.bones[i]
 		local th = (i == 2 and SPINE or LIMB) * S
@@ -344,8 +351,43 @@ function Fighters:draw(J, o)
 	for i = 2, 11 do
 		put(self.balls[i], CFrame.new(J[i].x * S, -J[i].y * S, z + BALL_Z[i]))
 	end
+	-- extra segments of a body in pieces (half a spine, the second half of a cleaved body...)
+	self.xparts = self.xparts or {}
+	local nx = 0
+	if cut then
+		for _, e in cut.extra or {} do
+			nx += 1
+			local p = self.xparts[nx]
+			if not p then
+				p = Gfx.part("Y", "#ffffff", self.folder)
+				self.xparts[nx] = p
+			end
+			p.Color = self.curColor or self.baseColor
+			local A, B = J[e[1]], J[e[2]]
+			local cf, len = Gfx.segCF(A.x, A.y, B.x, B.y, z + BONE_Z[e[3]])
+			local th = (e[3] == 2 and SPINE or LIMB) * S
+			p.Size = Vector3.new(math.max(len, 0.05), th, th)
+			put(p, cf)
+		end
+		if cut.head2 then
+			nx += 1
+			local p = self.xparts[nx]
+			if not p then
+				p = Gfx.part("S", "#ffffff", self.folder)
+				self.xparts[nx] = p
+			end
+			p.Shape = Enum.PartType.Ball
+			p.Color = self.curColor or self.baseColor
+			p.Size = Vector3.new(HEAD * 2 * S, HEAD * 2 * S, HEAD * 2 * S)
+			local h = J[cut.head2]
+			put(p, CFrame.new(h.x * S, -h.y * S, z - 0.1))
+		end
+	end
+	for k = nx + 1, #self.xparts do
+		put(self.xparts[k], HIDE)
+	end
 	-- head, tilted along the neck
-	local H, N = J[1], J[2]
+	local H, N = J[1], J[(segs and segs[1][2]) or 2]
 	local ux, uy = H.x - N.x, H.y - N.y
 	local ul = math.sqrt(ux * ux + uy * uy)
 	if ul < 0.01 then
@@ -353,14 +395,21 @@ function Fighters:draw(J, o)
 	end
 	ux, uy = ux / ul, uy / ul
 	local th = math.atan2(ux, -uy) -- 0 when the head is straight above the neck
-	put(self.head, CFrame.new(H.x * S, -H.y * S, z))
+	local noHead = o.noHead
+	put(self.head, noHead and HIDE or CFrame.new(H.x * S, -H.y * S, z))
 	local function headPt(lx, ly)
 		lx *= face
 		local c, s = math.cos(th), math.sin(th)
 		return H.x + lx * c - ly * s, H.y + lx * s + ly * c
 	end
 	local ex, ey = headPt(4.5, -1.5)
-	if o.dead then
+	if noHead then
+		put(self.eye, HIDE)
+		if self.xA then
+			put(self.xA, HIDE)
+			put(self.xB, HIDE)
+		end
+	elseif o.dead then
 		-- knocked out cold: X eyes
 		if not self.xA then
 			self.xA = Gfx.part("B", "#15151c", self.folder)
@@ -374,6 +423,10 @@ function Fighters:draw(J, o)
 		put(self.xB, base * CFrame.Angles(0, 0, -math.pi / 4))
 	else
 		put(self.eye, Gfx.cf(ex, ey, z + HEAD * S * 0.95, th))
+		if self.xA then
+			put(self.xA, HIDE)
+			put(self.xB, HIDE)
+		end
 	end
 	-- torso frame
 	local Nk, Hp = J[2], J[3]
@@ -383,7 +436,9 @@ function Fighters:draw(J, o)
 	local t = o.t or 0
 	for _, q in self.cos do
 		local p = q.p
-		if q.at == "head" then
+		if q.at == "head" and noHead then
+			put(p, HIDE)
+		elseif q.at == "head" then
 			local hx, hy = headPt(q.x, q.y)
 			local ang = th + math.rad(q.rot or 0) * face
 			local cf = Gfx.cf(hx, hy, z + 0.35 + (q.z or 0) * S, ang)
@@ -442,6 +497,9 @@ function Fighters:draw(J, o)
 		local bn = BONES[w.bone]
 		if bn then
 			local A, B = J[bn[1] + 1], J[bn[2] + 1]
+			if segs then
+				A, B = J[segs[w.bone][1]], J[segs[w.bone][2]]
+			end
 			local wx, wy = A.x + (B.x - A.x) * w.t, A.y + (B.y - A.y) * w.t
 			put(w.p, CFrame.new(wx * S, -wy * S, z + 0.18))
 		end

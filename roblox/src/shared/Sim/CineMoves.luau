@@ -1,27 +1,25 @@
 --!nocheck
 -- Finisher cutscenes shared by the server (timing, where the killer stands) and the client (the animation).
--- None of them take anyone apart: bodies stay in one piece.
+-- The same six as the web version; the finisher the killer has equipped picks the move.
 local M = {}
 
--- off: how far in front of the victim the killer ends up
+-- off: how far from the victim the killer ends up; conv: when the posed victim turns into a ragdoll
 M.LIST = {
-	{ id = "uppercut", name = "SKY HIGH", dur = 2.7, off = 30 },
-	{ id = "stomp", name = "LIGHTS OUT", dur = 3.0, off = 34 },
-	{ id = "slash", name = "CLEAN CUT", dur = 2.6, off = 58 },
-	{ id = "execute", name = "POINT BLANK", dur = 2.8, off = 70 },
-	{ id = "suplex", name = "TOUCHDOWN", dur = 2.9, off = 22 },
+	{ id = "spine", name = "SPINE RIP", dur = 4.3, off = 30, conv = 3.55 },
+	{ id = "halve", name = "HALVED", dur = 3.9, off = 46, conv = 2.7 },
+	{ id = "jaw", name = "JAW BREAKER", dur = 4.6, off = 28, conv = 3.45 },
+	{ id = "cleave", name = "CLEAVED", dur = 4.1, off = 40, conv = 99 },
+	{ id = "heart", name = "HEART RIPPER", dur = 4.1, off = 30, conv = 2.85 },
+	{ id = "stomp", name = "CURB STOMP", dur = 3.9, off = 50, conv = 2.75 },
 }
 
--- the move suits what the killer is holding
-function M.choose(killer, fin)
-	local w = killer.weapon
-	if w and w.kind == "melee" then
-		return 3
-	elseif w and w.kind ~= "throw" and w.kind ~= "beam" then
-		return 4
+-- the move is the finisher equipped (Cosmetics.FINISHERS has the same order)
+function M.choose(_, fin)
+	fin = tonumber(fin) or 1
+	if fin < 1 or fin > #M.LIST then
+		fin = 1
 	end
-	local bare = { 1, 2, 5 }
-	return bare[(fin or 1) % #bare + 1]
+	return fin
 end
 
 local function ez(t)

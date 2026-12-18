@@ -1,5 +1,6 @@
 --!nocheck
--- Verlet corpses. They run on each client from the moment of death (no body chunks: bodies stay whole).
+-- Verlet corpses. They run on each client from the moment of death. A kill can take a part off (sever):
+-- the cut joint is split in two, so the loose part flies on its own with a bloody stump at each end.
 local Core = require(script.Parent.Core)
 local World = require(script.Parent.World)
 
@@ -148,7 +149,7 @@ function Ragdoll:update(dt)
 			B.x -= dx * k
 			B.y -= dy * k
 		end
-		for _, c in SOFT do
+		for _, c in (self.cut and {} or SOFT) do
 			local A, B = self.pts[c[1]], self.pts[c[2]]
 			local dx, dy = B.x - A.x, B.y - A.y
 			local d = math.max(hypot(dx, dy), 0.001)
@@ -163,9 +164,9 @@ function Ragdoll:update(dt)
 		for _, p in self.pts do
 			World.collidePt(p)
 		end
-		World.collideBones(self.pts, BONES, near)
+		World.collideBones(self.pts, self.bonesC or BONES, near)
 		-- hinge limits: a joint folded the wrong way is pushed back across the line
-		for i, h in HINGES do
+		for i, h in (self.cut and {} or HINGES) do
 			local A, B, C = self.pts[h[1]], self.pts[h[2]], self.pts[h[3]]
 			local cr = (B.x - A.x) * (C.y - B.y) - (B.y - A.y) * (C.x - B.x)
 			if cr * self.hinge[i] < -20 then
@@ -220,9 +221,194 @@ function Ragdoll:update(dt)
 	else
 		self.sleepT = 0
 	end
-	if self.pts[3].y > G.map.killY + 400 then
+	if self.pts[3].y > G.map.killY + 400 and (not self.cut or self.pts[1].y > G.map.killY + 400) then
 		self.gone = true
 	end
+end
+
+---------------------------------------------------------------- taking parts off
+-- each cut: the bones whose end at `joint` comes loose ({bone, joint}); bone indexes are Core.BONES (1-based),
+-- joints are ragdoll points (1 head, 2 neck, 3 hip, 4/5 far elbow/hand, 6/7 near, 8/9 far knee/foot, 10/11 near)
+local CUTS = {
+	{ { 1, 2 } }, -- head
+	{ { 7, 3 }, { 9, 3 } }, -- both legs at the hip
+	{ { 3, 2 } }, -- far arm at the shoulder
+	{ { 4, 4 } }, -- far forearm
+	{ { 5, 2 } }, -- near arm
+	{ { 6, 6 } }, -- near forearm
+	{ { 7, 3 } }, -- far leg
+	{ { 8, 8 } }, -- far shin
+	{ { 9, 3 } }, -- near leg
+	{ { 10, 10 } }, -- near shin
+}
+Ragdoll.CUTS = CUTS
+
+local function copyPt(q)
+	return { x = q.x, y = q.y, px = q.px, py = q.py }
+end
+
+-- rebuild constraints from the segments (a brace only holds where both ends still hang together)
+function Ragdoll:rebuild()
+	local n = #self.pts
+	local par = {}
+	for i = 1, n do
+		par[i] = i
+	end
+	local function find(i)
+		while par[i] ~= i do
+			par[i] = par[par[i]]
+			i = par[i]
+		end
+		return i
+	end
+	self.cons, self.bonesC = {}, {}
+	for _, sg in self.segs do
+		local A, B = self.pts[sg[1]], self.pts[sg[2]]
+		table.insert(self.cons, { sg[1], sg[2], math.max(3, hypot(A.x - B.x, A.y - B.y)) })
+		table.insert(self.bonesC, { sg[1] - 1, sg[2] - 1 })
+		par[find(sg[1])] = find(sg[2])
+	end
+	if find(1) == find(3) then
+		table.insert(self.cons, { 1, 3, hypot(self.pts[1].x - self.pts[3].x, self.pts[1].y - self.pts[3].y) })
+	end
+	self.find = find
+end
+
+-- take a part off. cut: 1..10 (see CUTS), 11 = blown apart, "waist" = halved, "split" = cleaved front and back.
+-- kx, ky: the blow, so the loose part flies with it
+function Ragdoll:sever(cut, kx, ky)
+	if not self.segs then
+		self.segs = {}
+		for i, bn in BONES do
+			self.segs[i] = { bn[1] + 1, bn[2] + 1, i }
+		end
+	end
+	self.cut = cut
+	self.torn = self.torn or {}
+	self.extra = self.extra or {}
+	local P = self.pts
+	local loose = {}
+	local function split(bone, joint)
+		local sg = self.segs[bone]
+		local q = copyPt(P[joint])
+		table.insert(P, q)
+		local ni = #P
+		if sg[1] == joint then
+			sg[1] = ni
+		else
+			sg[2] = ni
+		end
+		table.insert(self.torn, joint)
+		table.insert(self.torn, ni)
+		return ni
+	end
+	if type(cut) == "number" and CUTS[cut] then
+		for _, c in CUTS[cut] do
+			local ni = split(c[1], c[2])
+			-- everything on the far side of the new point comes along
+			local sg = self.segs[c[1]]
+			local other = sg[1] == ni and sg[2] or sg[1]
+			loose[ni], loose[other] = true, true
+			for _ = 1, 3 do
+				for _, s2 in self.segs do
+					if loose[s2[1]] and s2[1] ~= c[2] then
+						loose[s2[2]] = true
+					elseif loose[s2[2]] and s2[2] ~= c[2] then
+						loose[s2[1]] = true
+					end
+				end
+			end
+			loose[c[2]] = nil
+		end
+	elseif cut == 11 then
+		-- blown apart: every bone on its own
+		local used = {}
+		for i, sg in self.segs do
+			for e = 1, 2 do
+				local j = sg[e]
+				if used[j] then
+					split(i, j)
+				end
+				used[sg[e]] = true
+			end
+		end
+		self.full = true
+	elseif cut == "waist" then
+		local A, B = P[2], P[3]
+		local function mid()
+			return { x = A.x + (B.x - A.x) * 0.84, y = A.y + (B.y - A.y) * 0.84, px = A.px + (B.px - A.px) * 0.84, py = A.py + (B.py - A.py) * 0.84 }
+		end
+		table.insert(P, mid())
+		local u = #P
+		table.insert(P, mid())
+		local l = #P
+		self.segs[2] = { 2, u, 2 }
+		table.insert(self.extra, { l, 3, 2 })
+		table.insert(self.torn, u)
+		table.insert(self.torn, l)
+	elseif cut == "split" then
+		-- the far half gets its own head, neck and hip; far limbs move over to it
+		table.insert(P, copyPt(P[1]))
+		local h2 = #P
+		table.insert(P, copyPt(P[2]))
+		local n2 = #P
+		table.insert(P, copyPt(P[3]))
+		local p2 = #P
+		self.segs[3][1] = n2
+		self.segs[7][1] = p2
+		table.insert(self.extra, { h2, n2, 1 })
+		table.insert(self.extra, { n2, p2, 2 })
+		self.head2 = h2
+		for _, i in { 2, 3, n2, p2 } do
+			table.insert(self.torn, i)
+		end
+	end
+	-- segments drawn by the extra list also constrain
+	local all = table.clone(self.segs)
+	for _, e in self.extra do
+		table.insert(all, e)
+	end
+	local keep = self.segs
+	self.segs = all
+	self:rebuild()
+	self.segs = keep
+	-- fling
+	local kl = math.max(1, hypot(kx or 0, ky or 0))
+	local kick = math.min(1400, kl)
+	if cut == 11 then
+		local cx, cy = P[2].x, P[2].y + 8
+		for _, sg in self.segs do
+			local a, b = P[sg[1]], P[sg[2]]
+			local mx, my = (a.x + b.x) / 2, (a.y + b.y) / 2
+			local dx, dy = mx - cx, my - cy
+			local d = math.max(1, hypot(dx, dy))
+			local sp = rand(320, 700) + kick * 0.3
+			local vx = (dx / d * sp + (kx or 0) * 0.5 + rand(-160, 160)) * STEP
+			local vy = (dy / d * sp - rand(260, 560) + (ky or 0) * 0.35) * STEP
+			local spin = rand(-0.9, 0.9)
+			local nx, ny = -(b.y - a.y) * 0.08 * spin, (b.x - a.x) * 0.08 * spin
+			a.px, a.py = a.x - vx + nx, a.y - vy + ny
+			b.px, b.py = b.x - vx - nx, b.y - vy - ny
+		end
+	elseif cut ~= "waist" and cut ~= "split" then
+		local spin = rand(-1, 1)
+		local sp = (260 + kick * 0.45) * STEP
+		for i in loose do
+			local q = P[i]
+			q.px -= (kx or 0) / kl * sp + rand(-60, 60) * STEP + (i % 2 == 0 and spin or -spin) * 1.2
+			q.py -= (ky or 0) / kl * sp - rand(220, 420) * STEP
+		end
+	end
+	self.asleep = false
+	self.sleepT = 0
+end
+
+-- what the view needs to draw a body in pieces
+function Ragdoll:drawInfo()
+	if not self.segs then
+		return nil
+	end
+	return { segs = self.segs, extra = self.extra, torn = self.torn, head2 = self.head2, full = self.full, cut = self.cut }
 end
 
 return Ragdoll

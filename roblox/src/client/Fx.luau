@@ -16,7 +16,7 @@ local HIDE = CFrame.new(0, -5000, 0)
 
 local Fx = {}
 Fx.gore = 1 -- 0 off, 1 low, 2 medium, 3 high
-Fx.GOREK = { [0] = 0, 0.35, 0.75, 1.25 }
+Fx.GOREK = { [0] = 0, 0.6, 1.1, 1.8 } -- Off, Low, Medium, High
 Fx.volume = 1
 local folder = Gfx.folder("Fx")
 local decalFolder = Gfx.folder("Decals")

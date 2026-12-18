@@ -69,7 +69,7 @@ local function fresh()
 		coins = 250,
 		xp = 0,
 		own = { hat = {}, top = {}, shoe = {}, paint = {}, trail = {}, fin = {} },
-		eq = { hat = "", top = "Plain", shoe = "Bare", paint = "", trail = "None", fin = "None" },
+		eq = { hat = "", top = "Plain", shoe = "Bare", paint = "", trail = "None", fin = "Spine Rip" },
 		stats = { kills = 0, deaths = 0, wins = 0, rounds = 0, best = 0 },
 		streak = 0,
 		lastDay = 0,
@@ -186,6 +186,20 @@ function Profiles.load(pl)
 	else
 		-- first visit: a random free colour so new players don't all look alike
 		base.eq.paint = Cos.PAINTS[math.random(1, 8)].n
+	end
+	-- old effect finishers became cutscenes
+	do
+		local own = {}
+		for _, n in base.own.fin or {} do
+			local m = Cos.find("fin", n) and n or Cos.OLD_FIN[n]
+			if m and not table.find(own, m) then
+				table.insert(own, m)
+			end
+		end
+		base.own.fin = own
+		if not Cos.find("fin", base.eq.fin or "") then
+			base.eq.fin = Cos.OLD_FIN[base.eq.fin or ""] or "Spine Rip"
+		end
 	end
 	if base.eq.paint == "" then
 		base.eq.paint = Cos.PAINTS[math.random(1, 8)].n

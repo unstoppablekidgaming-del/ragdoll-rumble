@@ -28,7 +28,7 @@ The Robux tab hides any purchase whose ID is still `0`, so the game works before
 2. **Passes → Create a Pass** three times, set a price for each, and put it **On Sale**:
    | Pass | Suggested price | What it gives |
    |---|---|---|
-   | VIP | 199 | 2× coins, a gold ★ name, VIP-only hat, colours, outfit, shoes, trail and finisher |
+   | VIP | 199 | 2× coins, a gold ★ name, VIP-only hat, colours, outfit, shoes and trail |
    | All Finishers | 249 | every finisher |
    | All Colours | 149 | every colour |
 3. **Developer Products → Create** four coin packs: 25, 75, 200 and 450 Robux (500 / 1,800 / 6,000 / 15,000 coins).
@@ -42,7 +42,7 @@ Coin purchases are idempotent: each receipt is saved once, so a player is never 
 - **Daily streak**: 50 → 400 coins, growing over 7 days in a row.
 - **Daily and weekly challenges** with coin rewards.
 - **Levels** from playing, with free rewards every 5 levels (Speed Lines trail, Crown, Shockwave, Galaxy, Samurai Armour, Galaxy Swirl).
-- **Shop**: 37 hats, 51 outfits, 25 shoes, 39 colours (with animated ones), 14 trails, 21 finishers, with a try-on preview.
+- **Shop**: 37 hats, 51 outfits, 25 shoes, 39 colours (with animated ones), 14 trails, 6 finishers, with a try-on preview.
 - **Leaderboard** stats (Wins, Kills), best win streak, and a saved global top-wins board.
 
 ## Controls
@@ -101,12 +101,16 @@ Not ported from the web game yet: the Titan power core and tick bombs.
 ## Kill cam, finishers, blood and sounds
 
 - **Kill cam**: the shot or hit that decides a round is held back. Everyone's screen rides the bullet (or fist or blade) along its real path into the victim, with letterbox bars and a KILL CAM label. Then the hit lands.
-- **Finishers**: after the last kill, the winner plays a short close-up move. The move depends on what they hold:
-  - bare hands: Sky High, Lights Out or Touchdown
-  - a blade: Clean Cut
-  - a gun: Point Blank
+- **Finishers**: after the last kill, the winner walks up and plays a gory close-up finisher. There are six, and they're exactly the same as the web game's:
+  - Spine Rip (free)
+  - Halved
+  - Jaw Breaker
+  - Cleaved
+  - Heart Ripper
+  - Curb Stomp
 
-  The winner can't be hurt while the move plays, and the round waits for it to finish. Bodies always stay in one piece. If you own a finisher effect from the shop, it plays at the end.
+  You pick yours in the shop (the All Finishers pass unlocks every one). The winner can't be hurt while the move plays, and the round waits for it to finish. The old effect-only finishers are gone; if you owned one, you now own the matching cutscene finisher.
+- **Dismemberment**: a killing shot or hit blows off the part it struck: head, an arm, a forearm, a leg or a shin. Explosions blow the body apart. The stumps keep pumping blood for a few seconds. With Blood set to Off, bodies stay whole.
 - **Blood**: Settings → Blood has Off, Low (the default), Medium and High. Blood is always the colour of the fighter it came from. Pools on the floor appear at Medium and High only.
 - **Weapon drops**: there are no supply crates. Weapons fall from the sky, and a beam of light marks where each one will land.
 - **Sounds**: every sound effect is made from scratch by `sounds/make_sounds.py`. None come from Roblox. When the game is published, the workflow uploads them as Audio (only new or changed ones) and saves their IDs in `src/shared/SoundIds.luau`. Until then, the game uses Roblox's built-in sounds as a fallback.

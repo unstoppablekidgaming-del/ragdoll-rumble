@@ -256,21 +256,6 @@ F.onKill = function(victim, killer, how, o)
 			pushProfile(kp)
 		end
 	end
-	-- finisher on the last kill of the round
-	if killer and killer ~= victim and G.mode ~= "tag" and G.mode ~= "boss" and killer.isPlayer then
-		local left = 0
-		for _, q in G.players do
-			if q.alive and q ~= killer then
-				left += 1
-			end
-		end
-		if left == 0 and killer.alive and not o.fell then
-			local fin = killer.look and killer.look.fin or 1
-			if not (F.cineStart and F.cineStart(victim, killer, fin)) and fin > 1 then
-				Core.ev("finisher", victim.idx, killer.idx, fin)
-			end
-		end
-	end
 end
 
 F.onCombo = function(p)
