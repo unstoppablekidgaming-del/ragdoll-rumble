@@ -1,22 +1,73 @@
 # Ragdoll Rumble (Roblox version)
 
-A Rojo project. `RagdollRumble.rbxlx` is the ready-built place file.
+The web game's own engine, ported to Luau: the same stick fighters, moves, 39 weapons and 47 maps.
+It plays on a flat side view like the web game, built from real 3D parts (spinning weapon pickups,
+parachute crates, depth between near and far limbs). The server runs the fight; each player's own
+fighter is predicted on their screen so it answers instantly.
 
-## Open it
-1. Download `RagdollRumble.rbxlx` and double-click it (or in Roblox Studio: File → Open from File).
-2. Press **Play** (F5) to test. Bots fill the empty slots, so you can play alone.
-3. To test with friends in Studio: Test tab → Clients and Servers → 2+ players → Start.
-4. To put it on Roblox: File → Publish to Roblox.
+`RagdollRumble.rbxlx` is the ready-built place file.
 
-## After publishing (Game Settings)
-- **Avatar → Avatar Type: R15** (the punch/kick animations need R15 bodies).
-- **Questionnaire / maturity**: answer the violence and blood questions honestly. The blood is in each fighter's body colour.
+## 1. Open and test
+1. In Roblox Studio: **File → Open from File →** `RagdollRumble.rbxlx`.
+2. Press **Play** (F5). Bots fill empty seats (up to 4 fighters), so you can play alone.
+3. With friends in Studio: **Test → Clients and Servers →** 2 or more players → **Start**.
+
+## 2. Publish
+1. **File → Publish to Roblox** (new game).
+2. **Game Settings → Security → Enable Studio Access to API Services: ON** (saving coins and unlocks needs it).
+3. **Game Settings → Places → Max Players: 8.**
+4. **Creator Hub → your game → Audience → Maturity & Compliance questionnaire.** Answer honestly:
+   there is cartoon violence and blood. The blood is the fighter's own colour and bodies never come apart.
+
+## 3. Turn on Robux purchases
+The Robux tab hides any purchase whose ID is still `0`, so the game works before you do this.
+
+1. Go to **create.roblox.com → Creations → your game → Monetization**.
+2. **Passes → Create a Pass** three times, set a price for each, and put it **On Sale**:
+   | Pass | Suggested price | What it gives |
+   |---|---|---|
+   | VIP | 199 | 2× coins, a gold ★ name, VIP-only hat, colours, outfit, shoes, trail and finisher |
+   | All Finishers | 249 | every finisher |
+   | All Colours | 149 | every colour |
+3. **Developer Products → Create** four coin packs: 25, 75, 200 and 450 Robux (500 / 1,800 / 6,000 / 15,000 coins).
+4. Copy each ID number (in the item's ⋯ menu: **Copy Asset ID**) into `src/shared/Products.luau`,
+   in place of the `0` next to the matching item. Rebuild (or edit the ModuleScript
+   `ReplicatedStorage → Shared → Products` straight in Studio) and **Publish** again.
+
+Coin purchases are idempotent: each receipt is saved once, so a player is never charged twice for one grant.
+
+## What keeps players coming back
+- **Daily streak**: 50 → 400 coins, growing over 7 days in a row.
+- **Daily and weekly challenges** with coin rewards.
+- **Levels** from playing, with free rewards every 5 levels (Speed Lines trail, Crown, Shockwave, Galaxy, Samurai Armour, Galaxy Swirl).
+- **Shop**: 37 hats, 51 outfits, 25 shoes, 39 colours (with animated ones), 14 trails, 21 finishers, with a try-on preview.
+- **Leaderboard** stats (Wins, Kills), best win streak, and a saved global top-wins board.
 
 ## Controls
-A/D move · W or Space jump · F or click attack · X kick · E uppercut · Q or right-click block · T throw weapon.
-Gamepad: X/RT attack, RB kick, LB uppercut, B block, Y throw. Phones get on-screen buttons.
-Combos: kick then uppercut = LAUNCHER · uppercut then kick (target in the air) = SKY KICK.
+A/D move · W or Space jump (double jump, ledge grab, wall jump) · F / C / left click hit or shoot ·
+G / Shift / right click block (well-timed blocks parry) · X / middle click kick · E uppercut · B / T throw weapon · S drop through.
+Aim guns with the mouse. Gamepad: left stick move, right stick aim, A jump, X/RT hit, B/LT block, RB kick, LB uppercut, Y throw.
+Phones get a thumbstick and buttons. **Tab or M** opens the shop.
 
-## Editing with Rojo (optional)
-Install the Rojo plugin + VS Code extension, open this folder, run Rojo → Start, then Plugins → Rojo → Connect in Studio.
-Code lives in `src/server` (rounds, combat, bots, arenas), `src/client` (camera, controls, effects) and `src/shared` (settings).
+## Does it update by itself?
+**No.** When I change the code, your published game stays the same until a new version is published.
+You have three ways to update it:
+
+1. **Simplest:** open the new `RagdollRumble.rbxlx` in Studio and **File → Publish to Roblox As… →** pick your existing game.
+   Your players' saves are kept (they live in the DataStore, not in the file). Re-paste your product IDs into
+   `Products` first if the new file still has zeros, or keep them in `src/shared/Products.luau` in the repo so every build has them.
+2. **Live sync while editing:** install **Rojo** (VS Code extension + Studio plugin), clone the repo, run
+   *Rojo: Start* in this folder and click **Connect** in the Studio plugin. Studio then follows the files; press **Publish** when happy.
+3. **Fully automatic:** a GitHub Action that builds with Rojo and publishes with Roblox's Open Cloud API on every push.
+   You would create an Open Cloud API key (create.roblox.com → Open Cloud → API Keys, permission
+   *universe-places: write* for this game) and add it as a GitHub secret. Ask and I'll set the workflow up.
+
+The **web** game is different: it updates automatically, because every push to GitHub Pages goes live.
+
+## Code layout (Rojo)
+- `src/shared/Sim`: the simulation (World, Player, Combat, Ragdoll, AI, Game), in the web game's units.
+- `src/shared/Data`: maps, themes, weapons, moves, cosmetics. `src/shared/Net.luau`: binary snapshots and input.
+- `src/server`: the 120 Hz game loop, bots, rewards (`Main.server.luau`), saves and Robux (`Profiles.luau`).
+- `src/client`: camera and stage (`View`), fighters, weapons, items, effects and finishers (`Fx`), HUD, menus, controls.
+
+Build: `rojo build default.project.json -o RagdollRumble.rbxlx`.

@@ -1,1 +1,0 @@
--- Replaces Roblox's default health regeneration: in Ragdoll Rumble you don't heal during a round.

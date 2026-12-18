@@ -1,226 +1,441 @@
--- Ragdoll Rumble (Roblox): rounds, spawning, player input, pickups
+--!nocheck
+-- The server runs the real fight at 120 Hz and tells every screen what happened.
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local Config = require(ReplicatedStorage.Shared.Config)
-local Arenas = require(script.Parent.Arenas)
-local Combat = require(script.Parent.Combat)
-local Bots = require(script.Parent.Bots)
-local Weapons = require(script.Parent.Weapons)
+local Shared = RS:WaitForChild("Shared")
+local Sim = Shared.Sim
+local Core = require(Sim.Core)
+local World = require(Sim.World)
+local Game = require(Sim.Game)
+local Player = require(Sim.Player)
+local Net = require(Shared.Net)
+local Cos = require(Shared.Data.Cosmetics)
+local Profiles = require(script.Parent.Profiles)
 
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
+local G, F = Core.G, Core.F
+G.settings = { hp = 100, cpu = 1, crate = 1, mode = "mix", minFighters = 4 }
 
-Players.CharacterAutoLoads = false
+---------------------------------------------------------------- remotes
+local folder = Instance.new("Folder")
+folder.Name = "Net"
+local function remote(cls, name)
+	local r = Instance.new(cls)
+	r.Name = name
+	r.Parent = folder
+	return r
+end
+local Snap = remote("RemoteEvent", "Snap")
+local Ev = remote("RemoteEvent", "Ev")
+local In = remote("UnreliableRemoteEvent", "In")
+local Req = remote("RemoteFunction", "Req")
+local Prof = remote("RemoteEvent", "Prof")
+local Roster = remote("RemoteEvent", "Roster")
+local Toast = remote("RemoteEvent", "Toast")
+local Ping = remote("RemoteFunction", "Ping")
+folder.Parent = RS
 
-local function setStatus(text: string)
-	workspace:SetAttribute("Status", text)
+local wIndex = {}
+for i, w in World.WEAPONS do
+	wIndex[w.id] = i
 end
 
--- leaderboard
-Players.PlayerAdded:Connect(function(plr)
+local fighterOf = {} -- [player] = sim fighter
+local inputs = {} -- [fighter] = latest input
+
+---------------------------------------------------------------- roster (who is who, and what they wear)
+local function look(pl)
+	local d = Profiles.data[pl]
+	local eq = d and d.eq or {}
+	local pi, pit = Cos.find("paint", eq.paint or "")
+	if not pi then
+		pi, pit = 1, Cos.PAINTS[1]
+	end
+	return {
+		paint = pi,
+		colorHex = pit.c,
+		hat = Cos.find("hat", eq.hat or "") or 0,
+		top = Cos.find("top", eq.top or "") or 1,
+		shoe = Cos.find("shoe", eq.shoe or "") or 1,
+		trail = Cos.find("trail", eq.trail or "") or 1,
+		fin = Cos.find("fin", eq.fin or "") or 1,
+	}
+end
+
+local BOT_NAMES = { "Sticky", "Noodle", "Twig", "Bonk", "Wobbles", "Scrap", "Flail", "Ziggy", "Pogo", "Biscuit", "Rumble", "Doodle", "Kebab", "Pixel", "Nugget", "Spud" }
+
+local function sendRoster()
+	local list = {}
+	for _, p in G.players do
+		table.insert(list, {
+			idx = p.idx,
+			name = p.name,
+			userId = p.userId or 0,
+			cpu = p.cpu,
+			colorHex = p.colorHex,
+			paint = p.look.paint,
+			hat = p.look.hat,
+			top = p.look.top,
+			shoe = p.look.shoe,
+			trail = p.look.trail,
+			fin = p.look.fin,
+			vip = p.vip or false,
+			level = p.level or 0,
+			score = p.score,
+			waiting = p.waiting,
+		})
+	end
+	Roster:FireAllClients(list)
+end
+
+local function profileView(pl)
+	local d = Profiles.data[pl]
+	if not d then
+		return nil
+	end
+	Profiles.ensureCh(d)
+	local lv, into, need = Profiles.level(d.xp)
+	local owned = {}
+	for _, kind in Cos.KINDS do
+		owned[kind] = {}
+		for i, it in Cos.LIST[kind] do
+			if Profiles.owns(pl, kind, it.n) then
+				owned[kind][tostring(i)] = true
+			end
+		end
+	end
+	return {
+		coins = d.coins,
+		level = lv,
+		xpInto = into,
+		xpNeed = need,
+		owned = owned,
+		eq = d.eq,
+		stats = d.stats,
+		streak = d.streak,
+		claimedToday = d.claimedDay == math.floor(os.time() / 86400),
+		ch = d.ch,
+		passes = d.passes,
+		settings = d.settings,
+	}
+end
+
+local function pushProfile(pl)
+	local v = profileView(pl)
+	if v then
+		Prof:FireClient(pl, v)
+	end
+	local p = fighterOf[pl]
+	local d = Profiles.data[pl]
+	if p and d then
+		local lk = look(pl)
+		p.look = lk
+		p.colorHex = lk.colorHex
+		p.color = Core.hex(lk.colorHex)
+		p.vip = d.passes.VIP == true
+		p.level = Profiles.level(d.xp)
+		sendRoster()
+	end
+	local ls = pl:FindFirstChild("leaderstats")
+	if ls and d then
+		ls.Wins.Value = d.stats.wins
+		ls.Kills.Value = d.stats.kills
+	end
+end
+Profiles.onChange = pushProfile
+Profiles.toast = function(pl, text)
+	Toast:FireClient(pl, text)
+end
+
+---------------------------------------------------------------- bots fill empty seats
+local function humans()
+	local n = 0
+	for _, p in G.players do
+		if not p.cpu then
+			n += 1
+		end
+	end
+	return n
+end
+
+local botN = 0
+local function addBot()
+	botN += 1
+	local paint = math.random(1, #Cos.PAINTS - 2)
+	local slot = { cpu = true, name = BOT_NAMES[(botN - 1) % #BOT_NAMES + 1], colorHex = Cos.PAINTS[paint].c }
+	local p = Game.addPlayer(slot)
+	p.look = {
+		paint = paint,
+		colorHex = slot.colorHex,
+		hat = math.random() < 0.8 and math.random(1, 35) or 0,
+		top = math.random(1, 40),
+		shoe = math.random(1, 21),
+		trail = 1,
+		fin = math.random() < 0.3 and math.random(2, 13) or 1,
+	}
+	return p
+end
+
+local function balanceBots()
+	local h = humans()
+	local want = h == 0 and 0 or math.max(0, G.settings.minFighters - h)
+	local bots = {}
+	for _, p in G.players do
+		if p.cpu then
+			table.insert(bots, p)
+		end
+	end
+	while #bots > want do
+		Game.removePlayer(table.remove(bots))
+	end
+	while #bots < want and #G.players < 8 do
+		table.insert(bots, addBot())
+	end
+end
+
+local baseStart = Game.startRound
+Game.startRound = function()
+	balanceBots()
+	baseStart()
+	sendRoster()
+end
+
+---------------------------------------------------------------- rewards
+local winStreak = {}
+F.onKill = function(victim, killer, how, o)
+	local kp = killer and killer.owner
+	local vp = victim.owner
+	if vp then
+		local d = Profiles.data[vp]
+		if d then
+			d.stats.deaths += 1
+		end
+	end
+	if kp and killer ~= victim then
+		local d = Profiles.data[kp]
+		if d then
+			d.stats.kills += 1
+			Profiles.addCoins(kp, 10, nil)
+			Profiles.addXp(kp, 15)
+			Profiles.bump(kp, "kills")
+			if o.melee then
+				Profiles.bump(kp, "melee")
+			end
+			if o.bullet then
+				Profiles.bump(kp, "gun")
+			end
+			if o.explosion then
+				Profiles.bump(kp, "boom")
+			end
+			if o.fell then
+				Profiles.bump(kp, "knock")
+			end
+			pushProfile(kp)
+		end
+	end
+	-- finisher on the last kill of the round
+	if killer and killer ~= victim and G.mode ~= "tag" then
+		local left = 0
+		for _, q in G.players do
+			if q.alive and q ~= killer then
+				left += 1
+			end
+		end
+		if left == 0 and killer.alive and killer.look and killer.look.fin > 1 then
+			Core.ev("finisher", victim.idx, killer.idx, killer.look.fin)
+		end
+	end
+end
+
+F.onCombo = function(p)
+	if p.owner then
+		Profiles.bump(p.owner, "combo")
+	end
+end
+
+F.onRoundEnd = function(w)
+	for _, p in G.players do
+		local pl = p.owner
+		if pl and not p.waiting then
+			local d = Profiles.data[pl]
+			if d then
+				d.stats.rounds += 1
+				Profiles.bump(pl, "played")
+				Profiles.addXp(pl, 10)
+				if p == w then
+					d.stats.wins += 1
+					Profiles.addCoins(pl, 25, "ROUND WIN")
+					Profiles.addXp(pl, 30)
+					Profiles.bump(pl, "rounds")
+					winStreak[pl] = (winStreak[pl] or 0) + 1
+					if winStreak[pl] % 3 == 0 then
+						Profiles.bump(pl, "streak")
+						Profiles.addCoins(pl, 30, "3 IN A ROW")
+					end
+					d.stats.best = math.max(d.stats.best or 0, winStreak[pl])
+				elseif G.mode == "tag" and p.alive then
+					Profiles.addCoins(pl, 15, "SURVIVED")
+				else
+					winStreak[pl] = 0
+					Profiles.addCoins(pl, 5, nil)
+				end
+				pushProfile(pl)
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- players
+local function onJoin(pl)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
-	local wins = Instance.new("IntValue")
-	wins.Name = "Wins"
-	wins.Parent = ls
-	local kos = Instance.new("IntValue")
-	kos.Name = "KOs"
-	kos.Parent = ls
-	ls.Parent = plr
-end)
-
--- input from players' screens
-local VALID = { attack = true, kick = true, upper = true, block = true, unblock = true, throw = true }
-ActionRemote.OnServerEvent:Connect(function(plr, kind, aim, face)
-	if type(kind) ~= "string" or not VALID[kind] then
+	local wv = Instance.new("IntValue")
+	wv.Name = "Wins"
+	wv.Parent = ls
+	local kv = Instance.new("IntValue")
+	kv.Name = "Kills"
+	kv.Parent = ls
+	ls.Parent = pl
+	local d = Profiles.load(pl)
+	if not pl.Parent then
+		Profiles.release(pl)
 		return
 	end
-	if aim ~= nil and (typeof(aim) ~= "Vector3" or aim.Magnitude ~= aim.Magnitude) then
-		return
+	local lk = look(pl)
+	local p = nil
+	if #G.players >= 8 then
+		-- table full: drop a bot, or watch until a seat opens
+		for _, q in G.players do
+			if q.cpu then
+				Game.removePlayer(q)
+				break
+			end
+		end
 	end
-	if face ~= nil and type(face) ~= "number" then
-		return
+	if #G.players < 8 then
+		p = Game.addPlayer({ cpu = false, name = pl.DisplayName, userId = pl.UserId, colorHex = lk.colorHex })
+		p.owner = pl
+		p.look = lk
+		p.vip = d.passes.VIP == true
+		p.level = Profiles.level(d.xp)
+		fighterOf[pl] = p
 	end
-	local F = Combat.byPlayer(plr)
-	if F then
-		Combat.action(F, kind, aim, face)
-	end
-end)
-
--- kill credit
-Combat.onDeath = function(_victim, killer)
-	if killer and killer.player then
-		local ls = killer.player:FindFirstChild("leaderstats")
-		local k = ls and ls:FindFirstChild("KOs") :: IntValue?
-		if k then
-			k.Value += 1
+	pushProfile(pl)
+	sendRoster()
+	-- the first human in an empty server starts a round straight away
+	if not G.map then
+		Game.startRound()
+	elseif G.state == "play" then
+		local fighting = 0
+		for _, q in G.players do
+			if q.alive and not q.cpu then
+				fighting += 1
+			end
+		end
+		if fighting == 0 then
+			Game.startRound() -- only bots were playing: restart so the newcomer gets in now
 		end
 	end
 end
 
--- pickups
-local arena: Arenas.Arena? = nil
-local function trySpawnPickup()
-	if not arena or #workspace.Pickups:GetChildren() >= 3 then
-		return
-	end
-	local spots = arena.pickups
-	local pos = spots[math.random(1, #spots)]
-	for _, m in workspace.Pickups:GetChildren() do
-		if m:IsA("Model") and (m:GetPivot().Position - pos).Magnitude < 4 then
-			return
-		end
-	end
-	Weapons.spawnPickup(pos, Weapons.random(), function(hit, _m, id)
-		local F = Combat.of(hit)
-		if F and F.alive and not F.weapon then
-			return Combat.equip(F, id)
-		end
-		return false
-	end)
+Players.PlayerAdded:Connect(onJoin)
+for _, pl in Players:GetPlayers() do
+	task.spawn(onJoin, pl)
 end
 
--- falling off the stage or into lava
-RunService.Heartbeat:Connect(function()
-	if not arena then
-		return
+Players.PlayerRemoving:Connect(function(pl)
+	local p = fighterOf[pl]
+	if p then
+		if p.alive then
+			Core.ev("left", p.idx)
+		end
+		inputs[p] = nil
+		Game.removePlayer(p)
+		fighterOf[pl] = nil
+		sendRoster()
 	end
-	for _, F in Combat.fighters do
-		if F.alive and F.hrp.Parent and F.hrp.Position.Y < arena.killY then
-			F.hum.Health = 0
+	winStreak[pl] = nil
+	Profiles.release(pl)
+end)
+
+game:BindToClose(function()
+	for _, pl in Players:GetPlayers() do
+		Profiles.save(pl)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(90)
+		for _, pl in Players:GetPlayers() do
+			Profiles.save(pl)
 		end
 	end
 end)
 
-local function spawnPlayer(plr: Player, pos: Vector3): boolean
-	local ok = pcall(function()
-		plr:LoadCharacterAsync()
-	end)
-	local char = plr.Character
-	if not ok or not char then
-		return false
+---------------------------------------------------------------- input and requests
+In.OnServerEvent:Connect(function(pl, b)
+	local p = fighterOf[pl]
+	if not p then
+		return
 	end
-	local face = pos.X > 0 and -1 or 1
-	char:PivotTo(CFrame.lookAt(pos + Vector3.new(0, 3, 0), pos + Vector3.new(face * 10, 3, 0)))
-	Combat.register(char, plr, plr.DisplayName)
+	local msg = Net.decodeInput(b)
+	if not msg then
+		return
+	end
+	inputs[p] = msg.inp
+	p.netPos = msg.pos
+end)
+
+Req.OnServerInvoke = function(pl, what, a, b)
+	local ok, err = Profiles.request(pl, what, a, b)
+	pushProfile(pl)
+	return ok, err
+end
+
+Ping.OnServerInvoke = function()
 	return true
 end
 
-local function freeze(on: boolean)
-	for _, F in Combat.fighters do
-		F.frozen = on
-		F.hum.WalkSpeed = on and 0 or Config.WalkSpeed
-		F.hum.JumpHeight = on and 0 or Config.JumpHeight
+---------------------------------------------------------------- the loop
+local snapT = 0
+local rosterT = 0
+RunService.Heartbeat:Connect(function(dt)
+	if not G.map then
+		return
 	end
-end
-
-local function shuffle<T>(t: { T }): { T }
-	local c = table.clone(t)
-	for i = #c, 2, -1 do
-		local j = math.random(1, i)
-		c[i], c[j] = c[j], c[i]
+	dt = math.min(dt, 0.1)
+	local ok, err = pcall(Game.frame, dt, function(p)
+		return inputs[p]
+	end)
+	if not ok then
+		warn("Ragdoll Rumble sim error: " .. tostring(err))
 	end
-	return c
-end
-
-local function cleanup()
-	Bots.clear()
-	Combat.clear()
-	for _, plr in Players:GetPlayers() do
-		if plr.Character then
-			plr.Character:Destroy()
-			plr.Character = nil
+	if #G.events > 0 then
+		Ev:FireAllClients(G.events)
+		G.events = {}
+	end
+	snapT += dt
+	if snapT >= 0.05 then
+		snapT = 0
+		local okE, buf = pcall(Net.encode, G, wIndex)
+		if okE then
+			Snap:FireAllClients(buf)
+		else
+			warn("snapshot error: " .. tostring(buf))
 		end
 	end
-	workspace.Pickups:ClearAllChildren()
-	workspace.Fx:ClearAllChildren()
-	Combat.fx("clear")
-end
-
-local round = 0
-local mapIdx = 0
-while true do
-	if #Players:GetPlayers() == 0 then
-		setStatus("Waiting for players...")
-		task.wait(1)
-		continue
+	rosterT += dt
+	if rosterT > 2 then
+		rosterT = 0
+		sendRoster()
 	end
-	round += 1
-	mapIdx = mapIdx % #Arenas.order + 1
-	cleanup()
-	arena = Arenas.build(Arenas.order[mapIdx])
-	local a = arena :: Arenas.Arena
-	setStatus("Round " .. round .. " · " .. a.name)
-
-	local spawns = shuffle(a.spawns)
-	local slot = 0
-	for _, plr in Players:GetPlayers() do
-		slot += 1
-		if slot > #spawns then
-			break
-		end
-		spawnPlayer(plr, spawns[slot])
-	end
-	local need = math.max(0, Config.BotFill - #Combat.fighters)
-	for i = 1, need do
-		slot += 1
-		if slot > #spawns then
-			break
-		end
-		Bots.spawn(i, spawns[slot])
-	end
-
-	freeze(true)
-	for n = 3, 1, -1 do
-		setStatus(a.name .. " · " .. n)
-		task.wait(0.8)
-	end
-	freeze(false)
-	setStatus("FIGHT!")
-	for _, F in Combat.fighters do
-		F.invUntil = os.clock() + Config.SpawnInvuln
-	end
-
-	local t0 = os.clock()
-	local nextPickup = 2
-	local shownFight = true
-	while true do
-		task.wait(0.2)
-		local alive = Combat.alive()
-		if #alive <= 1 or os.clock() - t0 > Config.RoundTime then
-			break
-		end
-		if shownFight and os.clock() - t0 > 1.2 then
-			shownFight = false
-			setStatus("")
-		end
-		nextPickup -= 0.2
-		if nextPickup <= 0 then
-			nextPickup = 5
-			trySpawnPickup()
-		end
-		if os.clock() - t0 > Config.RoundTime - 10 then
-			setStatus("Round ends in " .. math.ceil(Config.RoundTime - (os.clock() - t0)))
+	-- nobody left: stop until someone joins
+	if humans() == 0 and #Players:GetPlayers() == 0 then
+		G.map = nil
+		for i = #G.players, 1, -1 do
+			Game.removePlayer(G.players[i])
 		end
 	end
-
-	local alive = Combat.alive()
-	if #alive == 1 then
-		local W = alive[1]
-		setStatus(W.name .. " wins the round!")
-		if W.player then
-			local ls = W.player:FindFirstChild("leaderstats")
-			local w = ls and ls:FindFirstChild("Wins") :: IntValue?
-			if w then
-				w.Value += 1
-			end
-		end
-	elseif #alive == 0 then
-		setStatus("Nobody made it!")
-	else
-		setStatus("Time's up: it's a draw!")
-	end
-	task.wait(4)
-end
+end)

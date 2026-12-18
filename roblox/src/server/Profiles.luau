@@ -1,0 +1,453 @@
+--!nocheck
+-- Saved progress: coins, XP/levels, owned and equipped cosmetics, stats, login streak, challenges, Robux purchases.
+local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+
+local Cos = require(RS.Shared.Data.Cosmetics)
+local Products = require(RS.Shared.Products)
+
+local Profiles = {}
+local store = nil
+pcall(function()
+	store = DataStoreService:GetDataStore("RagdollRumble_v1")
+end)
+local winsBoard = nil
+pcall(function()
+	winsBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Wins_v1")
+end)
+
+local data = {} -- [player] = profile
+Profiles.data = data
+Profiles.onChange = nil -- set by Main: function(player)
+
+local CH_DAY = {
+	{ "kills", "Get 10 kills", 10, 60 },
+	{ "rounds", "Win 4 rounds", 4, 60 },
+	{ "melee", "Get 4 melee or fist kills", 4, 70 },
+	{ "gun", "Get 8 kills with guns", 8, 60 },
+	{ "boom", "Get 3 explosive kills", 3, 80 },
+	{ "knock", "Knock 3 fighters off the stage", 3, 70 },
+	{ "played", "Play 15 rounds", 15, 50 },
+	{ "streak", "Win 3 rounds in a row", 1, 90 },
+	{ "combo", "Land 3 combos", 3, 80 },
+}
+local CH_WEEK = {
+	{ "kills", "Get 80 kills", 80, 400 },
+	{ "rounds", "Win 35 rounds", 35, 400 },
+	{ "streak", "Win 3 rounds in a row 5 times", 5, 600 },
+	{ "played", "Play 150 rounds", 150, 400 },
+	{ "melee", "Get 30 melee or fist kills", 30, 450 },
+	{ "boom", "Get 20 explosive kills", 20, 450 },
+	{ "knock", "Knock 20 fighters off the stage", 20, 450 },
+	{ "combo", "Land 25 combos", 25, 450 },
+}
+
+local function today()
+	return math.floor(os.time() / 86400)
+end
+
+local function pickCh(pool, seed)
+	local rng = Random.new(seed)
+	local a = table.clone(pool)
+	for i = #a, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		a[i], a[j] = a[j], a[i]
+	end
+	local out = {}
+	for i = 1, 3 do
+		local c = a[i]
+		table.insert(out, { s = c[1], t = c[2], n = c[3], c = c[4], p = 0, claimed = false })
+	end
+	return out
+end
+
+local function fresh()
+	return {
+		v = 1,
+		coins = 250,
+		xp = 0,
+		own = { hat = {}, top = {}, shoe = {}, paint = {}, trail = {}, fin = {} },
+		eq = { hat = "", top = "Plain", shoe = "Bare", paint = "", trail = "None", fin = "None" },
+		stats = { kills = 0, deaths = 0, wins = 0, rounds = 0, best = 0 },
+		streak = 0,
+		lastDay = 0,
+		claimedDay = 0,
+		ch = {},
+		receipts = {},
+		settings = { gore = 2, shake = 1, sound = 1, music = 1 },
+	}
+end
+
+function Profiles.level(xp)
+	-- each level needs a little more XP than the last
+	local lv, need = 1, 100
+	while xp >= need do
+		xp -= need
+		lv += 1
+		need = 100 + (lv - 1) * 25
+	end
+	return lv, xp, need
+end
+
+function Profiles.ensureCh(d)
+	local day = today()
+	local week = math.floor((day + 3) / 7)
+	if not d.ch.d or d.ch.d.day ~= day then
+		d.ch.d = { day = day, list = pickCh(CH_DAY, day * 7 + 1) }
+	end
+	if not d.ch.w or d.ch.w.week ~= week then
+		d.ch.w = { week = week, list = pickCh(CH_WEEK, week * 13 + 5) }
+	end
+end
+
+local function hasPass(pl, key)
+	local P = Products[key]
+	if not P or P.id == 0 then
+		return false
+	end
+	local d = data[pl]
+	if d and d.passes and d.passes[key] then
+		return true
+	end
+	local ok, res = pcall(function()
+		return MarketplaceService:UserOwnsGamePassAsync(pl.UserId, P.id)
+	end)
+	return ok and res
+end
+Profiles.hasPass = hasPass
+
+function Profiles.isVip(pl)
+	local d = data[pl]
+	return d and d.passes and d.passes.VIP or false
+end
+
+-- does this player own this cosmetic?
+function Profiles.owns(pl, kind, name)
+	local d = data[pl]
+	if not d then
+		return false
+	end
+	local _, it = Cos.find(kind, name)
+	if not it then
+		return false
+	end
+	if it.vip then
+		return d.passes.VIP == true
+	end
+	for _, r in Cos.LEVEL_REWARDS do
+		if r.kind == kind and r.n == name then
+			return Profiles.level(d.xp) >= r.lv or table.find(d.own[kind], name) ~= nil
+		end
+	end
+	if (it.p or 0) == 0 then
+		return true
+	end
+	if kind == "fin" and d.passes.FINISHERS then
+		return true
+	end
+	if kind == "paint" and d.passes.COLOURS then
+		return true
+	end
+	return table.find(d.own[kind], name) ~= nil
+end
+
+function Profiles.load(pl)
+	local d = nil
+	if store then
+		for _ = 1, 3 do
+			local ok, res = pcall(function()
+				return store:GetAsync("u" .. pl.UserId)
+			end)
+			if ok then
+				d = res
+				break
+			end
+			task.wait(1)
+		end
+	end
+	local base = fresh()
+	if type(d) == "table" then
+		for k, v in d do
+			base[k] = v
+		end
+		for k, v in fresh().own do
+			base.own[k] = base.own[k] or v
+		end
+		for k, v in fresh().eq do
+			base.eq[k] = base.eq[k] or v
+		end
+		for k, v in fresh().settings do
+			if base.settings[k] == nil then
+				base.settings[k] = v
+			end
+		end
+	else
+		-- first visit: a random free colour so new players don't all look alike
+		base.eq.paint = Cos.PAINTS[math.random(1, 8)].n
+	end
+	if base.eq.paint == "" then
+		base.eq.paint = Cos.PAINTS[math.random(1, 8)].n
+	end
+	base.passes = {}
+	data[pl] = base
+	for _, key in { "VIP", "FINISHERS", "COLOURS" } do
+		task.spawn(function()
+			if hasPass(pl, key) then
+				base.passes[key] = true
+				if Profiles.onChange then
+					Profiles.onChange(pl)
+				end
+			end
+		end)
+	end
+	-- login streak
+	local day = today()
+	if base.lastDay ~= day then
+		if base.lastDay == day - 1 then
+			base.streak += 1
+		else
+			base.streak = 1
+		end
+		base.lastDay = day
+	end
+	Profiles.ensureCh(base)
+	return base
+end
+
+function Profiles.save(pl)
+	local d = data[pl]
+	if not d or not store then
+		return
+	end
+	local copy = table.clone(d)
+	copy.passes = nil
+	pcall(function()
+		store:SetAsync("u" .. pl.UserId, copy)
+	end)
+	if winsBoard then
+		pcall(function()
+			winsBoard:SetAsync("u" .. pl.UserId, d.stats.wins)
+		end)
+	end
+end
+
+function Profiles.release(pl)
+	Profiles.save(pl)
+	data[pl] = nil
+end
+
+function Profiles.addCoins(pl, n, why)
+	local d = data[pl]
+	if not d or n == 0 then
+		return 0
+	end
+	if d.passes.VIP and n > 0 and why ~= "purchase" then
+		n *= 2
+	end
+	d.coins += n
+	if Profiles.toast and why then
+		Profiles.toast(pl, "+" .. n .. " COINS · " .. why)
+	end
+	return n
+end
+
+function Profiles.addXp(pl, n)
+	local d = data[pl]
+	if not d then
+		return
+	end
+	local before = Profiles.level(d.xp)
+	d.xp += n
+	local after = Profiles.level(d.xp)
+	if after > before then
+		Profiles.addCoins(pl, 50 + after * 10, "LEVEL " .. after)
+		for _, r in Cos.LEVEL_REWARDS do
+			if r.lv > before and r.lv <= after and Profiles.toast then
+				Profiles.toast(pl, "UNLOCKED " .. string.upper(r.n) .. "!")
+			end
+		end
+	end
+end
+
+function Profiles.bump(pl, stat, n)
+	local d = data[pl]
+	if not d then
+		return
+	end
+	Profiles.ensureCh(d)
+	for _, b in { d.ch.d, d.ch.w } do
+		for _, c in b.list do
+			if c.s == stat and c.p < c.n then
+				c.p = math.min(c.n, c.p + (n or 1))
+				if c.p >= c.n and Profiles.toast then
+					Profiles.toast(pl, "CHALLENGE DONE · " .. string.upper(c.t) .. " · CLAIM IT")
+				end
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- requests from the shop / locker UI
+function Profiles.request(pl, what, a, b)
+	local d = data[pl]
+	if not d then
+		return false, "Loading..."
+	end
+	if what == "buy" then
+		local _, it = Cos.find(a, b)
+		if not it then
+			return false, "Unknown item"
+		end
+		if Profiles.owns(pl, a, b) then
+			return false, "Already yours"
+		end
+		if it.vip then
+			return false, "VIP only"
+		end
+		for _, r in Cos.LEVEL_REWARDS do
+			if r.kind == a and r.n == b then
+				return false, "Reach level " .. r.lv
+			end
+		end
+		if d.coins < it.p then
+			return false, "Not enough coins"
+		end
+		d.coins -= it.p
+		table.insert(d.own[a], b)
+		d.eq[a] = b
+		return true
+	elseif what == "equip" then
+		if a == "hat" and b == "" then
+			d.eq.hat = ""
+			return true
+		end
+		if not Profiles.owns(pl, a, b) then
+			return false, "Not owned"
+		end
+		d.eq[a] = b
+		return true
+	elseif what == "claimDaily" then
+		if d.claimedDay == today() then
+			return false, "Come back tomorrow"
+		end
+		d.claimedDay = today()
+		local amt = Cos.STREAK[math.min(d.streak, #Cos.STREAK)]
+		Profiles.addCoins(pl, amt, "DAY " .. d.streak .. " STREAK")
+		return true
+	elseif what == "claimCh" then
+		Profiles.ensureCh(d)
+		local box = a == "w" and d.ch.w or d.ch.d
+		local c = box.list[tonumber(b) or 0]
+		if not c or c.claimed or c.p < c.n then
+			return false, "Not done yet"
+		end
+		c.claimed = true
+		Profiles.addCoins(pl, c.c, "CHALLENGE")
+		Profiles.addXp(pl, 40)
+		return true
+	elseif what == "setting" then
+		if type(a) == "string" and d.settings[a] ~= nil and type(b) == "number" then
+			d.settings[a] = b
+		end
+		return true
+	elseif what == "buyRobux" then
+		local key = a
+		local P = Products[key]
+		if key == "COINS" then
+			P = Products.COINS[tonumber(b) or 0]
+			if P and P.id ~= 0 then
+				MarketplaceService:PromptProductPurchase(pl, P.id)
+				return true
+			end
+		elseif P and P.id ~= 0 then
+			MarketplaceService:PromptGamePassPurchase(pl, P.id)
+			return true
+		end
+		return false, "Not set up yet"
+	end
+	return false, "?"
+end
+
+---------------------------------------------------------------- Robux
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(pl, passId, bought)
+	if not bought then
+		return
+	end
+	for _, key in { "VIP", "FINISHERS", "COLOURS" } do
+		if Products[key].id == passId and data[pl] then
+			data[pl].passes[key] = true
+			if Profiles.toast then
+				Profiles.toast(pl, "THANK YOU! " .. Products[key].name .. " UNLOCKED")
+			end
+			if Profiles.onChange then
+				Profiles.onChange(pl)
+			end
+		end
+	end
+end)
+
+MarketplaceService.ProcessReceipt = function(info)
+	local pl = Players:GetPlayerByUserId(info.PlayerId)
+	if not pl or not data[pl] then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local d = data[pl]
+	if table.find(d.receipts, info.PurchaseId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	local granted = false
+	for _, P in Products.COINS do
+		if P.id ~= 0 and P.id == info.ProductId then
+			d.coins += P.coins
+			granted = true
+			if Profiles.toast then
+				Profiles.toast(pl, "+" .. P.coins .. " COINS · THANK YOU!")
+			end
+		end
+	end
+	if not granted then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	table.insert(d.receipts, info.PurchaseId)
+	while #d.receipts > 50 do
+		table.remove(d.receipts, 1)
+	end
+	local ok = pcall(function()
+		local copy = table.clone(d)
+		copy.passes = nil
+		if store then
+			store:SetAsync("u" .. pl.UserId, copy)
+		end
+	end)
+	if Profiles.onChange then
+		Profiles.onChange(pl)
+	end
+	return ok and Enum.ProductPurchaseDecision.PurchaseGranted or Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+-- top 10 wins across all servers, refreshed now and then
+function Profiles.topWins()
+	if not winsBoard then
+		return {}
+	end
+	local ok, pages = pcall(function()
+		return winsBoard:GetSortedAsync(false, 10)
+	end)
+	if not ok then
+		return {}
+	end
+	local out = {}
+	for _, e in pages:GetCurrentPage() do
+		local id = tonumber(string.sub(e.key, 2))
+		local name = "?"
+		pcall(function()
+			name = Players:GetNameFromUserIdAsync(id)
+		end)
+		table.insert(out, { name = name, wins = e.value })
+	end
+	return out
+end
+
+return Profiles

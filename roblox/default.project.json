@@ -3,13 +3,7 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" },
-      "Remotes": {
-        "$className": "Folder",
-        "Action": { "$className": "RemoteEvent" },
-        "Fx": { "$className": "RemoteEvent" },
-        "Knock": { "$className": "RemoteEvent" }
-      }
+      "Shared": { "$path": "src/shared" }
     },
     "ServerScriptService": {
       "Server": { "$path": "src/server" }
@@ -17,22 +11,22 @@
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "Client": { "$path": "src/client" }
-      },
-      "StarterCharacterScripts": {
-        "Health": { "$path": "src/character/Health.server.luau" }
       }
+    },
+    "StarterGui": {
+      "$properties": { "ResetPlayerGuiOnSpawn": false }
     },
     "Players": {
       "$properties": { "CharacterAutoLoads": false }
     },
     "Workspace": {
-      "$properties": { "Gravity": 196.2 },
-      "Fx": { "$className": "Folder" },
-      "Pickups": { "$className": "Folder" },
-      "Fighters": { "$className": "Folder" }
+      "$properties": { "Gravity": 196.2 }
     },
     "Lighting": {
-      "$properties": { "ClockTime": 17.6, "Brightness": 2.2, "GlobalShadows": true }
+      "$properties": { "ClockTime": 14, "Brightness": 2, "GlobalShadows": false, "Ambient": [0.55, 0.55, 0.6], "OutdoorAmbient": [0.6, 0.6, 0.65], "EnvironmentDiffuseScale": 0, "EnvironmentSpecularScale": 0 }
+    },
+    "SoundService": {
+      "$properties": { "RespectFilteringEnabled": true }
     }
   }
 }

@@ -1,472 +1,690 @@
--- Ragdoll Rumble effects, drawn on each player's own screen:
--- blood sprays, drips, floor splats, pools, stains on bodies, tracers, swing animations, popups, shake
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
+--!nocheck
+-- Particles, blood (in each fighter's own colour, never body chunks), splats and pools, rings, text pops,
+-- tracers, lightning, explosions, sounds and the finishers.
+local RS = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
-local Debris = game:GetService("Debris")
-local CollectionService = game:GetService("CollectionService")
+local Gfx = require(script.Parent.Gfx)
+local Fighters = require(script.Parent.Fighters)
+local Core = require(RS.Shared.Sim.Core)
+local World = require(RS.Shared.Sim.World)
+
+local G = Core.G
+local S = Gfx.S
+local put = Fighters.put
+local rand, pick, TAU = Core.rand, Core.pick, Core.TAU
+local HIDE = CFrame.new(0, -5000, 0)
 
 local Fx = {}
-Fx.shake = 0
-Fx.onFeed = nil :: ((string) -> ())?
+Fx.gore = 2 -- 0 off, 1 normal, 2 extreme
+Fx.volume = 1
+local folder = Gfx.folder("Fx")
+local decalFolder = Gfx.folder("Decals")
+local guiFolder = Gfx.folder("Pops")
 
-local folder = Instance.new("Folder")
-folder.Name = "LocalFx"
-folder.Parent = workspace
-
-local GRAV = Vector3.new(0, -110, 0)
-
----------------------------------------------------------------- sounds
-local SOUNDS = {
-	whoosh = "rbxasset://sounds/swordlunge.wav",
-	slash = "rbxasset://sounds/swordslash.wav",
-	thud = "rbxasset://sounds/collide.wav",
-	gun = "rbxasset://sounds/paintball.wav",
-	equip = "rbxasset://sounds/unsheath.wav",
-}
-local function sound(name: string, vol: number?, pitch: number?)
-	local s = Instance.new("Sound")
-	s.SoundId = SOUNDS[name]
-	s.Volume = vol or 0.5
-	s.PlaybackSpeed = (pitch or 1) * (0.94 + math.random() * 0.12)
-	s.Parent = SoundService
-	s:Play()
-	Debris:AddItem(s, 3)
-end
-
----------------------------------------------------------------- helpers
-local function bare(p: BasePart)
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Material = Enum.Material.SmoothPlastic
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-end
-
-local surfParams = RaycastParams.new()
-surfParams.FilterType = Enum.RaycastFilterType.Include
-local function refreshSurfaces()
-	local arena = workspace:FindFirstChild("Arena")
-	surfParams.FilterDescendantsInstances = arena and { arena } or {}
-end
-
----------------------------------------------------------------- splats and pools
-local splats: { BasePart } = {}
-local MAX_SPLATS = 240
-
-local function splat(pos: Vector3, normal: Vector3, color: Color3, size: number): Part
-	-- grow a nearby splat instead of stacking a new one on top
-	for i = #splats, math.max(1, #splats - 30), -1 do
-		local s = splats[i]
-		if s.Parent and (s.Position - pos).Magnitude < 0.5 and s.Size.Y < 5 then
-			s.Size += Vector3.new(0, size * 0.25, size * 0.25)
-			return s :: Part
-		end
+---------------------------------------------------------------- particle pool
+local MAX = 700
+local pool = {}
+local parts = {}
+local live = {}
+local function getPart(kind)
+	local list = pool[kind]
+	if not list then
+		list = {}
+		pool[kind] = list
 	end
-	local p = Instance.new("Part")
-	bare(p)
-	p.Shape = Enum.PartType.Cylinder
-	p.Color = color:Lerp(Color3.new(0, 0, 0), math.random() * 0.25)
-	p.Reflectance = 0.12
-	p.Size = Vector3.new(0.04, size, size * (0.7 + math.random() * 0.6))
-	p.CFrame = CFrame.lookAt(pos + normal * 0.03, pos + normal * 2) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(math.random() * 6.28, 0, 0)
-	p.Parent = folder
-	table.insert(splats, p)
-	if #splats > MAX_SPLATS then
-		local old = table.remove(splats, 1)
-		if old then
-			old:Destroy()
-		end
+	local p = table.remove(list)
+	if p then
+		return p
+	end
+	if kind == "ball" then
+		p = Gfx.part("S", "#ffffff", folder)
+	elseif kind == "neon" then
+		p = Gfx.part("N", "#ffffff", folder)
+	elseif kind == "nball" then
+		p = Gfx.part("S", "#ffffff", folder, Enum.Material.Neon)
+	else
+		p = Gfx.part("B", "#ffffff", folder)
 	end
 	return p
 end
-
----------------------------------------------------------------- flying drops
-type Drop = { p: BasePart, pos: Vector3, vel: Vector3, life: number, color: Color3, size: number }
-local drops: { Drop } = {}
-local MAX_DROPS = 180
-
-local function drop(pos: Vector3, vel: Vector3, color: Color3, size: number)
-	local p = Instance.new("Part")
-	bare(p)
-	p.Shape = Enum.PartType.Ball
-	p.Size = Vector3.new(size, size, size)
-	p.Color = color
-	p.Reflectance = 0.15
-	p.Position = pos
-	p.Parent = folder
-	table.insert(drops, { p = p, pos = pos, vel = vel, life = 2.5, color = color, size = size })
-	if #drops > MAX_DROPS then
-		local d = table.remove(drops, 1)
-		if d then
-			d.p:Destroy()
-		end
-	end
+local function release(q)
+	q.p.Transparency = 0
+	put(q.p, HIDE)
+	table.insert(pool[q.kind], q.p)
 end
 
-local function mist(pos: Vector3, dir: Vector3, color: Color3, n: number)
-	local a = Instance.new("Part")
-	bare(a)
-	a.Transparency = 1
-	a.Size = Vector3.new(0.2, 0.2, 0.2)
-	a.CFrame = CFrame.lookAt(pos, pos + dir)
-	a.Parent = folder
-	local e = Instance.new("ParticleEmitter")
-	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	e.Color = ColorSequence.new(color)
-	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1.8) })
-	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
-	e.Lifetime = NumberRange.new(0.25, 0.5)
-	e.Speed = NumberRange.new(4, 12)
-	e.SpreadAngle = Vector2.new(30, 30)
-	e.EmissionDirection = Enum.NormalId.Front
-	e.Rate = 0
-	e.LightInfluence = 1
-	e.Parent = a
-	e:Emit(n)
-	Debris:AddItem(a, 1)
+-- add a particle: x, y in web px; v in px/s; o = {k=kind, g=gravity, dr=drag, grow, sz, col, life, z, blood, vr, fade, stretch}
+function Fx.part(x, y, vx, vy, life, sz, col, o)
+	o = o or {}
+	if #live >= MAX then
+		release(table.remove(live, 1))
+	end
+	local kind = o.kind or "ball"
+	local p = getPart(kind)
+	p.Color = typeof(col) == "Color3" and col or Gfx.col(col)
+	local q = {
+		p = p,
+		kind = kind,
+		x = x,
+		y = y,
+		vx = vx,
+		vy = vy,
+		life = life,
+		t = life,
+		sz = sz,
+		g = o.g or 0,
+		dr = o.dr or 0,
+		grow = o.grow or 0,
+		z = o.z or 0.6,
+		blood = o.blood,
+		vr = o.vr or 0,
+		rot = o.rot or 0,
+		fade = o.fade ~= false,
+		stretch = o.stretch,
+		home = o.home,
+		pull = o.pull,
+		cx = o.cx,
+		cy = o.cy,
+		orbit = o.orbit,
+		land = o.land,
+		delay = o.delay or 0,
+		thin = o.thin,
+	}
+	table.insert(live, q)
+	return q
 end
 
--- a stain that sticks to the body part nearest the hit
-local function stain(model: Model?, pos: Vector3, color: Color3)
-	if not model then
-		return
-	end
-	local best, bd = nil, 3
-	for _, p in model:GetChildren() do
-		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency < 1 then
-			local d = (p.Position - pos).Magnitude
-			if d < bd then
-				best, bd = p, d
-			end
-		end
-	end
-	if not best then
-		return
-	end
-	local n = (best:GetAttribute("Stains") or 0) :: number
-	if n >= 6 then
-		return
-	end
-	best:SetAttribute("Stains", n + 1)
-	local s = Instance.new("Part")
-	s.Anchored = false
-	s.CanCollide = false
-	s.CanQuery = false
-	s.CanTouch = false
-	s.Massless = true
-	s.CastShadow = false
-	s.Shape = Enum.PartType.Ball
-	s.Material = Enum.Material.SmoothPlastic
-	s.Reflectance = 0.1
-	s.Color = color
-	local r = 0.45 + math.random() * 0.4
-	s.Size = Vector3.new(r, r, r)
-	local sz = best.Size * 0.5
-	local lp = best.CFrame:PointToObjectSpace(pos)
-	lp = Vector3.new(math.clamp(lp.X, -sz.X, sz.X), math.clamp(lp.Y, -sz.Y, sz.Y), math.clamp(lp.Z, -sz.Z, sz.Z) * 0.6)
-	s.CFrame = best.CFrame * CFrame.new(lp)
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = best
-	w.Part1 = s
-	w.Parent = s
-	s.Parent = model
-end
-
-function Fx.blood(pos: Vector3, dir: Vector3, n: number, color: Color3?, model: Model?)
-	local c = color or Color3.fromRGB(120, 0, 0)
-	refreshSurfaces()
+function Fx.sparks(x, y, ang, spread, n, col, s0, s1, life)
 	for _ = 1, n do
-		local spread = Vector3.new(math.random() - 0.5, math.random() - 0.3, 0) * 1.1
-		local v = (dir + spread).Unit * (14 + math.random() * 26) + Vector3.new(0, 6, (math.random() - 0.5) * 12)
-		drop(pos + Vector3.new(0, 0, (math.random() - 0.5) * 0.6), v, c, 0.18 + math.random() * 0.3)
-	end
-	mist(pos, dir, c, math.min(10, 3 + n))
-	stain(model, pos, c)
-end
-
--- a spreading pool under a body, and drips from it for a while
-local function pool(model: Model, pos: Vector3, color: Color3)
-	refreshSurfaces()
-	local res = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -25, 0), surfParams)
-	if res then
-		local p = splat(res.Position, res.Normal, color:Lerp(Color3.new(0, 0, 0), 0.2), 0.8)
-		TweenService:Create(p, TweenInfo.new(5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Size = Vector3.new(0.05, 6 + math.random() * 3, 5 + math.random() * 3),
-		}):Play()
-	end
-	task.spawn(function()
-		for _ = 1, 24 do
-			task.wait(0.22)
-			local torso = (model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")) :: BasePart?
-			if not torso or not torso.Parent then
-				return
-			end
-			drop(
-				torso.Position + Vector3.new((math.random() - 0.5) * 1.2, -0.6, 0),
-				Vector3.new(0, -2, (math.random() - 0.5) * 2),
-				color,
-				0.18 + math.random() * 0.12
-			)
-		end
-	end)
-end
-
----------------------------------------------------------------- swing animations (bend the joints for a moment)
-local baseC0: { [Motor6D]: CFrame } = {}
-local busy: { [Motor6D]: number } = {}
-
-local function motor(model: Model, partName: string, name: string): Motor6D?
-	local p = model:FindFirstChild(partName)
-	local m = p and p:FindFirstChild(name)
-	if m and m:IsA("Motor6D") then
-		if not baseC0[m] then
-			baseC0[m] = m.C0
-		end
-		return m
-	end
-	return nil
-end
-
-local function bend(m: Motor6D?, ang: CFrame, dur: number)
-	if not m then
-		return
-	end
-	local base = baseC0[m]
-	busy[m] = os.clock() + dur
-	local out = TweenService:Create(m, TweenInfo.new(dur * 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { C0 = base * ang })
-	out:Play()
-	task.delay(dur * 0.4, function()
-		if m.Parent then
-			TweenService:Create(m, TweenInfo.new(dur * 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { C0 = base }):Play()
-		end
-	end)
-end
-
-local jabSide: { [Model]: boolean } = {}
-function Fx.swing(model: Model, move: string)
-	if move == "jab" then
-		jabSide[model] = not jabSide[model]
-		local m = jabSide[model] and motor(model, "RightUpperArm", "RightShoulder") or motor(model, "LeftUpperArm", "LeftShoulder")
-		bend(m, CFrame.Angles(math.rad(95), 0, 0), 0.22)
-		sound("whoosh", 0.35, 1.3)
-	elseif move == "kick" then
-		bend(motor(model, "RightUpperLeg", "RightHip"), CFrame.Angles(math.rad(95), 0, 0), 0.35)
-		sound("whoosh", 0.4, 0.9)
-	elseif move == "upper" then
-		bend(motor(model, "RightUpperArm", "RightShoulder"), CFrame.Angles(math.rad(165), 0, 0), 0.32)
-		sound("whoosh", 0.4, 1.1)
-	else
-		-- weapon: wind up overhead then chop down to the front
-		local m = motor(model, "RightUpperArm", "RightShoulder")
-		if m then
-			local base = baseC0[m]
-			busy[m] = os.clock() + 0.4
-			m.C0 = base * CFrame.Angles(math.rad(170), 0, 0)
-			TweenService:Create(m, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { C0 = base * CFrame.Angles(math.rad(40), 0, 0) })
-				:Play()
-			task.delay(0.2, function()
-				if m.Parent then
-					TweenService:Create(m, TweenInfo.new(0.2), { C0 = base }):Play()
-				end
-			end)
-		end
-		sound("slash", 0.45)
+		local a = ang + rand(-spread, spread)
+		local s = rand(s0 or 200, s1 or 700)
+		Fx.part(x, y, math.cos(a) * s, math.sin(a) * s, (life or 0.3) * rand(0.6, 1.2), rand(2, 3.5), col, { kind = "neon", g = 900, dr = 3, stretch = true })
 	end
 end
 
--- standing poses: arm out while holding a gun, both arms up while blocking
-local GUNS = { pistol = true, rifle = true, shotgun = true }
-local function poses()
-	local now = os.clock()
-	for _, model in CollectionService:GetTagged("Fighter") do
-		if model:IsA("Model") and model.Parent then
-			local hum = model:FindFirstChildOfClass("Humanoid")
-			local alive = hum and hum.Health > 0
-			local gun = alive and GUNS[model:GetAttribute("Weapon") :: string? or ""]
-			local block = alive and model:GetAttribute("Block")
-			local r = motor(model, "RightUpperArm", "RightShoulder")
-			local l = motor(model, "LeftUpperArm", "LeftShoulder")
-			if r and (busy[r] or 0) < now then
-				r.C0 = baseC0[r]
-					* ((block and CFrame.Angles(math.rad(110), 0, math.rad(-35))) or (gun and CFrame.Angles(math.rad(90), 0, 0)) or CFrame.identity)
-			end
-			if l and (busy[l] or 0) < now then
-				l.C0 = baseC0[l] * (block and CFrame.Angles(math.rad(110), 0, math.rad(35)) or CFrame.identity)
-			end
-		end
+function Fx.smoke(x, y, n, col, sz, life)
+	for _ = 1, n do
+		local q = Fx.part(x + rand(-8, 8), y + rand(-8, 8), rand(-40, 40), rand(-90, -20), (life or 1) * rand(0.7, 1.3), (sz or 14) * rand(0.6, 1.3), col or "#555555", { kind = "ball", dr = 1.5, grow = (sz or 14) * 1.4, z = -0.2 })
+		q.p.Transparency = 0.4
 	end
 end
 
----------------------------------------------------------------- tracers, popups, hit flashes
-local function tracer(a: Vector3, b: Vector3)
-	local len = (b - a).Magnitude
-	if len < 0.1 then
-		return
+function Fx.dust(x, y, n)
+	for _ = 1, n do
+		local q = Fx.part(x, y - 2, rand(-180, 180), rand(-90, -10), rand(0.3, 0.6), rand(4, 8), "#dddddd", { kind = "ball", dr = 4, grow = 14 })
+		q.p.Transparency = 0.35
 	end
-	local p = Instance.new("Part")
-	bare(p)
-	p.Material = Enum.Material.Neon
-	p.Color = Color3.fromRGB(255, 230, 150)
-	p.Size = Vector3.new(0.14, 0.14, len)
-	p.CFrame = CFrame.lookAt((a + b) / 2, b)
-	p.Parent = folder
-	TweenService:Create(p, TweenInfo.new(0.12), { Transparency = 1, Size = Vector3.new(0.04, 0.04, len) }):Play()
-	Debris:AddItem(p, 0.15)
 end
 
-function Fx.text(pos: Vector3, text: string, color: Color3?)
+function Fx.debris(x, y, n, col, sz, spd)
+	sz, spd = sz or 6, spd or 500
+	for _ = 1, n do
+		Fx.part(x + rand(-10, 10), y + rand(-10, 10), rand(-spd, spd), rand(-spd * 1.2, spd * 0.2), rand(0.7, 1.4), rand(sz * 0.5, sz * 1.4), col, { kind = "block", g = 1800, vr = rand(-15, 15), land = true })
+	end
+end
+
+function Fx.fire(x, y, n)
+	for _ = 1, n or 6 do
+		Fx.part(x + rand(-10, 10), y + rand(-10, 10), rand(-60, 60), rand(-220, -80), rand(0.25, 0.5), rand(6, 12), pick({ "#ffb347", "#ff6a1a", "#ffe27a" }), { kind = "nball", grow = -14 })
+	end
+end
+
+---------------------------------------------------------------- rings and text (billboards)
+local function billboard(x, y, w, h)
 	local a = Instance.new("Part")
-	bare(a)
-	a.Transparency = 1
-	a.Size = Vector3.new(0.2, 0.2, 0.2)
-	a.Position = pos
-	a.Parent = folder
+	a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch, a.Transparency = true, false, false, false, 1
+	a.Size = Vector3.new(0.1, 0.1, 0.1)
+	a.CFrame = CFrame.new(x * S, -y * S, 2)
+	a.Parent = guiFolder
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(260, 44)
 	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Size = UDim2.new(w * S, 0, h * S, 0)
+	bb.Adornee = a
 	bb.Parent = a
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.GothamBlack
-	t.TextScaled = true
-	t.Text = text
-	t.TextColor3 = color or Color3.new(1, 1, 1)
-	t.TextStrokeTransparency = 0.2
-	t.Parent = bb
-	TweenService:Create(a, TweenInfo.new(1.1), { Position = pos + Vector3.new(0, 4, 0) }):Play()
-	TweenService:Create(t, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-	Debris:AddItem(a, 1.2)
+	return a, bb
 end
 
-local function flash(model: Model, col: Color3)
-	local h = Instance.new("Highlight")
-	h.FillColor = col
-	h.FillTransparency = 0.45
-	h.OutlineTransparency = 1
-	h.DepthMode = Enum.HighlightDepthMode.Occluded
-	h.Parent = model
-	Debris:AddItem(h, 0.09)
+local anims = {}
+function Fx.ring(x, y, r, col, life, w)
+	local a, bb = billboard(x, y, 2, 2)
+	local fr = Instance.new("Frame")
+	fr.AnchorPoint = Vector2.new(0.5, 0.5)
+	fr.Position = UDim2.fromScale(0.5, 0.5)
+	fr.Size = UDim2.fromScale(1, 1)
+	fr.BackgroundTransparency = 1
+	local uc = Instance.new("UICorner")
+	uc.CornerRadius = UDim.new(0.5, 0)
+	uc.Parent = fr
+	local st = Instance.new("UIStroke")
+	st.Color = typeof(col) == "Color3" and col or Gfx.col(col or "#ffffff")
+	st.Thickness = w or 4
+	st.Parent = fr
+	fr.Parent = bb
+	table.insert(anims, { kind = "ring", a = a, bb = bb, st = st, r = r, t = 0, life = life or 0.35, w = w or 4 })
 end
 
----------------------------------------------------------------- events from the server
-local me = game:GetService("Players").LocalPlayer
-function Fx.handle(kind: string, ...)
-	local args = { ... }
-	if kind == "blood" then
-		local pos: Vector3, dir: Vector3, n: number, color: Color3 = args[1], args[2], args[3], args[4]
-		local model: Model? = nil
-		for _, m in CollectionService:GetTagged("Fighter") do
-			if m:IsA("Model") and m.PrimaryPart and (m:GetPivot().Position - pos).Magnitude < 4.5 then
-				model = m
-				break
-			end
-		end
-		Fx.blood(pos, dir, n, color, model)
-	elseif kind == "hit" then
-		local model: Model, dmg: number = args[1], args[2]
-		if model and model.Parent then
-			flash(model, Color3.new(1, 1, 1))
-			sound("thud", math.clamp(dmg / 25, 0.25, 0.8), 0.8)
-			if model == me.Character then
-				Fx.shake = math.max(Fx.shake, math.clamp(dmg / 30, 0.2, 1))
-			else
-				Fx.shake = math.max(Fx.shake, math.clamp(dmg / 70, 0.05, 0.4))
-			end
-		end
-	elseif kind == "swing" then
-		if args[1] and args[1].Parent then
-			Fx.swing(args[1], args[2])
-		end
-	elseif kind == "shot" then
-		local origin: Vector3, ends: { Vector3 }, weapon: string = args[2], args[3], args[4]
-		for _, e in ends do
-			tracer(origin, e)
-		end
-		local f = Instance.new("Part")
-		bare(f)
-		f.Shape = Enum.PartType.Ball
-		f.Material = Enum.Material.Neon
-		f.Color = Color3.fromRGB(255, 210, 120)
-		f.Size = Vector3.new(1.1, 1.1, 1.1)
-		f.Position = origin
-		f.Parent = folder
-		local l = Instance.new("PointLight")
-		l.Color = Color3.fromRGB(255, 200, 120)
-		l.Range = 14
-		l.Brightness = 3
-		l.Parent = f
-		Debris:AddItem(f, 0.05)
-		sound("gun", weapon == "shotgun" and 0.8 or 0.55, weapon == "shotgun" and 0.6 or weapon == "rifle" and 1.15 or 0.85)
-		if args[1] == me.Character then
-			Fx.shake = math.max(Fx.shake, weapon == "shotgun" and 0.45 or 0.12)
-		end
-	elseif kind == "text" then
-		Fx.text(args[1], args[2], args[3])
-	elseif kind == "block" then
-		local model: Model = args[1]
-		if model and model.Parent then
-			flash(model, args[2] and Color3.fromRGB(120, 220, 255) or Color3.fromRGB(200, 200, 255))
-			sound("slash", 0.3, args[2] and 1.6 or 1.3)
-		end
-	elseif kind == "death" then
-		local model: Model, pos: Vector3, color: Color3 = args[1], args[2], args[3]
-		Fx.blood(pos + Vector3.new(0, 1, 0), Vector3.new(0, 1, 0), 18, color, nil)
-		if model then
-			pool(model, pos, color)
-		end
-		Fx.shake = math.max(Fx.shake, 0.5)
-	elseif kind == "equip" then
-		sound("equip", 0.4)
-	elseif kind == "feed" then
-		if Fx.onFeed then
-			Fx.onFeed(args[1])
-		end
-	elseif kind == "clear" then
-		for _, d in drops do
-			d.p:Destroy()
-		end
-		table.clear(drops)
-		for _, s in splats do
-			s:Destroy()
-		end
-		table.clear(splats)
-		table.clear(baseC0)
-		table.clear(busy)
-		table.clear(jabSide)
+function Fx.pop(x, y, text, col, size)
+	local a, bb = billboard(x, y, 400, 60)
+	bb.Size = UDim2.fromOffset(400, 60)
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.fromScale(1, 1)
+	tl.BackgroundTransparency = 1
+	tl.Font = Enum.Font.GothamBlack
+	tl.Text = text
+	tl.TextColor3 = Gfx.col(col or "#ffffff")
+	tl.TextSize = size or 26
+	tl.TextStrokeTransparency = 0.2
+	tl.Parent = bb
+	table.insert(anims, { kind = "pop", a = a, tl = tl, x = x, y = y, t = 0, life = 1.1 })
+end
+
+---------------------------------------------------------------- stretched one-shot lines (tracers, beams, lightning)
+local lines = {}
+function Fx.line(x1, y1, x2, y2, col, w, life, z)
+	local p = getPart("neon")
+	p.Color = Gfx.col(col or "#ffd96a")
+	local cf, len = Gfx.segCF(x1, y1, x2, y2, z or 0.5)
+	p.Size = Vector3.new(math.max(0.05, len), (w or 4) * S, (w or 4) * S)
+	put(p, cf)
+	table.insert(lines, { p = p, t = life or 0.12, life = life or 0.12 })
+end
+
+function Fx.jagged(x1, y1, x2, y2, n, amp, col, w, life)
+	local dx, dy = x2 - x1, y2 - y1
+	local l = math.max(1, math.sqrt(dx * dx + dy * dy))
+	local nx, ny = -dy / l, dx / l
+	local px, py = x1, y1
+	for i = 1, n do
+		local k = i / n
+		local o = i == n and 0 or rand(-amp, amp) * math.sin(k * math.pi)
+		local qx, qy = x1 + dx * k + nx * o, y1 + dy * k + ny * o
+		Fx.line(px, py, qx, qy, col, w, life)
+		px, py = qx, qy
 	end
 end
 
----------------------------------------------------------------- per-frame
-RunService.RenderStepped:Connect(function(dt)
-	dt = math.min(dt, 0.1)
-	if #drops > 0 then
-		refreshSurfaces()
+---------------------------------------------------------------- blood: drops, splats on platforms, pools, drips
+local decals = {}
+local MAXDECALS = 260
+function Fx.splat(x, y, r, col, onWall)
+	if Fx.gore == 0 then
+		return
 	end
-	for i = #drops, 1, -1 do
-		local d = drops[i]
-		d.vel += GRAV * dt
-		local np = d.pos + d.vel * dt
-		local res = workspace:Raycast(d.pos, np - d.pos, surfParams)
-		d.life -= dt
-		if res then
-			splat(res.Position, res.Normal, d.color, d.size * (2.2 + math.random() * 2.5))
-			d.p:Destroy()
-			table.remove(drops, i)
-		elseif d.life <= 0 then
-			d.p:Destroy()
-			table.remove(drops, i)
+	local p = Gfx.part("Y", "#000000", decalFolder)
+	p.Color = col
+	p.Material = Enum.Material.SmoothPlastic
+	local d = r * 2 * S
+	if onWall then
+		p.Size = Vector3.new(0.08, d * rand(0.8, 1.6), d)
+		p.CFrame = CFrame.new(x * S, -y * S, 0.95) * CFrame.Angles(0, math.pi / 2, 0)
+	else
+		-- flat smear along the platform top, seen edge-on as a thin stain with a tiny drip
+		p.Size = Vector3.new(r * rand(1.2, 2.6) * S, 1.6 * S, 1.2)
+		p.Shape = Enum.PartType.Block
+		p.CFrame = CFrame.new(x * S, -(y - 0.6) * S, 0.1)
+	end
+	table.insert(decals, p)
+	if #decals > MAXDECALS then
+		table.remove(decals, 1):Destroy()
+	end
+end
+
+function Fx.clearDecals()
+	decalFolder:ClearAllChildren()
+	decals = {}
+	Fx.pools = {}
+end
+
+-- a spray of droplets in the victim's colour
+function Fx.blood(x, y, dx, dy, col, n, speed)
+	if Fx.gore == 0 then
+		return
+	end
+	n = math.floor(n * (Fx.gore == 2 and 1.4 or 0.7))
+	local dark = Gfx.darken(col, 0.25)
+	local base = math.atan2(dy, dx)
+	for _ = 1, n do
+		local a = base + rand(-0.6, 0.6)
+		local s = rand(0.3, 1) * (speed or 600)
+		Fx.part(x, y, math.cos(a) * s + rand(-60, 60), math.sin(a) * s - rand(60, 220), rand(0.6, 1.4), rand(2.2, 4.8), dark, { kind = "ball", g = 1500, dr = 0.6, blood = dark })
+	end
+	-- a short mist
+	for _ = 1, math.floor(n / 3) do
+		local q = Fx.part(x, y, rand(-80, 80) + dx * 0.1, rand(-80, 40), rand(0.25, 0.45), rand(5, 9), dark, { kind = "ball", dr = 3, grow = 12 })
+		q.p.Transparency = 0.45
+	end
+end
+
+-- dying bodies leave a slowly spreading pool under them
+Fx.pools = {}
+function Fx.pool(x, y, col)
+	if Fx.gore == 0 then
+		return
+	end
+	local p = Gfx.part("B", "#000000", decalFolder)
+	p.Color = Gfx.darken(col, 0.35)
+	p.Size = Vector3.new(4 * S, 2 * S, 1.4)
+	p.CFrame = CFrame.new(x * S, -(y - 0.8) * S, 0.05)
+	table.insert(Fx.pools, { p = p, x = x, y = y, w = 4, max = rand(40, 70) * (Fx.gore == 2 and 1.3 or 0.8) })
+	table.insert(decals, p)
+end
+
+---------------------------------------------------------------- sounds (Roblox's built-in sound files)
+local SND = {
+	jump = { "rbxasset://sounds/action_jump.mp3", 0.35 },
+	land = { "rbxasset://sounds/action_jump_land.mp3", 0.5 },
+	punch = { "rbxasset://sounds/swordlunge.wav", 0.5, 1.4 },
+	whoosh = { "rbxasset://sounds/swordslash.wav", 0.25, 1.3 },
+	slash = { "rbxasset://sounds/swordslash.wav", 0.5 },
+	clang = { "rbxasset://sounds/unsheath.wav", 0.5, 1.2 },
+	shatter = { "rbxasset://sounds/glassbreak.wav", 0.5 },
+	pickup = { "rbxasset://sounds/electronicpingshort.wav", 0.4 },
+	tick = { "rbxasset://sounds/clickfast.wav", 0.5 },
+	boom = { "rbxasset://sounds/collide.wav", 0.9, 0.6 },
+	crate = { "rbxasset://sounds/snap.wav", 0.6 },
+	saw = { "rbxasset://sounds/swordslash.wav", 0.6, 0.6 },
+	crush = { "rbxasset://sounds/collide.wav", 0.9, 0.5 },
+	shot = { "rbxasset://sounds/paintball.wav", 0.45 },
+	shotBig = { "rbxasset://sounds/Rocket shot.wav", 0.5, 1.3 },
+	rocket = { "rbxasset://sounds/Rocket shot.wav", 0.5 },
+	flame = { "rbxasset://sounds/Rocket whoosh 01.wav", 0.15, 1.6 },
+	splat = { "rbxasset://sounds/splat.wav", 0.5 },
+	hurt = { "rbxasset://sounds/uuhhh.mp3", 0.35, 1.2 },
+	die = { "rbxasset://sounds/uuhhh.mp3", 0.6 },
+	freeze = { "rbxasset://sounds/glassbreak.wav", 0.3, 1.6 },
+	bounce = { "rbxasset://sounds/action_jump.mp3", 0.5, 0.7 },
+	hole = { "rbxasset://sounds/Rocket whoosh 01.wav", 0.6, 0.5 },
+	zap = { "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.6 },
+	button = { "rbxasset://sounds/button.wav", 0.5 },
+	win = { "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.8 },
+	go = { "rbxasset://sounds/electronicpingshort.wav", 0.7, 1.2 },
+	parry = { "rbxasset://sounds/unsheath.wav", 0.7, 1.6 },
+	coin = { "rbxasset://sounds/electronicpingshort.wav", 0.4, 1.5 },
+}
+local sndPool = {}
+local sndFolder = Instance.new("Folder")
+sndFolder.Name = "RRSounds"
+sndFolder.Parent = SoundService
+function Fx.snd(name, pitch, vol)
+	local d = SND[name]
+	if not d or Fx.volume <= 0 then
+		return
+	end
+	local list = sndPool[name]
+	if not list then
+		list = {}
+		sndPool[name] = list
+	end
+	local s = nil
+	for _, c in list do
+		if not c.IsPlaying then
+			s = c
+			break
+		end
+	end
+	if not s then
+		if #list >= 6 then
+			s = list[1]
 		else
-			d.pos = np
-			d.p.Position = np
+			s = Instance.new("Sound")
+			s.SoundId = d[1]
+			s.Parent = sndFolder
+			table.insert(list, s)
 		end
 	end
-	poses()
-	Fx.shake = math.max(0, Fx.shake - dt * 2.5)
-end)
+	s.Volume = d[2] * (vol or 1) * Fx.volume
+	s.PlaybackSpeed = (d[3] or 1) * (pitch or rand(0.92, 1.08))
+	s.TimePosition = 0
+	s:Play()
+end
+
+---------------------------------------------------------------- explosions
+function Fx.boom(x, y, R)
+	Fx.ring(x, y, R * 1.3, "#ffe3a0", 0.32, 10)
+	Fx.ring(x, y, R * 0.8, "#ffffff", 0.18, 4)
+	for _ = 1, 22 do
+		local a, s = rand(0, TAU), rand(50, 520)
+		Fx.part(x, y, math.cos(a) * s, math.sin(a) * s, rand(0.3, 0.7), rand(14, 30), pick({ "#ffef9a", "#ffb347", "#ff6a1a", "#ff3d1a" }), { kind = "nball", dr = 4, grow = -10 })
+	end
+	for _ = 1, 14 do
+		local a, s = rand(0, TAU), rand(30, 260)
+		local q = Fx.part(x + math.cos(a) * 20, y + math.sin(a) * 20, math.cos(a) * s, math.sin(a) * s - 60, rand(1, 2.2), rand(18, 34), pick({ "#3a3a3a", "#555555", "#2a2525" }), { kind = "ball", dr = 2.2, grow = 30, z = -0.3 })
+		q.p.Transparency = 0.3
+	end
+	Fx.sparks(x, y, 0, math.pi, 24, "#ffd27a", 300, 1300, 0.6)
+	Fx.debris(x, y, 8, "#2b2b2b", 5, 600)
+	local fl = Fx.part(x, y, 0, 0, 0.3, R * 1.1, "#fff3c0", { kind = "nball", grow = -R * 2.5 })
+	fl.p.Transparency = 0.2
+	Fx.splatScorch(x, y, R)
+	Fx.snd("boom", rand(0.8, 1), math.min(1.5, R / 120))
+	Fx.shake(math.max(8, R / 4.5))
+end
+
+function Fx.splatScorch(x, y, R)
+	local s = World.solidAt(x, y + 20, true) or World.solidAt(x, y + 60, true)
+	if s then
+		local p = Gfx.part("B", "#1a1414", decalFolder)
+		p.Size = Vector3.new(R * 0.9 * S, 2 * S, 1.3)
+		p.Transparency = 0.25
+		p.CFrame = CFrame.new(x * S, -(s.y - 0.5) * S, 0.08)
+		table.insert(decals, p)
+	end
+end
+
+Fx.shake = function() end -- set by Main
+
+---------------------------------------------------------------- finishers (play on the round's last kill)
+local function burst(x, y, n, sp, cols, o)
+	o = o or {}
+	for _ = 1, n do
+		local a = rand(0, TAU)
+		local s = sp * rand(0.4, 1)
+		local col = type(cols) == "table" and pick(cols) or cols
+		Fx.part(x, y, math.cos(a) * s, math.sin(a) * s + (o.up or 0), rand(o.l0 or 0.8, o.l1 or 1.6), rand(o.s0 or 4, o.s1 or 9), col, { kind = o.kind or "nball", g = o.g or 600, dr = o.dr or 1, vr = rand(-12, 12), grow = o.grow })
+	end
+end
+
+local FIN = {}
+FIN["Thunderclap"] = function(x, y)
+	for i = 1, 4 do
+		task.delay(i * 0.08, function()
+			Fx.jagged(x + rand(-60, 60), y - 900, x + rand(-10, 10), y, 14, 40, "#9fe8ff", 6, 0.5)
+		end)
+	end
+	Fx.ring(x, y + 30, 160, "#9fe8ff", 0.5, 8)
+	burst(x, y, 40, 700, { "#bff4ff", "#ffffff" })
+end
+FIN["Firework Show"] = function(x, y)
+	local cs = { "#ff4b4b", "#4dd0ff", "#ffd23a", "#7dff6a", "#ff6bd0" }
+	for i = 0, 4 do
+		task.delay(i * 0.22, function()
+			local bx, by, c = x + rand(-260, 260), y - rand(220, 420), pick(cs)
+			burst(bx, by, 60, 420, c, { g = 200, dr = 1.2 })
+			Fx.ring(bx, by, 120, c, 0.4, 5)
+			Fx.snd("boom", 1.6, 0.5)
+		end)
+	end
+end
+FIN["Black Hole"] = function(x, y)
+	for _ = 1, 120 do
+		local a, r = rand(0, TAU), rand(80, 260)
+		Fx.part(x + math.cos(a) * r, y + math.sin(a) * r, 0, 0, rand(1, 1.8), rand(3, 6), pick({ "#b56bff", "#ff5ad8", "#6a4dff" }), { kind = "nball", pull = 4, cx = x, cy = y, orbit = 5 })
+	end
+	local core = Fx.part(x, y, 0, 0, 1.8, 40, "#05020a", { kind = "ball", grow = -10, fade = false })
+	core.z = 1
+	Fx.snd("hole", 0.5, 1)
+end
+FIN["Confetti Storm"] = function(x, y)
+	burst(x, y - 40, 160, 620, { "#ff4b4b", "#4dd0ff", "#ffd23a", "#7dff6a", "#ffffff" }, { kind = "block", g = 420, dr = 0.6, l0 = 1.6, l1 = 2.6, s0 = 5, s1 = 9, up = -200 })
+end
+FIN["Spirit Rise"] = function(x, y, col)
+	for _ = 1, 70 do
+		local q = Fx.part(x + rand(-30, 30), y + rand(-60, 20), rand(-20, 20), rand(-260, -120), rand(1.4, 2.4), rand(4, 8), "#e8f4ff", { kind = "nball", dr = 0.3 })
+		q.p.Transparency = 0.3
+	end
+	Fx.ghost = { x = x, y = y, col = col, t = 2.2 }
+end
+FIN["Ice Shatter"] = function(x, y)
+	burst(x, y - 40, 90, 560, { "#bff4ff", "#7ad8ff", "#ffffff" }, { kind = "block", g = 900, dr = 0.6, s0 = 4, s1 = 8 })
+	Fx.ring(x, y, 140, "#bff4ff", 0.4, 6)
+	Fx.snd("shatter", 0.8, 1)
+end
+FIN["Inferno Pillar"] = function(x, y)
+	for i = 1, 140 do
+		Fx.part(x + math.cos(i) * 30, y + 20, rand(-30, 30), rand(-800, -300), rand(0.8, 1.6), rand(8, 16), pick({ "#ffef9a", "#ffb347", "#ff6a1a" }), { kind = "nball", grow = -6, dr = 0.5 })
+	end
+	Fx.smoke(x, y - 200, 12, "#2a2020", 30, 2)
+end
+FIN["Gold Rush"] = function(x, y)
+	burst(x, y - 50, 90, 640, "#ffd23a", { kind = "block", g = 1200, dr = 0.7, l0 = 1.5, l1 = 2.4, s0 = 5, s1 = 7, up = -300 })
+	Fx.snd("coin", 1, 1)
+end
+FIN["Orbital Strike"] = function(x, y)
+	Fx.ring(x, y, 160, "#ff3355", 0.8, 4)
+	task.delay(0.55, function()
+		Fx.line(x, y - 1400, x, y, "#ff3355", 34, 0.6)
+		Fx.line(x, y - 1400, x, y, "#ffffff", 12, 0.6)
+		Fx.boom(x, y, 200)
+	end)
+end
+FIN["Pixel Delete"] = function(x, y, col)
+	for _ = 1, 140 do
+		Fx.part(x + rand(-20, 20), y + rand(-50, 50), rand(-80, 80), rand(-200, -40), rand(1, 2), 7, pick({ col, Color3.new(1, 1, 1), Color3.fromRGB(0, 255, 120) }), { kind = "block", dr = 0.5 })
+	end
+end
+FIN["Galaxy Swirl"] = function(x, y)
+	for arm = 0, 2 do
+		for i = 0, 49 do
+			local a, R = arm * TAU / 3 + i * 0.12, 20 + i * 5
+			Fx.part(x + math.cos(a) * R, y - 50 + math.sin(a) * R * 0.4, 0, 0, rand(1.5, 2.2), rand(3, 6), pick({ "#b56bff", "#4dd0ff", "#ffffff", "#ff6bd0" }), { kind = "nball", orbit = 3, cx = x, cy = y - 50 })
+		end
+	end
+end
+FIN["Meteor"] = function(x, y)
+	local sx, sy = x - 500, y - 900
+	for i = 0, 19 do
+		task.delay(i * 0.02, function()
+			local q = Fx.part(sx + (x - sx) * i / 20, sy + (y - sy) * i / 20, 0, 0, 0.6, 26 - i * 0.6, pick({ "#ffb347", "#ff6a1a", "#ffef9a" }), { kind = "nball", grow = -20 })
+			q.z = 1
+		end)
+	end
+	task.delay(0.42, function()
+		Fx.boom(x, y, 180)
+	end)
+end
+FIN["Blood Geyser"] = function(x, y, col)
+	for i = 0, 10 do
+		task.delay(i * 0.06, function()
+			Fx.blood(x, y + 10, rand(-0.15, 0.15), -1, col, 14, 1300)
+		end)
+	end
+	Fx.snd("splat", 0.8, 1)
+end
+FIN["Paint Bomb"] = function(x, y, col, kcol)
+	local c = kcol or col
+	burst(x, y - 30, 100, 900, { c, c:Lerp(Color3.new(1, 1, 1), 0.3) }, { kind = "ball", g = 1300, dr = 0.3, s0 = 4, s1 = 9 })
+	for _ = 1, 10 do
+		Fx.splat(x + rand(-260, 260), y + rand(-10, 4), rand(10, 26), c, false)
+	end
+	Fx.snd("splat", 1, 1)
+end
+FIN["Spotlight"] = function(x, y, col)
+	Fx.spot = { x = x, y = y, t = 2.4 }
+	for _ = 1, 30 do
+		Fx.part(x + rand(-40, 40), y - rand(300, 600), 0, rand(40, 120), rand(1.5, 2.4), rand(2, 4), "#fff6c0", { kind = "nball" })
+	end
+end
+FIN["Disco Fever"] = function(x, y)
+	local cs = { "#ff4b4b", "#4dd0ff", "#ffd23a", "#7dff6a", "#ff6bd0", "#b56bff" }
+	local ball = Fx.part(x, y - 260, 0, 0, 2.6, 40, "#d8dce6", { kind = "ball", fade = false })
+	ball.p.Material = Enum.Material.Glass
+	for i = 0, 11 do
+		task.delay(i * 0.18, function()
+			local a = rand(0.3, math.pi - 0.3)
+			Fx.line(x, y - 260, x + math.cos(a) * 600, y - 260 + math.sin(a) * 600, pick(cs), 10, 0.2, -0.2)
+		end)
+	end
+	burst(x, y - 260, 50, 300, cs, { g = 200 })
+end
+FIN["Heartbreak"] = function(x, y)
+	for _ = 1, 40 do
+		local q = Fx.part(x + rand(-40, 40), y - 40 + rand(-20, 20), rand(-200, 200), rand(-400, -100), rand(1.2, 2), rand(6, 11), pick({ "#ff4b8a", "#ff2e6a", "#ffb3d0" }), { kind = "nball", g = 250, dr = 0.5 })
+		q.rot = 0.785
+	end
+	Fx.pop(x, y - 140, "</3", "#ff4b8a", 40)
+end
+FIN["Tornado"] = function(x, y)
+	for i = 0, 140 do
+		local h = i * 4
+		Fx.part(x + math.cos(i * 0.7) * (10 + h * 0.25), y - h * 0.8, 0, -60, rand(1.2, 2), rand(4, 8), pick({ "#c8c8c8", "#9a9a9a", "#e8e8e8" }), { kind = "ball", orbit = 6, cx = x, cy = y - h * 0.8 })
+	end
+	Fx.snd("hole", 1.2, 0.8)
+end
+FIN["Rocket Ride"] = function(x, y)
+	for i = 0, 30 do
+		task.delay(i * 0.03, function()
+			Fx.fire(x + rand(-6, 6), y - i * 40, 3)
+			Fx.smoke(x, y - i * 40 + 30, 1, "#888888", 14, 1)
+		end)
+	end
+	task.delay(1, function()
+		burst(x, y - 1250, 70, 500, { "#ffd23a", "#ff4b4b", "#ffffff" }, { g = 300 })
+	end)
+	Fx.rocket = { t = 1, y0 = y }
+	Fx.snd("rocket", 0.8, 1)
+end
+FIN["Shockwave"] = function(x, y)
+	for i = 0, 3 do
+		task.delay(i * 0.1, function()
+			Fx.ring(x, y, 120 + i * 90, "#ffffff", 0.45, 10 - i * 2)
+		end)
+	end
+	Fx.dust(x, y + 30, 30)
+	Fx.shake(16)
+end
+FIN["Royal Decree"] = function(x, y)
+	for _ = 1, 60 do
+		Fx.part(x + rand(-300, 300), y - rand(400, 700), rand(-30, 30), rand(80, 200), rand(2, 3), rand(5, 8), pick({ "#ffd23a", "#ffffff", "#c8303a" }), { kind = "block", vr = rand(-8, 8), dr = 0.3 })
+	end
+	Fx.pop(x, y - 160, "BY ROYAL DECREE", "#ffd23a", 34)
+	Fx.ring(x, y - 40, 180, "#ffd23a", 0.6, 8)
+end
+
+function Fx.finisher(name, x, y, col, kcol)
+	local f = FIN[name]
+	if f then
+		f(x, y, col, kcol)
+		Fx.shake(14)
+		return true
+	end
+	return false
+end
+
+---------------------------------------------------------------- per-frame update
+function Fx.update(dt, camZoom)
+	for i = #live, 1, -1 do
+		local q = live[i]
+		if q.delay > 0 then
+			q.delay -= dt
+			put(q.p, HIDE)
+			continue
+		end
+		q.t -= dt
+		if q.t <= 0 then
+			table.remove(live, i)
+			release(q)
+			continue
+		end
+		if q.pull and q.cx then
+			local dx, dy = q.cx - q.x, q.cy - q.y
+			q.vx += dx * q.pull * dt * 4
+			q.vy += dy * q.pull * dt * 4
+		end
+		if q.orbit and q.cx then
+			local dx, dy = q.x - q.cx, q.y - q.cy
+			local a = q.orbit * dt
+			q.x = q.cx + dx * math.cos(a) - dy * math.sin(a)
+			q.y = q.cy + dx * math.sin(a) + dy * math.cos(a)
+		end
+		q.vy += q.g * dt
+		if q.dr > 0 then
+			local f = math.max(0, 1 - q.dr * dt)
+			q.vx *= f
+			q.vy *= f
+		end
+		local nx, ny = q.x + q.vx * dt, q.y + q.vy * dt
+		-- blood drops land and stain what they hit
+		if (q.blood or q.land) and q.vy > 0 and G.map then
+			local s = World.solidAt(nx, ny, true)
+			if s then
+				if q.blood then
+					local onWall = not s.oneway and q.y > s.y + 3
+					Fx.splat(nx, onWall and ny or s.y, q.sz * rand(1.1, 2.2), q.blood, onWall)
+					table.remove(live, i)
+					release(q)
+					continue
+				else
+					ny = s.y - 1
+					q.vy *= -0.3
+					q.vx *= 0.6
+					q.vr *= 0.5
+				end
+			end
+		end
+		q.x, q.y = nx, ny
+		q.rot += q.vr * dt
+		if q.grow ~= 0 then
+			q.sz = math.max(0.3, q.sz + q.grow * dt)
+		end
+		local d = q.sz * S
+		local cf
+		if q.stretch then
+			local sp = math.sqrt(q.vx * q.vx + q.vy * q.vy)
+			local L = math.max(q.sz, sp * 0.02)
+			q.p.Size = Vector3.new(L * S, d * 0.6, d * 0.6)
+			cf = Gfx.cf(q.x, q.y, q.z, math.atan2(q.vy, q.vx))
+		else
+			q.p.Size = Vector3.new(d, d, d)
+			cf = Gfx.cf(q.x, q.y, q.z, q.rot)
+		end
+		if q.fade and q.t < q.life * 0.4 then
+			q.p.Transparency = math.max(q.p.Transparency, 1 - q.t / (q.life * 0.4))
+		end
+		put(q.p, cf)
+	end
+	for i = #lines, 1, -1 do
+		local L = lines[i]
+		L.t -= dt
+		if L.t <= 0 then
+			table.remove(lines, i)
+			L.p.Transparency = 0
+			put(L.p, HIDE)
+			table.insert(pool.neon, L.p)
+		else
+			L.p.Transparency = 1 - L.t / L.life
+		end
+	end
+	for i = #anims, 1, -1 do
+		local A = anims[i]
+		A.t += dt
+		local k = A.t / A.life
+		if k >= 1 then
+			A.a:Destroy()
+			table.remove(anims, i)
+		elseif A.kind == "ring" then
+			local r = A.r * (0.2 + 0.8 * (1 - (1 - k) ^ 3))
+			A.bb.Size = UDim2.new(r * 2 * S, 0, r * 2 * S, 0)
+			A.st.Transparency = k
+			A.st.Thickness = A.w * (1 - k * 0.6) * (camZoom or 1)
+		elseif A.kind == "pop" then
+			A.a.CFrame = CFrame.new(A.x * S, -(A.y - A.t * 50) * S, 2)
+			A.tl.TextTransparency = k > 0.7 and (k - 0.7) / 0.3 or 0
+			A.tl.TextStrokeTransparency = 0.2 + (k > 0.7 and (k - 0.7) / 0.3 or 0)
+		end
+	end
+	-- pools spread
+	for i = #Fx.pools, 1, -1 do
+		local P = Fx.pools[i]
+		if P.w < P.max then
+			P.w += dt * 14
+			P.p.Size = Vector3.new(P.w * S, 2 * S, 1.4)
+		else
+			table.remove(Fx.pools, i)
+		end
+	end
+end
+
+function Fx.clear()
+	for _, q in live do
+		release(q)
+	end
+	live = {}
+	for _, A in anims do
+		A.a:Destroy()
+	end
+	anims = {}
+	Fx.clearDecals()
+end
 
 return Fx

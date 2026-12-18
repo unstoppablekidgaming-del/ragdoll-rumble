@@ -1,435 +1,1033 @@
--- Ragdoll Rumble (Roblox), player side: side-view camera, controls, HUD, touch buttons
+--!nocheck
+-- Ragdoll Rumble client: draws the fight the server runs, predicts your own fighter so it answers instantly,
+-- and turns the server's effect events into blood, sparks, sounds and finishers.
 local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local ContextActionService = game:GetService("ContextActionService")
 local StarterGui = game:GetService("StarterGui")
-local CollectionService = game:GetService("CollectionService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local Knock = require(ReplicatedStorage.Shared:WaitForChild("Knock"))
-local Fx = require(script.Parent:WaitForChild("Fx"))
+local LP = Players.LocalPlayer
+local Shared = RS:WaitForChild("Shared")
+local Core = require(Shared.Sim.Core)
+local G, F = Core.G, Core.F
+G.isClient = true
+G.settings = { hp = 100 }
+local World = require(Shared.Sim.World)
+local Player = require(Shared.Sim.Player)
+require(Shared.Sim.Combat)
+local Ragdoll = require(Shared.Sim.Ragdoll)
+local Net = require(Shared.Net)
+local Cos = require(Shared.Data.Cosmetics)
+local MOVES = require(Shared.Data.Moves)
+local Misc = require(Shared.Data.Misc)
 
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
-local KnockRemote = Remotes:WaitForChild("Knock") :: RemoteEvent
-local FxRemote = Remotes:WaitForChild("Fx") :: RemoteEvent
+local Gfx = require(script.Parent.Gfx)
+local Fighters = require(script.Parent.Fighters)
+local View = require(script.Parent.View)
+local Items = require(script.Parent.Items)
+local Fx = require(script.Parent.Fx)
+local Input = require(script.Parent.Input)
+local Hud = require(script.Parent.Hud)
+local Menu = require(script.Parent.Menu)
 
-local plr = Players.LocalPlayer
-local cam = workspace.CurrentCamera
+local rand, pick, lerp, hypot, angDiff, STEP = Core.rand, Core.pick, Core.lerp, Core.hypot, Core.angDiff, Core.STEP
 
 pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 end)
-task.spawn(function()
-	for _ = 1, 20 do
-		if pcall(function()
-			StarterGui:SetCore("ResetButtonCallback", false)
-		end) then
-			break
-		end
-		task.wait(0.5)
+
+-- the client never creates shots itself: the server's copy is the real one
+F.spawnProj = function()
+	return { vx = 0, vy = 0 }
+end
+F.hitscan = function() end
+F.fireTesla = function() end
+F.fireFlame = function() end
+F.fireBeam = function() end
+F.reflectProj = function() end
+F.explode = function() end
+F.tagPass = nil
+F.onDeath = nil
+F.onCombo = nil
+
+local NetF = RS:WaitForChild("Net")
+local SnapR, EvR, InR, ReqR, ProfR, RosterR, ToastR, PingR =
+	NetF:WaitForChild("Snap"), NetF:WaitForChild("Ev"), NetF:WaitForChild("In"), NetF:WaitForChild("Req"), NetF:WaitForChild("Prof"), NetF:WaitForChild("Roster"), NetF:WaitForChild("Toast"), NetF:WaitForChild("Ping")
+
+local DELAY = 0.1 -- how far behind the server the other fighters are shown (smooth even with jitter)
+local corpseFolder = Gfx.folder("Corpses")
+local fighterFolder = Gfx.folder("Fighters")
+
+---------------------------------------------------------------- state
+local roster = {} -- list from the server
+local rosterBy = {} -- [idx] = entry
+local myIdx = 0
+local snaps = {}
+local clockOff = nil
+local latest = nil
+local live = {} -- [idx] = interpolated snapshot fighter (for the HUD)
+local sims = {} -- [idx] = local Player object used for posing (remote) or prediction (me)
+local views = {} -- [idx] = Fighters view
+local lookSig = {}
+local corpses = {}
+local evQueue = {}
+local me = nil
+local meState = { kb = -1, alive = false, snapWep = -1, acc = 0 }
+local ping = 0.1
+local seq = 0
+local lastCount = nil
+local lastState = nil
+
+---------------------------------------------------------------- helpers
+local function lookOf(r)
+	return { paint = r.paint, colorHex = r.colorHex, hat = r.hat, top = r.top, shoe = r.shoe, trail = r.trail, fin = r.fin }
+end
+
+local function viewFor(idx)
+	local r = rosterBy[idx]
+	local v = views[idx]
+	if not r then
+		return v
 	end
-end)
-
-local controls: any = nil
-task.spawn(function()
-	local ok, pm = pcall(function()
-		return require(plr:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: ModuleScript)
-	end)
-	if ok and pm then
-		controls = (pm :: any):GetControls()
+	local sig = table.concat({ r.paint, r.colorHex, r.hat, r.top, r.shoe }, ",")
+	if not v then
+		v = Fighters.new(fighterFolder, lookOf(r))
+		views[idx] = v
+		lookSig[idx] = sig
+	elseif lookSig[idx] ~= sig then
+		v:setLook(lookOf(r))
+		lookSig[idx] = sig
 	end
-end)
+	return v
+end
 
-FxRemote.OnClientEvent:Connect(Fx.handle)
+local function simFor(idx)
+	local s = sims[idx]
+	if not s then
+		local r = rosterBy[idx]
+		s = Player.new(idx, { colorHex = r and r.colorHex or "#ffffff", name = r and r.name or "?" })
+		sims[idx] = s
+		s:reset(0, 0, 1)
+		s.alive = false
+	end
+	local r = rosterBy[idx]
+	if r then
+		s.colorHex = r.colorHex
+		s.color = Core.hex(r.colorHex)
+		s.name = r.name
+	end
+	return s
+end
 
----------------------------------------------------------------- my fighter
-type Me = { char: Model, hum: Humanoid, hrp: BasePart }
-local function mine(): Me?
-	local c = plr.Character
-	if not c then
+local function playerInfo(idx)
+	local r = rosterBy[idx]
+	if not r then
 		return nil
 	end
-	local hum = c:FindFirstChildOfClass("Humanoid")
-	local hrp = c:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hum or not hrp or hum.Health <= 0 then
-		return nil
-	end
-	return { char = c, hum = hum, hrp = hrp }
+	return { name = r.name, colorHex = r.colorHex }
 end
 
-local stunUntil = 0
-local blocking = false
-local attackHeld = false
-local nextAuto = 0
-local stick2 = Vector3.zero
+local function nearestBone(J, x, y)
+	local best, bi, bt = 1e9, 2, 0.5
+	for i, bn in Core.BONES do
+		local A, B = J[bn[1] + 1], J[bn[2] + 1]
+		local dx, dy = B.x - A.x, B.y - A.y
+		local l2 = math.max(1, dx * dx + dy * dy)
+		local t = math.clamp(((x - A.x) * dx + (y - A.y) * dy) / l2, 0, 1)
+		local d = hypot(A.x + dx * t - x, A.y + dy * t - y)
+		if d < best then
+			best, bi, bt = d, i, t
+		end
+	end
+	return bi, bt
+end
 
-KnockRemote.OnClientEvent:Connect(function(v: Vector3, down: number, stun: number)
-	local m = mine()
-	if not m then
+---------------------------------------------------------------- map
+local function loadMap(id, serial)
+	local def = World.mapById(id)
+	if not def then
 		return
 	end
-	stunUntil = math.max(stunUntil, os.clock() + (stun or 0))
-	Knock(m.hrp, m.hum, v, down)
-end)
-
----------------------------------------------------------------- aiming
-local function enemies(): { BasePart }
-	local list = {}
-	for _, model in CollectionService:GetTagged("Fighter") do
-		if model ~= plr.Character and model:IsA("Model") then
-			local h = model:FindFirstChildOfClass("Humanoid")
-			local r = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if h and r and h.Health > 0 then
-				table.insert(list, r)
+	G.map = World.loadMap(def)
+	G.props = {}
+	for _, pr in def.props or {} do
+		local p = World.makeProp(pr[1], pr[2], pr[3])
+		if pr[4] then
+			for k, v in pr[4] do
+				p[k] = v
 			end
 		end
+		table.insert(G.props, p)
 	end
-	return list
+	G.projs, G.items = {}, {}
+	G.mapSerial = serial
+	Fx.clear()
+	Items.clear()
+	Items.clearProjs()
+	Items.loadProps(G.props)
+	View.loadMap(def)
+	for _, c in corpses do
+		c.view:destroy()
+	end
+	corpses = {}
+	for _, v in views do
+		v:clearWounds()
+	end
+	meState.kb = -1
 end
 
-local function facing(m: Me): number
-	return m.hrp.CFrame.LookVector.X >= 0 and 1 or -1
-end
-
-local function usingMouse(): boolean
-	local t = UserInputService:GetLastInputType()
-	if t == Enum.UserInputType.Touch or t.Name:sub(1, 7) == "Gamepad" then
-		return false
-	end
-	return UserInputService.MouseEnabled
-end
-
-local function aimDir(m: Me): Vector3
-	local from = m.hrp.Position + Vector3.new(0, 1.5, 0)
-	if usingMouse() then
-		local ml = UserInputService:GetMouseLocation()
-		local ray = cam:ViewportPointToRay(ml.X, ml.Y)
-		if math.abs(ray.Direction.Z) > 1e-3 then
-			local pt = ray.Origin + ray.Direction * (-ray.Origin.Z / ray.Direction.Z)
-			local d = Vector3.new(pt.X - from.X, pt.Y - from.Y, 0)
-			if d.Magnitude > 0.5 then
-				return d.Unit
-			end
-		end
-	end
-	if stick2.Magnitude > 0.4 then
-		return Vector3.new(stick2.X, stick2.Y, 0).Unit
-	end
-	-- touch / gamepad: aim at the nearest enemy, preferring the way we face
-	local f = facing(m)
-	local best, bs = nil, math.huge
-	for _, r in enemies() do
-		local d = r.Position - from
-		local s = d.Magnitude + ((d.X * f < 0) and 25 or 0)
-		if d.Magnitude < 80 and s < bs then
-			best, bs = d, s
-		end
-	end
-	if best then
-		return Vector3.new(best.X, best.Y + 0.5, 0).Unit
-	end
-	return Vector3.new(f, 0, 0)
-end
-
-local function turn(m: Me, f: number)
-	local p = m.hrp.Position
-	m.hrp.CFrame = CFrame.lookAt(p, p + Vector3.new(f, 0, 0))
-end
-
-local function send(kind: string)
-	local m = mine()
-	if not m then
+---------------------------------------------------------------- snapshots
+SnapR.OnClientEvent:Connect(function(b)
+	local ok, s = pcall(Net.decode, b)
+	if not ok then
 		return
 	end
-	local aim = aimDir(m)
-	local f = facing(m)
-	if kind ~= "block" and kind ~= "unblock" and math.abs(aim.X) > 0.2 then
-		f = aim.X > 0 and 1 or -1
-		if f ~= facing(m) then
-			turn(m, f)
-		end
-	end
-	ActionRemote:FireServer(kind, aim, f)
-end
-
----------------------------------------------------------------- controls
-local function bind(name: string, fn: (boolean) -> (), ...: any)
-	ContextActionService:BindAction(name, function(_, state)
-		if state == Enum.UserInputState.Begin then
-			fn(true)
-		elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-			fn(false)
-		end
-		return Enum.ContextActionResult.Sink
-	end, false, ...)
-end
-
-local function attack(down: boolean)
-	attackHeld = down
-	if down then
-		send("attack")
-		nextAuto = os.clock() + 0.12
-	end
-end
-local function block(down: boolean)
-	if down ~= blocking then
-		blocking = down
-		send(down and "block" or "unblock")
-	end
-end
-
-bind("RR_Attack", attack, Enum.KeyCode.F, Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonR2)
-bind("RR_Kick", function(d)
-	if d then
-		send("kick")
-	end
-end, Enum.KeyCode.X, Enum.KeyCode.ButtonR1)
-bind("RR_Upper", function(d)
-	if d then
-		send("upper")
-	end
-end, Enum.KeyCode.E, Enum.KeyCode.ButtonL1)
-bind("RR_Block", block, Enum.KeyCode.Q, Enum.UserInputType.MouseButton2, Enum.KeyCode.ButtonB)
-bind("RR_Throw", function(d)
-	if d then
-		send("throw")
-	end
-end, Enum.KeyCode.T, Enum.KeyCode.ButtonY)
-
-UserInputService.InputChanged:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.Thumbstick2 then
-		stick2 = input.Position
-	end
-end)
-
--- movement: only left/right, run after Roblox's own controls so ours wins
-local wHeld = false
-RunService:BindToRenderStep("RR_Move", Enum.RenderPriority.Input.Value + 1, function()
-	local m = mine()
-	if not m then
-		return
-	end
-	local mv = controls and controls:GetMoveVector() or Vector3.zero
-	local x = mv.X
-	if os.clock() < stunUntil or blocking then
-		x = 0
-	end
-	m.hum:Move(Vector3.new(x, 0, 0), false)
-	local up = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up)
-	if up and not wHeld then
-		m.hum.Jump = true
-	end
-	wHeld = up
-	-- held trigger on an automatic weapon keeps firing
-	if attackHeld and os.clock() >= nextAuto then
-		local w = m.char:GetAttribute("Weapon")
-		local W = w and Config.Weapons[w :: string]
-		if W and W.auto then
-			nextAuto = os.clock() + W.cd
-			send("attack")
-		end
-	end
-end)
-
--- stay on the fighting plane and face left or right
-local UPRIGHT = {
-	[Enum.HumanoidStateType.Running] = true,
-	[Enum.HumanoidStateType.RunningNoPhysics] = true,
-	[Enum.HumanoidStateType.Jumping] = true,
-	[Enum.HumanoidStateType.Freefall] = true,
-	[Enum.HumanoidStateType.Landed] = true,
-}
-RunService.Stepped:Connect(function()
-	local m = mine()
-	if not m then
-		return
-	end
-	local p = m.hrp.Position
-	if math.abs(p.Z) > 0.02 then
-		m.hrp.CFrame = m.hrp.CFrame - Vector3.new(0, 0, p.Z)
-	end
-	local v = m.hrp.AssemblyLinearVelocity
-	if math.abs(v.Z) > 0.01 then
-		m.hrp.AssemblyLinearVelocity = Vector3.new(v.X, v.Y, 0)
-	end
-	local lv = m.hrp.CFrame.LookVector
-	if math.abs(lv.Z) > 0.05 and UPRIGHT[m.hum:GetState()] then
-		turn(m, lv.X >= 0 and 1 or -1)
-	end
-end)
-
----------------------------------------------------------------- camera: side view that frames every fighter still standing
-local camCF: CFrame? = nil
-RunService:BindToRenderStep("RR_Camera", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	cam.CameraType = Enum.CameraType.Scriptable
-	cam.FieldOfView = 45
-	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
-	local n = 0
-	for _, model in CollectionService:GetTagged("Fighter") do
-		if model:IsA("Model") then
-			local h = model:FindFirstChildOfClass("Humanoid")
-			local r = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if h and r and h.Health > 0 and r.Position.Y > -60 then
-				local p = r.Position
-				minX, maxX = math.min(minX, p.X), math.max(maxX, p.X)
-				minY, maxY = math.min(minY, p.Y), math.max(maxY, p.Y)
-				n += 1
-			end
-		end
-	end
-	local center, w, h
-	if n == 0 then
-		center, w, h = Vector3.new(0, 10, 0), 110, 50
+	local now = os.clock()
+	local off = s.t - now
+	if not clockOff or math.abs(off - clockOff) > 0.4 then
+		clockOff = off
 	else
-		center = Vector3.new((minX + maxX) / 2, (minY + maxY) / 2 + 2, 0)
-		w, h = maxX - minX + 24, maxY - minY + 18
+		clockOff += (off - clockOff) * 0.06
 	end
-	local vp = cam.ViewportSize
-	local tanV = math.tan(math.rad(cam.FieldOfView) / 2)
-	local dist = math.max(h / 2 / tanV, w / 2 / (tanV * vp.X / math.max(1, vp.Y)))
-	dist = math.clamp(dist, 42, 150)
-	local target = CFrame.lookAt(center + Vector3.new(0, 4, dist), center)
-	camCF = camCF and camCF:Lerp(target, 1 - math.exp(-6 * math.min(dt, 0.1))) or target
-	local s = Fx.shake * Fx.shake
-	local shake = Vector3.new((math.random() - 0.5) * s * 2.4, (math.random() - 0.5) * s * 2.4, 0)
-	cam.CFrame = (camCF :: CFrame) + shake
+	if latest and s.serial ~= latest.serial then
+		snaps = {} -- a new map: never blend across it
+	end
+	table.insert(snaps, s)
+	latest = s
+	if #snaps > 40 then
+		table.remove(snaps, 1)
+	end
+	if s.serial ~= G.mapSerial then
+		loadMap(s.mapId, s.serial)
+	end
 end)
 
----------------------------------------------------------------- HUD
-local gui = Instance.new("ScreenGui")
-gui.Name = "RagdollRumbleHUD"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.Parent = plr:WaitForChild("PlayerGui")
-
-local function label(parent: Instance, size: UDim2, pos: UDim2, anchor: Vector2, textSize: number): TextLabel
-	local t = Instance.new("TextLabel")
-	t.Size = size
-	t.Position = pos
-	t.AnchorPoint = anchor
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.GothamBlack
-	t.TextSize = textSize
-	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextStrokeTransparency = 0.3
-	t.Text = ""
-	t.Parent = parent
+local function byId(list, key)
+	local t = {}
+	for _, o in list do
+		t[o[key]] = o
+	end
 	return t
 end
 
-local status = label(gui, UDim2.new(1, 0, 0, 60), UDim2.new(0.5, 0, 0, 60), Vector2.new(0.5, 0), 38)
-local function showStatus()
-	status.Text = (workspace:GetAttribute("Status") :: string?) or ""
+local function lerpAng(a, b, k)
+	return a + angDiff(a, b) * k
 end
-workspace:GetAttributeChangedSignal("Status"):Connect(showStatus)
-showStatus()
 
-local weaponLbl = label(gui, UDim2.new(0, 300, 0, 30), UDim2.new(0.5, 0, 1, -24), Vector2.new(0.5, 1), 22)
+-- the world as it was DELAY seconds ago, blended between the two snapshots around that moment
+local function sampleWorld()
+	if not latest or not clockOff then
+		return nil
+	end
+	local rt = os.clock() + clockOff - DELAY
+	local a, b = nil, nil
+	for i = #snaps, 1, -1 do
+		if snaps[i].t <= rt then
+			a = snaps[i]
+			b = snaps[i + 1]
+			break
+		end
+	end
+	if not a then
+		a = snaps[1]
+	end
+	if not b then
+		b = a
+	end
+	local k = (b.t > a.t) and math.clamp((rt - a.t) / (b.t - a.t), 0, 1) or 0
+	local W = { t = lerp(a.t, b.t, k), mt = lerp(a.mt, b.mt, k), ht = lerp(a.ht, b.ht, k), state = a.state, cd = lerp(a.cd, b.cd, k), tagIt = a.tagIt, tagT = lerp(a.tagT, b.tagT, k), windF = a.windF }
+	local bp = byId(b.players, "idx")
+	W.players = {}
+	for _, p in a.players do
+		local q = bp[p.idx]
+		local o = table.clone(p)
+		if q and q.alive == p.alive and q.kb == p.kb or (q and hypot(q.x - p.x, q.y - p.y) < 300) then
+			o.x, o.y = lerp(p.x, q.x, k), lerp(p.y, q.y, k)
+			o.vx, o.vy = lerp(p.vx, q.vx, k), lerp(p.vy, q.vy, k)
+			o.aim = lerpAng(p.aim, q.aim, k)
+			o.hp = lerp(p.hp, q.hp, k)
+		end
+		W.players[p.idx] = o
+	end
+	-- fighters only in the newer snapshot (just joined)
+	for idx, q in bp do
+		if not W.players[idx] then
+			W.players[idx] = table.clone(q)
+		end
+	end
+	local function blendList(la, lb, key)
+		local m = byId(lb, key)
+		local out = {}
+		for _, o in la do
+			local n = table.clone(o)
+			local q = m[o[key]]
+			if q then
+				n.x, n.y = lerp(o.x, q.x, k), lerp(o.y, q.y, k)
+				if o.rot then
+					n.rot = lerpAng(o.rot, q.rot, k)
+				end
+			end
+			table.insert(out, n)
+		end
+		return out
+	end
+	W.projs = blendList(a.projs, b.projs, "id")
+	W.items = blendList(a.items, b.items, "id")
+	W.plats = blendList(a.plats, b.plats, "i")
+	W.props = {}
+	for i, p in a.props do
+		local n = table.clone(p)
+		local q = b.props[i]
+		if q then
+			n.x, n.y, n.rot = lerp(p.x, q.x, k), lerp(p.y, q.y, k), lerpAng(p.rot, q.rot, k)
+		end
+		W.props[i] = n
+	end
+	return W
+end
 
-local feed = Instance.new("Frame")
-feed.BackgroundTransparency = 1
-feed.Size = UDim2.new(0, 360, 0, 120)
-feed.Position = UDim2.new(1, -16, 0, 110)
-feed.AnchorPoint = Vector2.new(1, 0)
-feed.Parent = gui
-local layout = Instance.new("UIListLayout")
-layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-layout.Parent = feed
-Fx.onFeed = function(text: string)
-	local t = label(feed, UDim2.new(1, 0, 0, 24), UDim2.new(), Vector2.zero, 18)
-	t.TextXAlignment = Enum.TextXAlignment.Right
-	t.Text = text
-	local kids = feed:GetChildren()
-	if #kids > 5 then
-		for _, k in kids do
-			if k:IsA("TextLabel") and k ~= t then
-				k:Destroy()
-				break
+---------------------------------------------------------------- remote fighters: rebuild the pose from the snapshot
+local function applyRemote(s, p, dt)
+	local wasAlive = s.alive
+	s.x, s.y, s.vx, s.vy = p.x, p.y, p.vx, p.vy
+	s.face = p.face ~= 0 and p.face or s.face
+	s.aim = p.aim
+	s.alive = p.alive
+	s.grounded = p.grounded
+	s.blocking = p.blocking
+	s.hp, s.maxhp = p.hp, p.maxhp
+	s.weapon = World.WEAPONS[p.weapon]
+	s.ammo = p.ammo
+	if p.mv > 0 then
+		local k = Net.MV[p.mv]
+		if not s.mv or s.mv.k ~= k then
+			s.mv = { k = k, d = MOVES[k], t = 0, hit = {}, dx = p.mvDx, dy = p.mvDy, mult = 1 }
+		end
+		s.mv.t, s.mv.dx, s.mv.dy = p.mvT, p.mvDx, p.mvDy
+	else
+		s.mv = nil
+	end
+	s.punchHand = p.punchHand
+	if p.swing > 0 then
+		s.swingDur = 1
+		s.swingT = 1 - (p.swing - 1) / 254
+	else
+		s.swingT = 0
+	end
+	s.chg, s.kick, s.throwT = p.chg, p.kick, p.throwT
+	s.limp, s.frozen, s.muscle, s.spawnInv, s.guard = p.limp, p.frozen, p.muscle, p.spawnInv, p.guard
+	s.burn = p.burning and 1 or 0
+	local ledge = nil
+	if p.ledgeI > 0 and G.map and G.map.plats[p.ledgeI] then
+		ledge = { s = G.map.plats[p.ledgeI], d = p.ledgeD, t = 1 }
+	end
+	s.ledge = ledge
+	s.cling = p.cling
+	s.flipT, s.flipDir = p.flipT, p.flipDir
+	s.landSquash, s.spin, s.charge, s.stun = p.landSquash, p.spin, p.charge, p.stun
+	s.inp = { down = p.down and 1 or 0 }
+	s.score = p.score
+	s.kb = p.kb
+	if s.alive and not wasAlive then
+		s.pts = nil
+		s:computePose(0)
+		for i = 1, 11 do
+			s.joints[i].x, s.joints[i].y = s.T[i].x, s.T[i].y
+		end
+	elseif s.alive then
+		s:computePose(dt)
+	end
+end
+
+---------------------------------------------------------------- your own fighter: predicted locally at 120 Hz
+local localMuzzle = nil
+local function predictMe(p, dt, inp)
+	if not me then
+		me = Player.new(p.idx, { colorHex = rosterBy[p.idx] and rosterBy[p.idx].colorHex or "#ffffff" })
+		me.alive = false
+	end
+	G.players = G.players or {}
+	-- respawn / knockback / death come from the server
+	local latestP = nil
+	if latest then
+		for _, q in latest.players do
+			if q.idx == myIdx then
+				latestP = q
 			end
 		end
 	end
-	task.delay(5, function()
-		t:Destroy()
-	end)
+	local src = latestP or p
+	if not src.alive then
+		me.alive = false
+		meState.alive = false
+		return
+	end
+	if not me.alive or not meState.alive then
+		me:reset(src.x, src.y, src.face)
+		me.kb = src.kb
+		me.pts = nil
+		me:computePose(0)
+		for i = 1, 11 do
+			me.joints[i].x, me.joints[i].y = me.T[i].x, me.T[i].y
+		end
+		meState.alive = true
+		meState.kb = src.kb
+		meState.snapWep = -1
+	end
+	if src.kb ~= meState.kb then
+		-- the server hit us: take its position and momentum
+		meState.kb = src.kb
+		me.kb = src.kb
+		local lead = math.min(0.15, ping / 2)
+		me.x, me.y = src.x + src.vx * lead, src.y + src.vy * lead
+		me.vx, me.vy = src.vx, src.vy
+		me.limp, me.muscle, me.stun = src.limp, src.muscle, src.stun
+		me.ledge, me.cling = nil, 0
+	end
+	me.frozen = src.frozen
+	me.hp, me.maxhp = src.hp, src.maxhp
+	me.spawnInv = src.spawnInv
+	me.burn = src.burning and 1 or 0
+	me.score = src.score
+	if src.weapon ~= meState.snapWep then
+		meState.snapWep = src.weapon
+		me.weapon = World.WEAPONS[src.weapon]
+		me.ammo = src.ammo
+	end
+	if math.abs(src.x - me.x) + math.abs(src.y - me.y) > 420 then
+		me.x, me.y, me.vx, me.vy = src.x, src.y, src.vx, src.vy
+	end
+	me.colorHex = rosterBy[myIdx] and rosterBy[myIdx].colorHex or me.colorHex
+	me.color = Core.hex(me.colorHex)
+	me:poll(inp)
+	meState.acc += dt
+	local n = 0
+	local ammo0 = me.ammo
+	while meState.acc >= STEP and n < 12 do
+		me:update(STEP)
+		meState.acc -= STEP
+		n += 1
+	end
+	if n >= 12 then
+		meState.acc = 0
+	end
+	if me.weapon and me.ammo < ammo0 then
+		localMuzzle = me.weapon
+	end
+	me:computePose(dt)
 end
 
-local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local help = label(gui, UDim2.new(0, 560, 0, 40), UDim2.new(0, 14, 1, -12), Vector2.new(0, 1), 14)
-help.TextXAlignment = Enum.TextXAlignment.Left
-help.TextWrapped = true
-help.TextStrokeTransparency = 0.5
-help.Font = Enum.Font.GothamBold
-help.Text =
-	"A/D move · W/Space jump · F or Click attack · X kick · E uppercut · Q or Right-click block · T throw weapon\nCombos: kick then uppercut = LAUNCHER · uppercut then kick = SKY KICK"
-help.Visible = not touch
+---------------------------------------------------------------- effects from server events
+local function flashMuzzle(x, y, a, w)
+	Fx.part(x, y, 0, 0, 0.06, 18, "#fff3b0", { kind = "nball", grow = -100 })
+	Fx.sparks(x, y, a, 0.4, 4, "#ffd27a", 200, 600, 0.12)
+	local big = w and (w.snd or 1) >= 1.4
+	Fx.snd(big and "shotBig" or "shot", rand(0.9, 1.1))
+end
 
-RunService.Heartbeat:Connect(function()
-	local c = plr.Character
-	local w = c and c:GetAttribute("Weapon")
-	if w then
-		local W = Config.Weapons[w :: string]
-		local ammo = c and c:GetAttribute("Ammo")
-		weaponLbl.Text = W.name .. (ammo and ("  " .. tostring(ammo) .. "/" .. W.ammo) or "")
-	else
-		weaponLbl.Text = ""
+local function corpseFrom(idx, kx, ky, flags)
+	local s = (idx == myIdx and me) or sims[idx]
+	if not s then
+		return
+	end
+	local r = rosterBy[idx]
+	local rag = Ragdoll.new(s, kx, ky, flags)
+	local v = Fighters.new(corpseFolder, r and lookOf(r) or {})
+	local old = views[idx]
+	if old then
+		for _, w in old.wounds do
+			v:addWound(w.bone, w.t, 4)
+		end
+		old:clearWounds()
+	end
+	local c = { rag = rag, view = v, idx = idx, col = s.color, t = 0, pooled = false, face = s.face, burnt = bit32.band(flags, 2) ~= 0, frozen = bit32.band(flags, 4) ~= 0 }
+	table.insert(corpses, c)
+	if #corpses > 14 then
+		local o = table.remove(corpses, 1)
+		o.view:destroy()
+	end
+	return c
+end
+
+local function colorOf(idx)
+	local r = rosterBy[idx]
+	return r and Core.hex(r.colorHex) or Color3.fromRGB(200, 30, 30)
+end
+
+local HOW = { [1] = "fell", [2] = "burned", [4] = "shattered", [8] = "blown up", [16] = "sliced" }
+
+local E = {}
+E.snd = function(name, x, y)
+	Fx.snd(name)
+end
+E.ring = function(x, y, r, col)
+	Fx.ring(x, y, r, col)
+end
+E.pop = function(x, y, text, col)
+	Fx.pop(x, y, text, col)
+end
+E.spark = function(x, y, a, spread, n, col)
+	Fx.sparks(x, y, a, spread, n, col)
+end
+E.debris = function(x, y, n, col)
+	Fx.debris(x, y, n, col)
+end
+E.dust = function(x, y, n)
+	Fx.dust(x, y, n)
+end
+E.fire = function(x, y)
+	Fx.fire(x, y, 4)
+end
+E.shake = function(px)
+	View.addShake(px)
+end
+E.hitstop = function() end
+E.parry = function(x, y, face)
+	Fx.sparks(x, y, face > 0 and 0 or math.pi, 1.2, 14, "#ffffff", 300, 900)
+	Fx.ring(x, y, 50, "#ffffff", 0.25, 6)
+	Fx.snd("parry")
+end
+E.tracer = function(x, y, ex, ey, col, w, energy)
+	Fx.line(x, y, ex, ey, col, w * 0.7, energy == 1 and 0.16 or 0.07)
+	if energy == 1 then
+		Fx.line(x, y, ex, ey, "#ffffff", w * 0.25, 0.1)
+	end
+end
+E.impactWall = function(x, y, a, prop)
+	Fx.sparks(x, y, a, 0.9, 6, "#ffe9a0", 150, 500, 0.2)
+	Fx.dust(x, y, 2)
+	if prop == 0 then
+		local q = Fx.part(x, y, 0, 0, 4, 4, "#1a1a1a", { kind = "ball", z = 0.15, fade = true })
+		q.p.Transparency = 0.2
+	end
+end
+E.zap = function(...)
+	local pts = { ... }
+	for i = 1, #pts - 3, 2 do
+		Fx.jagged(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], 6, 14, "#9fe8ff", 4, 0.15)
+	end
+	Fx.snd("zap")
+end
+E.boom = function(x, y, R)
+	Fx.boom(x, y, R)
+	for _, c in corpses do
+		c.rag:impulse(x, y, R, 14)
+	end
+end
+E.muzzle = function(idx, mx, my, a, snd, bullet)
+	if idx == myIdx then
+		return -- already shown the moment you pulled the trigger
+	end
+	local s = sims[idx]
+	flashMuzzle(mx, my, a, s and s.weapon)
+end
+E.punch = function(hx, hy, a, heavy)
+	Fx.ring(hx, hy, heavy == 1 and 46 or 28, "#ffffff", 0.18, heavy == 1 and 6 or 4)
+	Fx.sparks(hx, hy, a, 0.7, heavy == 1 and 10 or 5, "#ffffff", 200, 700, 0.15)
+	Fx.snd("punch", heavy == 1 and 0.8 or 1.1)
+end
+E.swipe = function(idx, k, dx, dy)
+	local s = (idx == myIdx and me) or sims[idx]
+	if s and s.alive then
+		local x, y = s.x + dx * 30, s.y - 50 + dy * 30
+		Fx.ring(x, y, 22, "#ffffff", 0.12, 2)
+	end
+end
+E.hit = function(idx, dmg, kx, ky, hx, hy, kind, ang)
+	local col = colorOf(idx)
+	local l = math.max(1, hypot(kx, ky))
+	local n = math.clamp(dmg * 0.7, 4, 30)
+	if kind == 3 then
+		Fx.fire(hx, hy, 3)
+	elseif kind ~= 4 or dmg > 10 then
+		Fx.blood(hx, hy, kx / l, ky / l, col, n, 300 + dmg * 12)
+		if kind == 2 then
+			Fx.blood(hx, hy, -kx / l, ky / l, col, n * 0.5, 400)
+		end
+	end
+	local s = (idx == myIdx and me) or sims[idx]
+	local v = views[idx]
+	if s and v and Fx.gore > 0 and kind ~= 3 then
+		local bi, bt = nearestBone(s.joints, hx, hy)
+		v:addWound(bi, bt, 3 + dmg / 12)
+	end
+	if idx == myIdx then
+		View.addShake(math.min(10, dmg / 6))
+	end
+	Fx.snd(kind == 2 and "slash" or "hurt", rand(0.9, 1.15), 0.7)
+	if v then
+		v.flash = 0.08
+	end
+end
+E.impact = function(idx, kind) end
+E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy)
+	local s = (idx == myIdx and me) or sims[idx]
+	if s then
+		s.vx, s.vy = vx, vy
+	end
+	local c = corpseFrom(idx, kx, ky, flags)
+	if c and bit32.band(flags, 2) == 0 and bit32.band(flags, 4) == 0 then
+		local hip = c.rag.pts[3]
+		Fx.blood(hip.x, hip.y - 20, kx * 0.001, -1, c.col, 26, 700)
+	end
+	if bit32.band(flags, 4) ~= 0 then
+		Fx.debris(s and s.x or 0, (s and s.y or 0) - 40, 16, "#bff4ff")
+	end
+	if views[idx] then
+		views[idx]:hide()
+	end
+	Fx.snd("die", rand(0.9, 1.1))
+	local word = nil
+	for bitv, w in HOW do
+		if bit32.band(flags, bitv) ~= 0 then
+			word = w
+		end
+	end
+	if not word and type(how) == "string" and how ~= "" then
+		word = how
+	end
+	Hud.feed(playerInfo(killerIdx), playerInfo(idx), word)
+	if idx == myIdx then
+		me.alive = false
+		meState.alive = false
+	end
+end
+E.finisher = function(victimIdx, killerIdx, finIdx)
+	local fin = Cos.FINISHERS[finIdx]
+	if not fin then
+		return
+	end
+	local x, y = 0, 0
+	for _, c in corpses do
+		if c.idx == victimIdx then
+			x, y = c.rag.pts[3].x, c.rag.pts[3].y
+		end
+	end
+	if x == 0 and y == 0 then
+		local s = sims[victimIdx] or me
+		if s then
+			x, y = s.x, s.y - 40
+		end
+	end
+	if Fx.finisher(fin.n, x, y, colorOf(victimIdx), colorOf(killerIdx)) then
+		Hud.banner(string.upper(fin.n), rosterBy[killerIdx] and rosterBy[killerIdx].colorHex)
+		View.cam.focus = { x = x, y = y }
+		View.cam.focusT = 1.6
+	end
+end
+E.killcam = function(x, y)
+	View.cam.focus = { x = x, y = y }
+	View.cam.focusT = 1.2
+end
+E.quip = function(idx)
+	local s = (idx == myIdx and me) or sims[idx]
+	if s and s.alive and math.random() < 0.6 then
+		Fx.pop(s.x, s.y - 120, pick(Misc.QUIPS), rosterBy[idx] and rosterBy[idx].colorHex or "#ffffff", 22)
+	end
+end
+E.warn = function(x)
+	if G.map then
+		Fx.line(x, 0, x, G.map.H + 200, "#ff4040", 26, 0.9, -0.5)
+	end
+end
+E.bolt = function(x, gy)
+	Fx.jagged(x + rand(-40, 40), -200, x, gy, 12, 34, "#e8f6ff", 7, 0.35)
+	Fx.ring(x, gy, 90, "#bff4ff", 0.3, 6)
+	Fx.snd("boom", 1.4, 0.8)
+	View.addShake(10)
+end
+E.card = function(name, sub)
+	Hud.big(name, sub, nil, 2.2)
+end
+E.fight = function()
+	Hud.big("FIGHT!", "", "#ffd23a", 0.9)
+	Fx.snd("go")
+end
+E.win = function(text, sub, col, idx)
+	Hud.big(text, sub, col, 3)
+	Fx.snd("win")
+end
+E.banner = function(text, col)
+	Hud.banner(text, col)
+end
+E.map = function() end
+E.left = function(idx)
+	local s = sims[idx]
+	if s and s.alive then
+		Fx.smoke(s.x, s.y - 40, 10, "#cccccc", 18, 0.8)
+	end
+end
+
+EvR.OnClientEvent:Connect(function(list)
+	local at = os.clock() + DELAY
+	for _, e in list do
+		table.insert(evQueue, { at = at, e = e })
 	end
 end)
 
----------------------------------------------------------------- touch buttons (phones and tablets)
-if UserInputService.TouchEnabled then
-	local function tbtn(text: string, pos: UDim2, size: number, onDown: () -> (), onUp: (() -> ())?)
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.fromOffset(size, size)
-		b.Position = pos
-		b.AnchorPoint = Vector2.new(0.5, 0.5)
-		b.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
-		b.BackgroundTransparency = 0.35
-		b.Font = Enum.Font.GothamBlack
-		b.TextSize = 15
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.Text = text
-		b.AutoButtonColor = true
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(1, 0)
-		corner.Parent = b
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.new(1, 1, 1)
-		stroke.Transparency = 0.6
-		stroke.Thickness = 2
-		stroke.Parent = b
-		b.InputBegan:Connect(function(i)
-			if i.UserInputType == Enum.UserInputType.Touch then
-				onDown()
+local function runEvents()
+	local now = os.clock()
+	local i = 1
+	while i <= #evQueue do
+		local q = evQueue[i]
+		if q.at <= now then
+			table.remove(evQueue, i)
+			local f = E[q.e[1]]
+			if f then
+				local ok, err = pcall(f, table.unpack(q.e, 2))
+				if not ok then
+					warn("fx " .. tostring(q.e[1]) .. ": " .. tostring(err))
+				end
 			end
-		end)
-		b.InputEnded:Connect(function(i)
-			if i.UserInputType == Enum.UserInputType.Touch and onUp then
-				onUp()
-			end
-		end)
-		b.Parent = gui
-		return b
+		else
+			i += 1
+		end
 	end
-	tbtn("HIT", UDim2.new(1, -190, 1, -150), 84, function()
-		attack(true)
-	end, function()
-		attack(false)
-	end)
-	tbtn("KICK", UDim2.new(1, -290, 1, -110), 64, function()
-		send("kick")
-	end)
-	tbtn("UPPER", UDim2.new(1, -270, 1, -200), 64, function()
-		send("upper")
-	end)
-	tbtn("BLOCK", UDim2.new(1, -180, 1, -250), 64, function()
-		block(true)
-	end, function()
-		block(false)
-	end)
-	tbtn("THROW", UDim2.new(1, -90, 1, -250), 56, function()
-		send("throw")
+end
+
+---------------------------------------------------------------- roster, profile, toasts
+RosterR.OnClientEvent:Connect(function(list)
+	roster = list
+	rosterBy = {}
+	myIdx = 0
+	for _, r in list do
+		rosterBy[r.idx] = r
+		if not r.cpu and r.userId == LP.UserId then
+			myIdx = r.idx
+		end
+	end
+	for idx, v in views do
+		if not rosterBy[idx] then
+			v:destroy()
+			views[idx] = nil
+			sims[idx] = nil
+		end
+	end
+end)
+
+local function applySettings(st)
+	if not st then
+		return
+	end
+	Fx.gore = st.gore or 2
+	View.shakeMul = st.shake or 1
+	Fx.volume = st.sound or 1
+end
+
+ProfR.OnClientEvent:Connect(function(v)
+	Menu.setProfile(v)
+	Hud.profile(v)
+	applySettings(v.settings)
+end)
+ToastR.OnClientEvent:Connect(function(text)
+	Hud.toast(text)
+	Fx.snd("coin")
+end)
+
+Menu.request = function(what, a, b)
+	task.spawn(function()
+		local ok, res, err = pcall(function()
+			return ReqR:InvokeServer(what, a, b)
+		end)
+		if not ok then
+			Hud.toast("Try again in a moment", Color3.fromRGB(255, 120, 120))
+		elseif not res and err then
+			Hud.toast(err, Color3.fromRGB(255, 160, 120))
+		else
+			Fx.snd("button")
+		end
 	end)
 end
+Menu.onSetting = function(key, val)
+	local st = Menu.profile and Menu.profile.settings or {}
+	st[key] = val
+	applySettings(st)
+end
+Hud.onButton = function(name)
+	Menu.toggle(name)
+end
+
+task.spawn(function()
+	while true do
+		local t0 = os.clock()
+		local ok = pcall(function()
+			PingR:InvokeServer()
+		end)
+		if ok then
+			ping = lerp(ping, os.clock() - t0, 0.5)
+		end
+		task.wait(2)
+	end
+end)
+
+Input.init()
+Input.buildTouch(Hud.gui)
+
+---------------------------------------------------------------- trails
+local TRAIL = {}
+TRAIL["Dust"] = function(x, y, c)
+	local q = Fx.part(x, y, rand(-30, 30), rand(-40, 0), 0.4, rand(4, 7), c, { kind = "ball", grow = 10, dr = 3 })
+	q.p.Transparency = 0.4
+end
+TRAIL["Speed Lines"] = function(x, y, c, s)
+	Fx.line(x - s.vx * 0.05, y - 40 + rand(-25, 25), x - s.vx * 0.15, y - 40 + rand(-25, 25), c, 2, 0.12)
+end
+TRAIL["Sparks"] = function(x, y, c)
+	Fx.part(x, y - 30, rand(-100, 100), rand(-150, 0), 0.35, 3, c, { kind = "neon", g = 900, stretch = true })
+end
+TRAIL["Bubbles"] = function(x, y, c)
+	local q = Fx.part(x, y - rand(10, 60), rand(-20, 20), rand(-80, -30), 0.9, rand(4, 8), c, { kind = "ball" })
+	q.p.Transparency = 0.5
+end
+TRAIL["Hearts"] = function(x, y, c)
+	local q = Fx.part(x, y - 50, rand(-30, 30), rand(-90, -40), 0.8, 7, c, { kind = "block", vr = 0 })
+	q.rot = math.pi / 4
+end
+TRAIL["Fire"] = function(x, y)
+	Fx.fire(x, y - 20, 1)
+end
+TRAIL["Frost"] = function(x, y, c)
+	Fx.part(x, y - rand(0, 60), rand(-30, 30), rand(-20, 40), 0.6, rand(3, 5), c, { kind = "nball", vr = 10 })
+end
+TRAIL["Notes"] = function(x, y, c)
+	if math.random() < 0.3 then
+		Fx.pop(x, y - 70, pick({ "♪", "♫" }), "#ffd23a", 20)
+	end
+end
+TRAIL["Leaves"] = function(x, y, c)
+	Fx.part(x, y - rand(20, 60), rand(-60, 60), rand(-60, 20), 1, 6, c, { kind = "block", g = 120, vr = rand(-8, 8) })
+end
+TRAIL["Pixels"] = function(x, y, _, _, t)
+	Fx.part(x, y - rand(0, 60), rand(-30, 30), rand(-30, 30), 0.5, 5, Color3.fromHSV((t * 0.6 + math.random()) % 1, 0.8, 1), { kind = "block" })
+end
+TRAIL["Lightning"] = function(x, y, c)
+	if math.random() < 0.35 then
+		Fx.jagged(x, y - 70, x + rand(-40, 40), y, 4, 8, "#9fe8ff", 2, 0.08)
+	end
+end
+TRAIL["Paint Drip"] = function(x, y, c)
+	Fx.part(x, y - rand(20, 50), rand(-20, 20), 0, 0.8, rand(3, 5), c, { kind = "ball", g = 1200, blood = c })
+end
+TRAIL["Stardust"] = function(x, y, c)
+	Fx.part(x + rand(-10, 10), y - rand(0, 70), rand(-20, 20), rand(-40, 0), 0.9, rand(2, 4), c, { kind = "nball" })
+end
+local trailT = {}
+local function doTrail(idx, s, t, dt)
+	local r = rosterBy[idx]
+	local tr = r and Cos.TRAILS[r.trail or 1]
+	if not tr or not TRAIL[tr.n] then
+		return
+	end
+	local sp = math.abs(s.vx) + math.abs(s.vy)
+	if sp < 160 then
+		return
+	end
+	trailT[idx] = (trailT[idx] or 0) + dt
+	if trailT[idx] < 0.035 then
+		return
+	end
+	trailT[idx] = 0
+	local c = tr.c == "body" and s.color or (tr.c == "rainbow" and Color3.new(1, 1, 1) or Core.hex(tr.c))
+	TRAIL[tr.n](s.x, s.y, c, s, t)
+end
+
+---------------------------------------------------------------- per-frame
+local dripT = 0
+local function drawFighter(idx, s, v, t, dt)
+	if not s.alive then
+		v:hide()
+		return
+	end
+	local o = { face = s.face, t = t, z = idx == myIdx and 0.06 or 0, vx = s.vx, grounded = s.grounded }
+	if s.weapon then
+		if s.weapon.kind == "melee" then
+			o.blade = { s:bladeSeg() }
+		else
+			local gx, gy = s:gripPos()
+			o.grip = { gx, gy }
+			o.aim = s.aim
+		end
+	end
+	v:setWeapon(s.weapon)
+	if s.frozen > 0 then
+		o.tint = Color3.fromRGB(170, 225, 255)
+	elseif s.burn > 0 then
+		o.tint = s.color:Lerp(Color3.fromRGB(255, 120, 30), 0.4 + 0.3 * math.sin(t * 30))
+	elseif (v.flash or 0) > 0 then
+		v.flash -= dt
+		o.tint = Color3.new(1, 1, 1)
+	end
+	v:setAlpha(s.spawnInv > 0 and (math.floor(t * 14) % 2 == 0 and 0.5 or 0.1) or 0)
+	v:draw(s.joints, o)
+	if s.burn > 0 and math.random() < 0.5 then
+		Fx.fire(s.x + rand(-10, 10), s.y - rand(10, 60), 1)
+	end
+	doTrail(idx, s, t, dt)
+	-- wounded fighters drip
+	if Fx.gore > 0 and #v.wounds > 0 and dripT <= 0 and math.random() < 0.25 then
+		local w = v.wounds[math.random(1, #v.wounds)]
+		local bn = Core.BONES[w.bone]
+		local A, B = s.joints[bn[1] + 1], s.joints[bn[2] + 1]
+		Fx.part(A.x + (B.x - A.x) * w.t, A.y + (B.y - A.y) * w.t, s.vx * 0.2, 20, 1, 2.5, Gfx.darken(s.color, 0.25), { kind = "ball", g = 1500, blood = Gfx.darken(s.color, 0.25) })
+	end
+	-- a beam weapon draws its ray straight out of the muzzle
+	if s.beamOn and s.weapon then
+		local mx, my = s:muzzle()
+		local ex, ey = mx + math.cos(s.aim) * 1800, my + math.sin(s.aim) * 1800
+		local wall = World.rayWalls(mx, my, ex, ey, true)
+		if wall then
+			ex, ey = mx + (ex - mx) * wall.t, my + (ey - my) * wall.t
+		end
+		Fx.line(mx, my, ex, ey, s.weapon.tracer or "#ff3355", 8, 0.04)
+		Fx.line(mx, my, ex, ey, "#ffffff", 3, 0.04)
+	end
+end
+
+local lastT = os.clock()
+RunService.RenderStepped:Connect(function(dtRaw)
+	local dt = math.min(dtRaw, 0.1)
+	local W = sampleWorld()
+	runEvents()
+	if W and G.map then
+		local t = W.t
+		G.t = t
+		G.state = W.state
+		local m = G.map
+		-- hazards keep running here between snapshots, kept in step with the server clock
+		m.windF = W.windF
+		m.t = W.mt - dt
+		m.ht = W.ht
+		pcall(World.updateMap, dt)
+		for _, ps in W.plats do
+			local s = m.plats[ps.i]
+			if s then
+				s.dx, s.dy = ps.x - s.x, ps.y - s.y
+				s.x, s.y, s.rot = ps.x, ps.y, ps.rot
+				s.alive, s.falling = ps.alive, ps.falling
+				s.crT = ps.crumbling and math.max(s.crT or 0, 0.1) or 0
+				s.hot = ps.hot
+				s.hp = ps.hp * (s.maxhp or 0)
+				s.load = ps.load
+			end
+		end
+		for i, pr in W.props do
+			local p = G.props[i]
+			if p then
+				p.x, p.y, p.rot, p.alive = pr.x, pr.y, pr.rot, pr.alive
+			end
+		end
+		G.items = {}
+		for _, it in W.items do
+			if it.kind == "gun" then
+				table.insert(G.items, { kind = "gun", x = it.x, y = it.y, dead = false })
+			end
+		end
+		-- fighters
+		live = W.players
+		local plist = {}
+		local inp = Input.read(me, View.worldToScreen, me and me.weapon ~= nil)
+		if Menu.open then
+			inp = Player.emptyIn()
+		end
+		for idx, p in W.players do
+			if idx == myIdx then
+				predictMe(p, dt, inp)
+				sims[idx] = me
+				if me.alive then
+					table.insert(plist, me)
+				end
+			else
+				local s = simFor(idx)
+				applyRemote(s, p, dt)
+				s.beamOn = p.beam
+				if s.alive then
+					table.insert(plist, s)
+				end
+			end
+		end
+		G.players = plist
+		if me then
+			me.beamOn = me.alive and me.weapon ~= nil and me.weapon.kind == "beam" and inp.attack == 1 and me.ammo > 0
+		end
+		if localMuzzle and me and me.alive then
+			local mx, my = me:muzzle()
+			flashMuzzle(mx, my, me.aim, localMuzzle)
+			localMuzzle = nil
+		end
+		-- send input (with our position) to the server
+		seq += 1
+		if myIdx > 0 then
+			if me then
+				me.ping = ping
+			end
+			InR:FireServer(Net.encodeInput(inp, me and me.alive and me or nil, seq))
+		end
+		-- draw
+		View.updateCamera(dt, plist)
+		View.update(dt)
+		dripT -= dt
+		for idx, s in sims do
+			local v = viewFor(idx)
+			if v then
+				drawFighter(idx, s, v, t, dt)
+			end
+		end
+		if dripT <= 0 then
+			dripT = 0.12
+		end
+		for i = #corpses, 1, -1 do
+			local c = corpses[i]
+			c.t += dt
+			c.rag:update(dt)
+			local J = {}
+			for k = 1, 11 do
+				J[k] = c.rag.pts[k]
+			end
+			c.view:draw(J, { face = c.face, t = t, z = -0.05, tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil) })
+			if not c.pooled and c.t > 0.8 and c.rag.asleep ~= false then
+				local hip = c.rag.pts[3]
+				local s = World.solidAt(hip.x, hip.y + 14, true)
+				if s and not c.burnt and not c.frozen then
+					c.pooled = true
+					Fx.pool(hip.x, s.y, c.col)
+				elseif c.t > 3 then
+					c.pooled = true
+				end
+			end
+		end
+		Items.sync(W.items, t)
+		Items.draw(t)
+		Items.drawProjs(W.projs, dt, Fx)
+		Items.drawProps(W.props, t)
+		Fx.update(dt, 1)
+		-- HUD
+		local cdN = W.state == "countdown" and math.ceil(W.cd - 0.4) or nil
+		if cdN and cdN ~= lastCount and cdN >= 1 and cdN <= 3 then
+			Hud.big(tostring(cdN), "", "#ffffff", 0.8)
+		end
+		lastCount = cdN
+		lastState = W.state
+		local wepName = me and me.alive and me.weapon and (me.weapon.name .. (me.weapon.kind ~= "melee" and (" · " .. math.max(0, math.floor(me.ammo))) or "")) or nil
+		Hud.updateCards(roster, live, myIdx, wepName)
+		if W.tagIt > 0 and rosterBy[W.tagIt] then
+			Hud.tag(W.tagT, rosterBy[W.tagIt].name)
+		else
+			Hud.tag(nil)
+		end
+		local r = rosterBy[myIdx]
+		if myIdx == 0 and #roster > 0 then
+			Hud.waiting("The arena is full. You'll get a seat when one opens.")
+		elseif r and r.waiting then
+			Hud.waiting("You'll jump in next round!")
+		elseif me and not me.alive and W.state == "play" then
+			Hud.waiting("Knocked out. Next round soon...")
+		else
+			Hud.waiting(nil)
+		end
+	end
+	Fighters.flush()
+	Menu.drawPreview(dt)
+	Hud.update(dt)
+	lastT = os.clock()
+end)
