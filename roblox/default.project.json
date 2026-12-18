@@ -3,30 +3,79 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" }
+      "Shared": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
-      "Server": { "$path": "src/server" }
+      "Server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
       }
     },
     "StarterGui": {
-      "$properties": { "ResetPlayerGuiOnSpawn": false }
+      "$properties": {
+        "ResetPlayerGuiOnSpawn": false
+      }
     },
     "Players": {
-      "$properties": { "CharacterAutoLoads": false }
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
     },
     "Workspace": {
-      "$properties": { "Gravity": 196.2 }
+      "$properties": {
+        "Gravity": 196.2
+      }
     },
     "Lighting": {
-      "$properties": { "ClockTime": 14, "Brightness": 2, "GlobalShadows": false, "Ambient": [0.55, 0.55, 0.6], "OutdoorAmbient": [0.6, 0.6, 0.65], "EnvironmentDiffuseScale": 0, "EnvironmentSpecularScale": 0 }
+      "$properties": {
+        "ClockTime": 14,
+        "Brightness": 2,
+        "GlobalShadows": false,
+        "Ambient": [
+          0.55,
+          0.55,
+          0.6
+        ],
+        "OutdoorAmbient": [
+          0.6,
+          0.6,
+          0.65
+        ],
+        "EnvironmentDiffuseScale": 0,
+        "EnvironmentSpecularScale": 0,
+        "Technology": {
+          "Enum": 4
+        }
+      },
+      "RRBloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.55,
+          "Size": 28,
+          "Threshold": 0.92
+        }
+      },
+      "RRColor": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Saturation": 0.18,
+          "Contrast": 0.08,
+          "Brightness": 0.02
+        }
+      }
     },
     "SoundService": {
-      "$properties": { "RespectFilteringEnabled": true }
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
     }
   }
 }

@@ -17,27 +17,44 @@
         <G>0.6</G>
         <B>0.65</B>
       </Color3>
+      <token name="Technology">4</token>
     </Properties>
+    <Item class="BloomEffect" referent="1">
+      <Properties>
+        <string name="Name">RRBloom</string>
+        <float name="Intensity">0.55</float>
+        <float name="Size">28</float>
+        <float name="Threshold">0.92</float>
+      </Properties>
+    </Item>
+    <Item class="ColorCorrectionEffect" referent="2">
+      <Properties>
+        <string name="Name">RRColor</string>
+        <float name="Brightness">0.02</float>
+        <float name="Contrast">0.08</float>
+        <float name="Saturation">0.18</float>
+      </Properties>
+    </Item>
   </Item>
-  <Item class="Players" referent="1">
+  <Item class="Players" referent="3">
     <Properties>
       <string name="Name">Players</string>
       <bool name="CharacterAutoLoads">false</bool>
     </Properties>
   </Item>
-  <Item class="ReplicatedStorage" referent="2">
+  <Item class="ReplicatedStorage" referent="4">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="3">
+    <Item class="Folder" referent="5">
       <Properties>
         <string name="Name">Shared</string>
       </Properties>
-      <Item class="Folder" referent="4">
+      <Item class="Folder" referent="6">
         <Properties>
           <string name="Name">Data</string>
         </Properties>
-        <Item class="ModuleScript" referent="5">
+        <Item class="ModuleScript" referent="7">
           <Properties>
             <string name="Name">Colors</string>
             <string name="Source"><![CDATA[-- Fighter colours
@@ -55,7 +72,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="6">
+        <Item class="ModuleScript" referent="8">
           <Properties>
             <string name="Name">Cosmetics</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -106,17 +123,35 @@ C.HATS = {
 	{ n = "Mohawk", p = 0, parts = { B(-2, -13, 4, 9, "#ff3c8a"), B(3, -14, 4, 11, "#ff3c8a"), B(-6, -11, 4, 7, "#ff3c8a") } },
 	{ n = "Fez", p = 0, parts = { B(0, -13, 12, 12, "#b8262f"), Y(5, -15, 6, 1.4, "#1b1b22", -60) } },
 	-- new in this update (also added to the web version)
-	{ n = "Crown", p = 900, parts = { B(0, -10, 20, 6, "#ffd23a"), W(-7, -16, 5, 7, "#ffd23a"), W(0, -17, 5, 8, "#ffd23a"), W(7, -16, 5, 7, "#ffd23a"), S(0, -10, 1.8, "#ff3c3c", 8) } },
+	{
+		n = "Crown",
+		p = 900,
+		parts = {
+			B(0, -10, 20, 6, "#ffd23a"),
+			W(-7, -16, 5, 7, "#ffd23a"),
+			W(0, -17, 5, 8, "#ffd23a"),
+			W(7, -16, 5, 7, "#ffd23a"),
+			S(0, -10, 1.8, "#ff3c3c", 8),
+		},
+	},
 	{ n = "Ninja Mask", p = 250, parts = { B(0, -1, 22, 7, "#1b1b22"), B(-12, 1, 8, 3, "#c8303a", 25) } },
 	{ n = "Astronaut", p = 600, parts = { S(0, 0, 13, "#eef2f6", -2), B(5, 0, 12, 10, "#2a3a6a", 0, 4, 6) } },
-	{ n = "Antlers", p = 300, parts = { B(-7, -14, 3, 12, "#8a5a2e", -20), B(-11, -17, 3, 6, "#8a5a2e", -70), B(7, -14, 3, 12, "#8a5a2e", 20), B(11, -17, 3, 6, "#8a5a2e", 70) } },
+	{
+		n = "Antlers",
+		p = 300,
+		parts = { B(-7, -14, 3, 12, "#8a5a2e", -20), B(-11, -17, 3, 6, "#8a5a2e", -70), B(7, -14, 3, 12, "#8a5a2e", 20), B(11, -17, 3, 6, "#8a5a2e", 70) },
+	},
 	{ n = "Santa Hat", p = 300, parts = { B(0, -6, 23, 4, "#ffffff"), W(-3, -13, 18, 12, "#d8182e", -25), S(-10, -17, 3, "#ffffff") } },
 	{ n = "Pumpkin", p = 450, parts = { S(0, -1, 13, "#ff8a1a", -1), B(0, -14, 3, 4, "#4a8a2a"), W(5, -3, 4, 4, "#1b1b22", 0, 12, 2) } },
 	{ n = "Sombrero", p = 350, parts = { B(0, -8, 42, 3, "#e0b450"), B(0, -14, 16, 10, "#e0b450"), B(0, -10, 16, 2, "#c8303a") } },
 	{ n = "Grad Cap", p = 300, parts = { B(0, -7, 18, 6, "#1b1b22"), B(0, -11, 26, 2, "#1b1b22"), B(-10, -6, 1.5, 9, "#ffd23a") } },
 	{ n = "Headphones", p = 350, parts = { B(0, -11, 23, 3, "#1b1b22"), B(0, 0, 6, 10, "#ff3c3c", 0, 10, 4), B(0, 0, 6, 10, "#ff3c3c", 0, -10, 4) } },
 	{ n = "Afro", p = 300, parts = { S(0, -6, 15, "#2a1a10", -3) } },
-	{ n = "Samurai", p = 650, parts = { B(0, -7, 24, 9, "#3a2a2a"), W(-6, -16, 4, 10, "#ffd23a", -35), W(6, -16, 4, 10, "#ffd23a", 35), B(0, -2, 30, 3, "#3a2a2a") } },
+	{
+		n = "Samurai",
+		p = 650,
+		parts = { B(0, -7, 24, 9, "#3a2a2a"), W(-6, -16, 4, 10, "#ffd23a", -35), W(6, -16, 4, 10, "#ffd23a", 35), B(0, -2, 30, 3, "#3a2a2a") },
+	},
 	{ n = "Traffic Cone", p = 250, parts = { W(0, -17, 16, 22, "#ff7a1a"), B(0, -13, 11, 3, "#ffffff"), B(0, -7, 22, 3, "#ff7a1a") } },
 	{ n = "Flower Crown", p = 300, parts = { S(-8, -9, 3, "#ff6bd0"), S(-3, -11, 3, "#ffd23a"), S(3, -11, 3, "#7ac8ff"), S(8, -9, 3, "#ff3c3c") } },
 	{ n = "Bucket", p = 150, parts = { B(0, -11, 20, 13, "#9aa3ad") } },
@@ -326,7 +361,7 @@ return C
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="7">
+        <Item class="ModuleScript" referent="9">
           <Properties>
             <string name="Name">Maps</string>
             <string name="Source"><![CDATA[-- All stages
@@ -1608,6 +1643,27 @@ return {
 		spawns = { { 400, 880 }, { 1500, 880 }, { 780, 880 }, { 1120, 880 } },
 	},
 	{
+		id = "eclipse",
+		name = "Eclipse Core",
+		theme = "eclipse",
+		W = 2000,
+		H = 1150,
+		gim = "Boss arena",
+		boss = true,
+		plats = {
+			{ x = 150, y = 900, w = 1700, h = 300, oneway = false },
+			{ x = 0, y = 760, w = 150, h = 500, oneway = false },
+			{ x = 1850, y = 760, w = 150, h = 500, oneway = false },
+			{ x = 380, y = 700, w = 240, h = 16, oneway = true },
+			{ x = 1380, y = 700, w = 240, h = 16, oneway = true },
+			{ x = 880, y = 780, w = 240, h = 120, oneway = false },
+			{ x = 640, y = 540, w = 200, h = 16, oneway = true },
+			{ x = 1160, y = 540, w = 200, h = 16, oneway = true },
+		},
+		props = { { "barrel", 300, 900 }, { "barrel", 1700, 900 } },
+		spawns = { { 400, 900 }, { 1600, 900 }, { 800, 900 }, { 1200, 900 } },
+	},
+	{
 		id = "backrooms",
 		name = "The Backrooms",
 		theme = "lim_back",
@@ -1705,7 +1761,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="8">
+        <Item class="ModuleScript" referent="10">
           <Properties>
             <string name="Name">Misc</string>
             <string name="Source"><![CDATA[-- Bot levels, hat names, quips, categories
@@ -1768,7 +1824,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="9">
+        <Item class="ModuleScript" referent="11">
           <Properties>
             <string name="Name">Moves</string>
             <string name="Source"><![CDATA[-- Unarmed moves
@@ -1813,7 +1869,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="10">
+        <Item class="ModuleScript" referent="12">
           <Properties>
             <string name="Name">Themes</string>
             <string name="Source"><![CDATA[-- Stage colour themes
@@ -1959,7 +2015,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="11">
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">Weapons</string>
             <string name="Source"><![CDATA[-- All weapons
@@ -3068,7 +3124,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3081,8 +3137,11 @@ for i, k in MV do
 	MVI[k] = i
 end
 Net.MV, Net.MVI = MV, MVI
-local STATES = { "countdown", "play", "roundEnd" }
-local STI = { countdown = 1, play = 2, roundEnd = 3 }
+local STATES = { "countdown", "play", "roundEnd", "matchEnd" }
+local STI = { countdown = 1, play = 2, roundEnd = 3, matchEnd = 4 }
+local MODES = { "versus", "cage", "tag", "boss", "sandbox" }
+local MOI = { versus = 1, cage = 2, tag = 3, boss = 4, sandbox = 5 }
+Net.MODES = MODES
 
 ---------------------------------------------------------------- writer / reader
 local W = {}
@@ -3195,6 +3254,7 @@ function Net.encode(G, wIndex)
 		w:u8(string.byte(id, i))
 	end
 	w:f32(G.t)
+	w:f32(G.rt or G.t)
 	w:f32(m.t)
 	w:f32(m.ht)
 	w:u8(STI[G.state] or 2)
@@ -3203,6 +3263,11 @@ function Net.encode(G, wIndex)
 	local T = G.tag
 	w:u8(T and T.it and T.it.idx or 0)
 	w:u16(T and math.max(0, T.t) * 10 or 0)
+	w:u8(MOI[G.mode] or 1)
+	w:u8(G.bossLevel or 1)
+	w:u8((G.settings.ts or 1) * 100)
+	w:u8((G.settings.grav or 1) * 100)
+	w:u8(G.settings.winTarget or 0)
 	-- fighters
 	local list = {}
 	for _, p in G.players do
@@ -3213,7 +3278,14 @@ function Net.encode(G, wIndex)
 	w:u8(#list)
 	for _, p in list do
 		w:u8(p.idx)
-		local f1 = (p.alive and 1 or 0) + (p.grounded and 2 or 0) + (p.blocking and 4 or 0) + (p.burn > 0 and 8 or 0) + (p.beamSegs and 16 or 0) + (p.punchHand == 1 and 32 or 0) + (p.waiting and 64 or 0) + ((p.inp and (p.inp.down == 1 or p.inp.down == true)) and 128 or 0)
+		local f1 = (p.alive and 1 or 0)
+			+ (p.grounded and 2 or 0)
+			+ (p.blocking and 4 or 0)
+			+ (p.burn > 0 and 8 or 0)
+			+ (p.beamSegs and 16 or 0)
+			+ (p.punchHand == 1 and 32 or 0)
+			+ (p.waiting and 64 or 0)
+			+ ((p.inp and (p.inp.down == 1 or p.inp.down == true)) and 128 or 0)
 		w:u8(f1)
 		w:i16(p.x)
 		w:i16(p.y)
@@ -3305,6 +3377,32 @@ function Net.encode(G, wIndex)
 		w:u8(s.maxhp > 0 and math.max(0, s.hp) / s.maxhp * 255 or 255)
 		w:u8(math.min(255, (s.load or 0) * 80))
 	end
+	-- the Warden
+	local B = G.boss
+	if B and not B.gone then
+		w:u8(1)
+		w:i16(B.x)
+		w:i16(B.y)
+		w:i16(B.vx)
+		w:i16(B.vy)
+		w:f32(B.hp)
+		w:f32(B.maxhp)
+		w:u8(B.phase)
+		w:u8(B.level)
+		w:u8(ang8(B.rot))
+		w:u8((B.alive and 1 or 0) + (B.hitT > 0 and 2 or 0) + ((B.dash and B.dash.warn > 0) and 4 or 0) + ((B.dash and B.dash.go > 0) and 8 or 0))
+		w:i16(B.dash and B.dash.tx or 0)
+		w:i16(B.dash and B.dash.ty or 0)
+		w:u8(#B.beams)
+		for _, be in B.beams do
+			w:u16(ang16(be.a))
+			w:u8((be.warn > 0 and 1 or 0) + (be.life > 0 and 2 or 0))
+			w:i16(be.ex)
+			w:i16(be.ey)
+		end
+	else
+		w:u8(0)
+	end
 	return w:done()
 end
 
@@ -3318,6 +3416,7 @@ function Net.decode(b)
 	end
 	s.mapId = table.concat(chars)
 	s.t = r:f32()
+	s.rt = r:f32()
 	s.mt = r:f32()
 	s.ht = r:f32()
 	s.state = STATES[r:u8()] or "play"
@@ -3325,6 +3424,11 @@ function Net.decode(b)
 	s.windF = r:i16()
 	s.tagIt = r:u8()
 	s.tagT = r:u16() / 10
+	s.mode = MODES[r:u8()] or "versus"
+	s.bossLevel = r:u8()
+	s.ts = r:u8() / 100
+	s.grav = r:u8() / 100
+	s.winTarget = r:u8()
 	s.players = {}
 	for _ = 1, r:u8() do
 		local p = {}
@@ -3395,7 +3499,34 @@ function Net.decode(b)
 	for _ = 1, r:u16() do
 		local i = r:u16()
 		local f = r:u8()
-		table.insert(s.plats, { i = i, alive = bit32.btest(f, 1), falling = bit32.btest(f, 2), crumbling = bit32.btest(f, 4), hot = bit32.rshift(f, 3), x = r:i16(), y = r:i16(), rot = r:i16() / 1000, hp = r:u8() / 255, load = r:u8() / 80 })
+		table.insert(
+			s.plats,
+			{
+				i = i,
+				alive = bit32.btest(f, 1),
+				falling = bit32.btest(f, 2),
+				crumbling = bit32.btest(f, 4),
+				hot = bit32.rshift(f, 3),
+				x = r:i16(),
+				y = r:i16(),
+				rot = r:i16() / 1000,
+				hp = r:u8() / 255,
+				load = r:u8() / 80,
+			}
+		)
+	end
+	if r:u8() == 1 then
+		local B = { x = r:i16(), y = r:i16(), vx = r:i16(), vy = r:i16(), hp = r:f32(), maxhp = r:f32(), phase = r:u8(), level = r:u8(), rot = unang8(r:u8()) }
+		local f = r:u8()
+		B.alive, B.hit, B.warn, B.dashing = bit32.btest(f, 1), bit32.btest(f, 2), bit32.btest(f, 4), bit32.btest(f, 8)
+		B.tx, B.ty = r:i16(), r:i16()
+		B.beams = {}
+		for _ = 1, r:u8() do
+			local a = unang16(r:u16())
+			local bf = r:u8()
+			table.insert(B.beams, { a = a, warn = bit32.btest(bf, 1), live = bit32.btest(bf, 2), ex = r:i16(), ey = r:i16() })
+		end
+		s.boss = B
 	end
 	return s
 end
@@ -3461,7 +3592,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">Products</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3469,7 +3600,12 @@ return Net
 -- An ID of 0 hides that button in the shop, so the game works before you set them up.
 return {
 	-- Game passes (bought once, kept forever)
-	VIP = { id = 2129467033, robux = 199, name = "VIP", desc = "2x coins forever, a gold VIP tag, and VIP-only hat, colours, outfit, shoes, trail and finisher." },
+	VIP = {
+		id = 2129467033,
+		robux = 199,
+		name = "VIP",
+		desc = "2x coins forever, a gold VIP tag, and VIP-only hat, colours, outfit, shoes, trail and finisher.",
+	},
 	FINISHERS = { id = 2132450814, robux = 249, name = "All Finishers", desc = "Unlocks every finisher, including future ones." },
 	COLOURS = { id = 2128831007, robux = 149, name = "All Colours", desc = "Unlocks every colour you can buy with coins." },
 	-- Developer products (can be bought again)
@@ -3483,11 +3619,11 @@ return {
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="14">
+      <Item class="Folder" referent="16">
         <Properties>
           <string name="Name">Sim</string>
         </Properties>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="17">
           <Properties>
             <string name="Name">AI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -3497,7 +3633,7 @@ local World = require(script.Parent.World)
 local Data = script.Parent.Parent:WaitForChild("Data")
 local Misc = require(Data.Misc)
 
-local G = Core.G
+local G, F = Core.G, Core.F
 local rand, clamp, lerp, sgn, hypot, angDiff = Core.rand, Core.clamp, Core.lerp, Core.sgn, Core.hypot, Core.angDiff
 local AI_LV = Misc.AI_LV
 
@@ -3540,7 +3676,10 @@ local function aiStep(p, A, goal, dt)
 			if hd > 700 then
 				continue
 			end
-			local sc = hd * 0.7 + math.abs(clamp(goal.x, c.x0, c.x1) - goal.x) * 0.45 + math.max(0, c.top - goal.y) * 0.6 + (World.dangerAt(nx, c.top) and 2000 or 0)
+			local sc = hd * 0.7
+				+ math.abs(clamp(goal.x, c.x0, c.x1) - goal.x) * 0.45
+				+ math.max(0, c.top - goal.y) * 0.6
+				+ (World.dangerAt(nx, c.top) and 2000 or 0)
 			if sc < bs then
 				bs = sc
 				A.step = c
@@ -3583,7 +3722,7 @@ end
 function AI.think(p, dt)
 	local s = { left = 0, right = 0, up = 0, jump = 0, down = 0, attack = 0, block = 0, throw = 0, kick = 0, upper = 0, aim = false, ax = 0, ay = 0 }
 	p.aiIn = s
-	if not p.alive or G.state == "countdown" then
+	if not p.alive or G.state == "countdown" or p.dummy then
 		return s
 	end
 	local A, m = p.ai, G.map
@@ -3602,6 +3741,10 @@ function AI.think(p, dt)
 				td, tgt = d, q
 			end
 		end
+	end
+	if G.mode == "boss" then
+		tgt = F.bossTarget and F.bossTarget() or nil
+		td = tgt and hypot(tgt.x - p.x, tgt.y - p.y) or 1e9
 	end
 	local goal = tgt and { x = tgt.x, y = tgt.y } or { x = m.W / 2, y = m.H / 2 }
 	local goingItem = false
@@ -3628,7 +3771,12 @@ function AI.think(p, dt)
 	local w = p.weapon
 	local want = 0
 	if not goingItem and tgt and w and p.ammo > 0 and w.kind ~= "melee" then
-		want = w.cat == "sniper" and 520 or w.cat == "shotgun" and 170 or w.kind == "flame" and 160 or w.cat == "explosive" and 360 or w.kind == "beam" and 400 or 300
+		want = w.cat == "sniper" and 520
+			or w.cat == "shotgun" and 170
+			or w.kind == "flame" and 160
+			or w.cat == "explosive" and 360
+			or w.kind == "beam" and 400
+			or 300
 	end
 	local dx = goal.x - p.x
 	local adx = math.abs(dx)
@@ -3829,7 +3977,16 @@ function AI.think(p, dt)
 					s.attack = 0
 				end
 			end
-			if not fire and not ((A.hay or 0) > 0) and not p.grounded and math.abs(tgt.x - p.x) < 260 and math.abs(dy) < 80 and math.abs(p.vx) > 320 and sgn(p.vx) == sgn(tgt.x - p.x) and math.random() < 0.08 then
+			if
+				not fire
+				and not ((A.hay or 0) > 0)
+				and not p.grounded
+				and math.abs(tgt.x - p.x) < 260
+				and math.abs(dy) < 80
+				and math.abs(p.vx) > 320
+				and sgn(p.vx) == sgn(tgt.x - p.x)
+				and math.random() < 0.08
+			then
 				s.attack = 1
 			end
 		end
@@ -3879,7 +4036,346 @@ return AI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="18">
+          <Properties>
+            <string name="Name">Boss</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- BOSS FIGHT: THE WARDEN. Co-op mode: every fighter against one flying boss with four attack phases.
+-- Ported from the web version (makeBoss / hurtBoss / updateBoss). Server-authoritative; clients draw it from snapshots.
+local Core = require(script.Parent.Core)
+local World = require(script.Parent.World)
+
+local G, F, ev = Core.G, Core.F, Core.ev
+local TAU = Core.TAU
+local rand, clamp, lerp, hypot, pick, segRect, segCircle = Core.rand, Core.clamp, Core.lerp, Core.hypot, Core.pick, Core.segRect, Core.segCircle
+
+local Boss = {}
+
+Boss.PHASES = { { "VOLLEY", "#ff3d6a" }, { "SWEEP", "#ffb020" }, { "BARRAGE", "#3ad0ff" }, { "HUNT", "#b56bff" } }
+Boss.ORB = {
+	id = "warden",
+	name = "Warden",
+	cat = "boss",
+	kind = "gun",
+	proj = "orb",
+	dmg = 16,
+	kb = 320,
+	speed = 520,
+	life = 7,
+	size = 5,
+	pierce = 0,
+	bounce = 0,
+	explode = 0,
+	grav = 0,
+}
+
+function Boss.make(level)
+	local np = math.max(1, #G.players)
+	local hp = (700 + 420 * np) * 1.3 ^ (level - 1)
+	return {
+		isBoss = true,
+		alive = true,
+		x = G.map.W / 2,
+		y = -250,
+		vx = 0,
+		vy = 0,
+		r = 50,
+		w = 100,
+		h = 100,
+		hp = hp,
+		maxhp = hp,
+		level = level,
+		phase = 0, -- 0 = intro, 1..4 = phases
+		phaseT = 1.2,
+		atkT = 0,
+		name = "THE WARDEN",
+		colorHex = "#ff3d6a",
+		stats = { kills = 0, deaths = 0, dmg = 0, shots = 0, wins = 0 },
+		hitT = 0,
+		rot = 0,
+		beams = {},
+		dash = nil,
+		contact = {},
+		speedMul = 1 + 0.14 * (level - 1),
+		tgt = nil,
+		dying = 0,
+		gone = false,
+		core = "#ff3d6a",
+		idx = 9,
+		boomT = 0,
+	}
+end
+
+-- something hit the boss (damage from any player weapon, punch, explosion)
+function Boss.hurt(dmg, src)
+	local b = G.boss
+	if G.isClient or not b or not b.alive or G.state == "countdown" or not (dmg and dmg > 0) then
+		return
+	end
+	b.hp -= dmg
+	b.hitT = 0.08
+	if src and src.stats and src ~= b then
+		src.stats.dmg += dmg
+	end
+	if math.random() < 0.35 then
+		ev("spark", b.x + rand(-30, 30), b.y + rand(-30, 30), rand(0, TAU), 1, 4, "#ffd0dc")
+	end
+	if b.hp <= 0 then
+		b.hp = 0
+		b.alive = false
+		b.dying = 1.5
+		b.vy = -150
+		b.beams = {}
+		b.dash = nil
+		if src and src.stats then
+			src.stats.kills += 1
+		end
+		if F.slowmo then
+			F.slowmo(0.2, 1.3)
+		end
+		ev("killcam", b.x, b.y + 60)
+		ev("impact", 0, 3)
+		ev("banner", "WARDEN DOWN!", "#ffd23a")
+		ev("snd", "die", b.x, b.y)
+		if F.onBossKill then
+			F.onBossKill(src)
+		end
+	end
+end
+F.hurtBoss = Boss.hurt
+
+-- does a segment hit the boss? returns t along the segment
+function Boss.segHit(x1, y1, x2, y2, pad)
+	local b = G.boss
+	if not b or not b.alive then
+		return nil
+	end
+	return segCircle(x1, y1, x2, y2, b.x, b.y, b.r + (pad or 0))
+end
+
+function Boss.near(x, y, r)
+	local b = G.boss
+	return b and b.alive and hypot(x - b.x, y - b.y) < b.r + r
+end
+
+-- what bots aim at in boss mode
+function Boss.aiTarget()
+	local b = G.boss
+	if not b or not b.alive then
+		return nil
+	end
+	b.aiStub = b.aiStub or { swingT = 0, punchT = 0, weapon = true, alive = true }
+	local s = b.aiStub
+	s.x, s.y, s.vx = b.x, b.y + 42, b.vx
+	return s
+end
+
+F.bossTarget = Boss.aiTarget
+
+local function shot(x, y, a, spd)
+	local p = F.spawnProj(G.boss, x, y, a, setmetatable({ speed = spd }, { __index = Boss.ORB }))
+	p.bossOrb = true
+	return p
+end
+
+function Boss.update(dt)
+	local b = G.boss
+	if not b or b.gone then
+		return
+	end
+	local m = G.map
+	b.rot += dt * (b.phase == 2 and 2.5 or 1)
+	b.hitT -= dt
+	if not b.alive then
+		b.dying -= dt
+		b.boomT -= dt
+		b.vy += 500 * dt
+		b.y += b.vy * dt
+		b.rot += dt * 6
+		if b.boomT <= 0 then
+			b.boomT = 0.14
+			ev("boom", b.x + rand(-60, 60), b.y + rand(-60, 60), rand(60, 110))
+		end
+		if b.dying <= 0 then
+			ev("boom", b.x, b.y, 240)
+			ev("flash", "#ffffff", 0.7)
+			ev("debris", b.x, b.y, 30, b.core)
+			ev("shake", 30)
+			b.gone = true
+		end
+		return
+	end
+	if G.state == "countdown" then
+		b.y = lerp(b.y, 260, math.min(1, dt * 2.5))
+		b.x = lerp(b.x, m.W / 2, math.min(1, dt * 2))
+		return
+	end
+	local ps = {}
+	for _, p in G.players do
+		if p.alive then
+			table.insert(ps, p)
+		end
+	end
+	if #ps == 0 then
+		b.beams = {}
+		return
+	end
+	local enr = b.hp / b.maxhp < 0.5 and 1.3 or 1
+	local sp = b.speedMul * enr
+	b.phaseT -= dt
+	if b.phaseT <= 0 then
+		b.phase = b.phase % 4 + 1
+		b.phaseT = ({ 7, 7.5, 7, 6.5 })[b.phase]
+		b.atkT = 0.9
+		b.beams = {}
+		b.dash = nil
+		b.core = Boss.PHASES[b.phase][2]
+		ev("banner", "PHASE " .. b.phase .. " · " .. Boss.PHASES[b.phase][1], b.core)
+		ev("snd", "go", b.x, b.y)
+		ev("ring", b.x, b.y, 140, b.core)
+	end
+	if not b.tgt or not b.tgt.alive then
+		b.tgt = pick(ps)
+	end
+	local tgt = b.tgt
+	if not b.dash or b.dash.warn > 0 then
+		local tx = (b.phase == 2 or b.phase == 3) and m.W / 2 or tgt.x
+		local ty = 250 + math.sin(G.t * 1.3) * 50
+		b.vx += ((tx - b.x) * 2.2 - b.vx * 1.9) * dt
+		b.vy += ((ty - b.y) * 2.2 - b.vy * 1.9) * dt
+	end
+	b.x += b.vx * dt
+	b.y += b.vy * dt
+	b.atkT -= dt * sp
+	if b.phase == 1 and b.atkT <= 0 then
+		b.atkT = 0.8
+		b.tgt = pick(ps)
+		local a = math.atan2(b.tgt.y - 40 - b.y, b.tgt.x - b.x)
+		local n = enr > 1 and 7 or 5
+		for i = 0, n - 1 do
+			local aa = a + (i - (n - 1) / 2) * 0.14
+			shot(b.x + math.cos(aa) * 54, b.y + math.sin(aa) * 54, aa, 500 * b.speedMul)
+		end
+		ev("snd", "shot", b.x, b.y)
+		ev("muzzle", b.x, b.y, a, b.core)
+	end
+	if b.phase == 2 then
+		if #b.beams == 0 and b.atkT <= 0 then
+			local n = enr > 1 and 3 or 2
+			local base, dir = rand(0, TAU), math.random() < 0.5 and -1 or 1
+			for i = 0, n - 1 do
+				table.insert(b.beams, { a = base + i * TAU / n, warn = 1, life = 2.4, spin = dir * 0.6 * sp, ex = b.x, ey = b.y })
+			end
+		end
+		local live = false
+		for _, be in b.beams do
+			if be.warn > 0 then
+				be.warn -= dt
+				be.a += be.spin * dt * 0.3
+			else
+				be.life -= dt
+				be.a += be.spin * dt
+			end
+			if be.life > 0 then
+				live = true
+			end
+			local x2, y2 = b.x + math.cos(be.a) * 3200, b.y + math.sin(be.a) * 3200
+			local wh = World.rayWalls(b.x, b.y, x2, y2, true)
+			local t = wh and wh.t or 1
+			be.ex, be.ey = b.x + (x2 - b.x) * t, b.y + (y2 - b.y) * t
+			if be.warn <= 0 and be.life > 0 then
+				for _, p in ps do
+					if segRect(b.x, b.y, be.ex, be.ey, p.x - p.w / 2, p.y - p.h, p.w, p.h) then
+						p:hurt(
+							300 * dt,
+							math.cos(be.a + math.pi / 2) * 900 * dt,
+							-300 * dt,
+							b,
+							"Warden Beam",
+							{ bullet = true, fx = b.x, noBlood = math.random() < 0.7 }
+						)
+					end
+				end
+			end
+		end
+		if #b.beams > 0 and not live then
+			b.beams = {}
+			b.atkT = 1.1
+		end
+	end
+	if b.phase == 3 and b.atkT <= 0 then
+		b.atkT = 2
+		local dir = math.random() < 0.5 and 1 or -1
+		local x0 = dir > 0 and -30 or m.W + 30
+		local gap = rand(470, 860)
+		for y = 90, 959, 42 do
+			if math.abs(y - gap) >= 100 then
+				shot(x0, y, dir > 0 and 0 or math.pi, 360 * b.speedMul)
+			end
+		end
+		ev("snd", "whoosh", b.x, b.y)
+	end
+	if b.phase == 4 then
+		if not b.dash and b.atkT <= 0 then
+			b.tgt = pick(ps)
+			b.dash = { warn = 0.65, tx = b.tgt.x, ty = b.tgt.y - 40, go = 0 }
+		end
+		local d = b.dash
+		if d then
+			if d.warn > 0 then
+				d.warn -= dt
+				d.tx = lerp(d.tx, b.tgt.x, math.min(1, dt * 4))
+				d.ty = lerp(d.ty, b.tgt.y - 40, math.min(1, dt * 4))
+				if d.warn <= 0 then
+					local a = math.atan2(d.ty - b.y, d.tx - b.x)
+					b.vx = math.cos(a) * 1500 * sp
+					b.vy = math.sin(a) * 1500 * sp
+					d.go = 0.55
+					ev("snd", "whoosh", b.x, b.y)
+				end
+			else
+				d.go -= dt
+				if math.random() < 0.4 then
+					ev("fire", b.x + rand(-20, 20), b.y + rand(-20, 20))
+				end
+				if d.go <= 0 then
+					b.dash = nil
+					b.atkT = 0.55
+				end
+			end
+		end
+	end
+	local nx, ny = clamp(b.x, 70, m.W - 70), clamp(b.y, 70, math.max(80, m.H - 300))
+	if (nx ~= b.x or ny ~= b.y) and b.dash and b.dash.go > 0 then
+		b.dash = nil
+		b.atkT = 0.6
+		ev("shake", 10)
+		ev("snd", "crush", b.x, b.y)
+		ev("dust", b.x, b.y + 40, 14)
+		ev("spark", b.x, b.y + b.r, -math.pi / 2, 1.2, 20, "#ffd27a")
+	end
+	if nx ~= b.x then
+		b.vx *= -0.3
+	end
+	if ny ~= b.y then
+		b.vy *= -0.3
+	end
+	b.x, b.y = nx, ny
+	for _, p in ps do
+		local d = hypot(p.x - b.x, p.y - 40 - b.y)
+		if d < b.r + 20 and G.t > (b.contact[p] or 0) then
+			b.contact[p] = G.t + 0.6
+			local a = math.atan2(p.y - 40 - b.y, p.x - b.x)
+			p:hurt((b.dash and b.dash.go > 0) and 42 or 18, math.cos(a) * 950, math.sin(a) * 600 - 450, b, "Warden", { fx = b.x })
+		end
+	end
+end
+
+return Boss
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="19">
           <Properties>
             <string name="Name">Combat</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -3893,9 +4389,22 @@ local rand, clamp, sgn, hypot, angDiff, segRect, segCircle = Core.rand, Core.cla
 local PI = math.pi
 
 local Combat = {}
-local ENERGY = { pulse = true, rail = true, laser = true, burst = true, tesla = true, nova = true, sunburst = true, blackhole = true, bouncer = true, blade = true, orb = true }
+local ENERGY = {
+	pulse = true,
+	rail = true,
+	laser = true,
+	burst = true,
+	tesla = true,
+	nova = true,
+	sunburst = true,
+	blackhole = true,
+	bouncer = true,
+	blade = true,
+	orb = true,
+}
 Combat.ENERGY = ENERGY
-local RADIUS = { orb = 9, bullet = 1, grenade = 7, nade = 7, ball = 8, rocket = 6, seeker = 6, hole = 14, ice = 6, mine = 8, flame = 10, fireball = 7, sunball = 16 }
+local RADIUS =
+	{ orb = 9, bullet = 1, grenade = 7, nade = 7, ball = 8, rocket = 6, seeker = 6, hole = 14, ice = 6, mine = 8, flame = 10, fireball = 7, sunball = 16 }
 -- projectile kinds sent to clients
 Combat.PTYPE = { "bullet", "grenade", "nade", "ball", "rocket", "seeker", "hole", "ice", "mine", "flame", "fireball", "sunball", "orb", "thrown" }
 local PCODE = {}
@@ -4165,6 +4674,50 @@ local function projHitWall(b, h)
 	b.dead = true
 end
 
+local function projHitBoss(b, B)
+	local w, ty = b.w, b.type
+	if (w.explode or 0) > 0 or ty == "rocket" or ty == "seeker" or ty == "grenade" or ty == "fireball" or ty == "sunball" then
+		if F.hurtBoss then
+			F.hurtBoss(b.dmg * 0.5, b.owner)
+		end
+		projEnd(b, b.x, b.y)
+		return
+	end
+	if ty == "hole" then
+		activateHole(b)
+		return
+	end
+	if ty == "nade" or ty == "mine" then
+		b.vx *= -0.4
+		b.vy = -math.abs(b.vy) * 0.4
+		b.hit[B] = G.t + 0.3
+		return
+	end
+	if F.hurtBoss then
+		F.hurtBoss(ty == "ice" and b.dmg * 2 or b.dmg, b.owner)
+	end
+	if ty == "flame" then
+		b.dead = true
+		return
+	end
+	ev("spark", b.x, b.y, math.atan2(b.y - B.y, b.x - B.x), 0.8, 5, "#ffd0dc")
+	if ty == "ball" and b.bounces > 0 then
+		local nx, ny = (b.x - B.x) / B.r, (b.y - B.y) / B.r
+		local d = b.vx * nx + b.vy * ny
+		b.vx -= 2 * d * nx
+		b.vy -= 2 * d * ny
+		b.bounces -= 1
+		b.x, b.y = B.x + nx * (B.r + 10), B.y + ny * (B.r + 10)
+		return
+	end
+	if b.pierce > 0 then
+		b.pierce -= 1
+		b.hit[B] = G.t + 99
+		return
+	end
+	b.dead = true
+end
+
 function Combat.updateProjs(dt)
 	local m = G.map
 	for _, b in G.projs do
@@ -4282,6 +4835,14 @@ function Combat.updateProjs(dt)
 				tp, hp = r.t, p
 			end
 		end
+		local BB = G.boss
+		local bT = nil
+		if BB and BB.alive and not b.bossOrb and not (b.hit[BB] and b.hit[BB] > G.t) then
+			bT = segCircle(b.x, b.y, nx, ny, BB.x, BB.y, BB.r + b.r)
+			if bT and bT > 1 then
+				bT = nil
+			end
+		end
 		local hw = nil
 		for _, s in m.plats do
 			if s.alive and not (s.oneway and (ty == "flame" or b.vy < 0 or b.y > s.y + 2) and ty ~= "bullet") then
@@ -4304,7 +4865,10 @@ function Combat.updateProjs(dt)
 				end
 			end
 		end
-		if hp and (not hw or tp <= hw.t) then
+		if bT and (not hp or bT < tp) and (not hw or bT <= hw.t) then
+			b.x, b.y = b.x + (nx - b.x) * bT, b.y + (ny - b.y) * bT
+			projHitBoss(b, BB)
+		elseif hp and (not hw or tp <= hw.t) then
 			local ix, iy = b.x + (nx - b.x) * tp, b.y + (ny - b.y) * tp
 			b.x, b.y = ix, iy
 			if hp:reflects() and ty ~= "flame" and hp ~= b.owner then
@@ -4351,6 +4915,12 @@ function Combat.hitscan(owner, x, y, ang, w, depth)
 			end
 		end
 	end
+	if G.boss and G.boss.alive and owner ~= G.boss then
+		local bt = segCircle(x, y, x2, y2, G.boss.x, G.boss.y, G.boss.r)
+		if bt and bt < tW then
+			table.insert(hits, { boss = true, t = bt })
+		end
+	end
 	table.sort(hits, function(a, c)
 		return a.t < c.t
 	end)
@@ -4360,6 +4930,17 @@ function Combat.hitscan(owner, x, y, ang, w, depth)
 			break
 		end
 		local hx, hy = x + (x2 - x) * h.t, y + (y2 - y) * h.t
+		if h.boss then
+			if F.hurtBoss then
+				F.hurtBoss(w.dmg, owner)
+			end
+			ev("spark", hx, hy, ang + math.pi, 0.8, 5, "#ffd0dc")
+			n -= 1
+			if n <= 0 then
+				endT = h.t
+			end
+			continue
+		end
 		if h.p:reflects() and depth < 2 then
 			endT = h.t
 			ev("parry", hx, hy, h.p.face)
@@ -4400,11 +4981,31 @@ function Combat.fireBeam(o, dt)
 				end
 			end
 		end
+		local bHit = false
+		if G.boss and G.boss.alive then
+			local bt = segCircle(x, y, x2, y2, G.boss.x, G.boss.y, G.boss.r)
+			if bt and bt < t then
+				t, hp, bHit = bt, nil, true
+			end
+		end
 		local ex, ey = x + (x2 - x) * t, y + (y2 - y) * t
 		table.insert(segs, { x, y, ex, ey })
+		if bHit then
+			if not G.isClient and F.hurtBoss then
+				F.hurtBoss(w.dps * dt, o)
+			end
+			break
+		end
 		if hp then
 			if not G.isClient then
-				hp:hurt(w.dps * dt, math.cos(ang) * w.kb * dt * 6, math.sin(ang) * w.kb * dt * 4 - 400 * dt, o, w.name, { bullet = true, fx = x, hx = ex, hy = ey, noBlood = math.random() < 0.6 })
+				hp:hurt(
+					w.dps * dt,
+					math.cos(ang) * w.kb * dt * 6,
+					math.sin(ang) * w.kb * dt * 4 - 400 * dt,
+					o,
+					w.name,
+					{ bullet = true, fx = x, hx = ex, hy = ey, noBlood = math.random() < 0.6 }
+				)
 			end
 			break
 		end
@@ -4475,6 +5076,15 @@ function Combat.explode(x, y, R, dmg, owner, wname, noSelf)
 			end
 		end
 	end
+	local BB = G.boss
+	if BB and BB.alive and owner ~= BB then
+		local d = hypot(BB.x - x, BB.y - y) - BB.r
+		if d < R then
+			if F.hurtBoss then
+				F.hurtBoss(dmg * (0.4 + 0.6 * (1 - math.max(0, d) / R)), owner)
+			end
+		end
+	end
 	for _, pr in G.props do
 		if pr.alive then
 			local dx, dy = pr.x - x, pr.y - pr.h / 2 - y
@@ -4531,7 +5141,7 @@ return Combat
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="17">
+        <Item class="ModuleScript" referent="20">
           <Properties>
             <string name="Name">Core</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4762,7 +5372,7 @@ return Core
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4773,6 +5383,7 @@ local World = require(script.Parent.World)
 local Player = require(script.Parent.Player)
 local Combat = require(script.Parent.Combat)
 local AI = require(script.Parent.AI)
+local Boss = require(script.Parent.Boss)
 
 local G, F, ev = Core.G, Core.F, Core.ev
 local STEP = Core.STEP
@@ -4781,13 +5392,52 @@ local rand, clamp, lerp, hypot, pick = Core.rand, Core.clamp, Core.lerp, Core.hy
 local Game = {}
 
 Game.WIN_LINES = {
-	"STILL STANDING", "NOT EVEN CLOSE", "CALCULATED", "TOO CLEAN", "LAST STICK STANDING", "UNTOUCHABLE", "SKILL DIFFERENCE",
-	"ABSOLUTELY NO NOTES", "THE FLOOR WAS LAVA", "HOW?!", "POETRY IN MOTION", "BOW DOWN", "SIT DOWN", "TOO EASY", "THAT WAS RUDE",
-	"NOBODY TOUCH ME", "WARMING UP", "BUILT DIFFERENT", "TEXTBOOK", "FLAWLESS-ISH", "WHO TAUGHT YOU TO FIGHT?", "UNSTOPPABLE",
-	"STICK SUPREMACY", "BEND THE KNEE", "PURE INSTINCT", "DID ANYONE SEE THAT?", "CLIP IT", "SEND THE REPLAY", "MAIN CHARACTER",
-	"NOT TODAY", "THE CROWD GOES WILD", "SPOTLESS", "TOO FAST", "ONE STICK ARMY", "ALL ACCORDING TO PLAN", "COLD BLOODED",
-	"TAKE NOTES", "SCHOOLED", "CERTIFIED MENACE", "SWEATING? NEVER", "BIG BRAIN PLAYS", "STAY HUMBLE", "LIGHTS OUT",
-	"GOOD LUCK NEXT TIME", "RAGDOLLED", "THE LAST ONE UP",
+	"STILL STANDING",
+	"NOT EVEN CLOSE",
+	"CALCULATED",
+	"TOO CLEAN",
+	"LAST STICK STANDING",
+	"UNTOUCHABLE",
+	"SKILL DIFFERENCE",
+	"ABSOLUTELY NO NOTES",
+	"THE FLOOR WAS LAVA",
+	"HOW?!",
+	"POETRY IN MOTION",
+	"BOW DOWN",
+	"SIT DOWN",
+	"TOO EASY",
+	"THAT WAS RUDE",
+	"NOBODY TOUCH ME",
+	"WARMING UP",
+	"BUILT DIFFERENT",
+	"TEXTBOOK",
+	"FLAWLESS-ISH",
+	"WHO TAUGHT YOU TO FIGHT?",
+	"UNSTOPPABLE",
+	"STICK SUPREMACY",
+	"BEND THE KNEE",
+	"PURE INSTINCT",
+	"DID ANYONE SEE THAT?",
+	"CLIP IT",
+	"SEND THE REPLAY",
+	"MAIN CHARACTER",
+	"NOT TODAY",
+	"THE CROWD GOES WILD",
+	"SPOTLESS",
+	"TOO FAST",
+	"ONE STICK ARMY",
+	"ALL ACCORDING TO PLAN",
+	"COLD BLOODED",
+	"TAKE NOTES",
+	"SCHOOLED",
+	"CERTIFIED MENACE",
+	"SWEATING? NEVER",
+	"BIG BRAIN PLAYS",
+	"STAY HUMBLE",
+	"LIGHTS OUT",
+	"GOOD LUCK NEXT TIME",
+	"RAGDOLLED",
+	"THE LAST ONE UP",
 }
 local TAG_TIME = 60
 
@@ -4843,8 +5493,18 @@ end
 
 ---------------------------------------------------------------- maps
 local function mapOk(m, mode)
+	if mode == "boss" then
+		return m.boss == true
+	end
 	if m.boss then
 		return false
+	end
+	local off = G.settings.mapOff
+	if off and off[m.id] then
+		return false
+	end
+	if mode == "sandbox" then
+		return not m.tagOnly and not m.liminal and not m.cage
 	end
 	if mode == "tag" then
 		return m.tagOnly == true
@@ -4865,7 +5525,7 @@ function Game.nextMapDef()
 			return d
 		end
 	end
-	if G.roundN % 10 == 0 and mode == "versus" then
+	if G.roundN % 10 == 0 and mode == "versus" and not G.settings.mapOff then
 		local lim = {}
 		for _, m in World.MAPS do
 			if m.liminal then
@@ -4886,6 +5546,16 @@ function Game.nextMapDef()
 				table.insert(list, m)
 			end
 		end
+		if #list == 0 then
+			local off = G.settings.mapOff
+			G.settings.mapOff = nil
+			for _, m in World.MAPS do
+				if mapOk(m, mode) then
+					table.insert(list, m)
+				end
+			end
+			G.settings.mapOff = off
+		end
 		G.mapQueue = shuffle(list)
 		if G.lastMap and #G.mapQueue > 1 and G.mapQueue[#G.mapQueue] == G.lastMap then
 			table.insert(G.mapQueue, 1, table.remove(G.mapQueue))
@@ -4897,7 +5567,17 @@ function Game.nextMapDef()
 end
 
 local function okPlat(s)
-	return s and s.alive and not s.move and not s.swing and not s.loose and not s.bouncy and not s.conv and not s.crumble and not (s.hp and s.hp > 0) and not s.heat and not s.spiky
+	return s
+		and s.alive
+		and not s.move
+		and not s.swing
+		and not s.loose
+		and not s.bouncy
+		and not s.conv
+		and not s.crumble
+		and not (s.hp and s.hp > 0)
+		and not s.heat
+		and not s.spiky
 end
 
 local function lasered(c)
@@ -4996,6 +5676,7 @@ function Game.resetWorld(def)
 	G.slow, G.timeScale, G.hitstop, G.roundOver = 0, 1, 0, 0
 	G.crateT = 1.2
 	G.tag = nil
+	G.boss = nil
 	G.mapSerial = (G.mapSerial or 0) + 1
 	local sp = Game.spawnPoints(#G.players)
 	for i, p in G.players do
@@ -5027,6 +5708,9 @@ function Game.pickMode()
 		if fixed == "tag" and n < 2 then
 			return "versus"
 		end
+		if fixed == "versus" then
+			return "versus"
+		end
 		return fixed
 	end
 	-- mixed playlist: mostly versus, with a cage fight or a game of tag every few rounds
@@ -5038,7 +5722,12 @@ function Game.pickMode()
 end
 
 function Game.startRound()
+	local was = G.mode
 	G.mode = Game.pickMode()
+	if G.mode == "boss" and was ~= "boss" then
+		G.bossLevel = 1
+	end
+	G.bossLevel = G.bossLevel or 1
 	local def = Game.nextMapDef()
 	Game.resetWorld(def)
 	G.round = (G.round or 0) + 1
@@ -5046,7 +5735,15 @@ function Game.startRound()
 	G.cd = 2.4
 	G.winLine = nil
 	local sub
-	if G.mode == "tag" then
+	if G.mode == "boss" then
+		G.boss = Boss.make(G.bossLevel)
+		for _, p in G.players do
+			p.score = G.bossLevel - 1
+		end
+		sub = "LEVEL " .. G.bossLevel .. " · THE WARDEN"
+	elseif G.mode == "sandbox" then
+		sub = "SANDBOX · TRAINING DUMMIES · NO ROUNDS"
+	elseif G.mode == "tag" then
 		sub = "TAG · ROUND " .. G.round .. " · DON'T BE IT WHEN THE FUSE RUNS OUT"
 	elseif G.mode == "cage" then
 		sub = "CAGE FIGHT · ROUND " .. G.round .. " · " .. string.upper(def.gim or "")
@@ -5057,6 +5754,27 @@ function Game.startRound()
 end
 
 function Game.endRound()
+	if G.mode == "boss" then
+		local won = G.boss ~= nil and G.boss.gone == true
+		G.state = "roundEnd"
+		G.endT = 3
+		G.roundWinner = nil
+		if won then
+			for _, p in G.players do
+				p.stats.wins += 1
+			end
+			G.winLine = { text = "LEVEL " .. G.bossLevel .. " CLEARED", sub = "THE WARDEN RETURNS STRONGER", col = "#7dff6a" }
+			G.bossLevel += 1
+		else
+			G.winLine = { text = "DEFEATED", sub = "THE WARDEN HELD AT LEVEL " .. G.bossLevel .. " · BACK TO LEVEL 1", col = "#ff3d6a" }
+			G.bossLevel = 1
+		end
+		ev("win", G.winLine.text, G.winLine.sub, G.winLine.col, 0)
+		if F.onRoundEnd then
+			F.onRoundEnd(nil, { boss = won, level = won and G.bossLevel - 1 or nil })
+		end
+		return
+	end
 	local alive = {}
 	for _, p in G.players do
 		if p.alive then
@@ -5077,6 +5795,17 @@ function Game.endRound()
 	ev("win", G.winLine.text, G.winLine.sub, G.winLine.col, w and w.idx or 0)
 	if F.onRoundEnd then
 		F.onRoundEnd(w)
+	end
+	-- first to the win target takes the match
+	local tgt = G.settings.winTarget or 0
+	if w and tgt > 0 and w.score >= tgt then
+		G.state = "matchEnd"
+		G.endT = 7
+		G.matchWinner = w
+		ev("match", w.idx, string.upper(w.name), w.colorHex)
+		if F.onMatchEnd then
+			F.onMatchEnd(w)
+		end
 	end
 end
 
@@ -5181,7 +5910,13 @@ local function updateTag(dt)
 	local it = T.it
 	if it.alive and not ((it.tagFreeze or 0) > 0) then
 		for _, q in G.players do
-			if q ~= it and q.alive and math.abs(q.x - it.x) < (q.w + it.w) / 2 + 10 and math.abs((q.y - q.h / 2) - (it.y - it.h / 2)) < (q.h + it.h) / 2 + 4 and Game.tagPass(it, q) then
+			if
+				q ~= it
+				and q.alive
+				and math.abs(q.x - it.x) < (q.w + it.w) / 2 + 10
+				and math.abs((q.y - q.h / 2) - (it.y - it.h / 2)) < (q.h + it.h) / 2 + 4
+				and Game.tagPass(it, q)
+			then
 				break
 			end
 		end
@@ -5207,7 +5942,10 @@ function AI.tagAI(p, A, dt)
 		return { tgt = best, goal = best and { x = best.x, y = best.y } or { x = m.W / 2, y = m.H / 2 }, flee = false }
 	end
 	A.fleeT = (A.fleeT or 0) - dt
-	if it and (not A.flee or A.fleeT <= 0 or hypot(A.flee.x - it.x, A.flee.y - it.y) < 450 or (math.abs(A.flee.x - p.x) < 40 and math.abs(A.flee.y - p.y) < 60)) then
+	if
+		it
+		and (not A.flee or A.fleeT <= 0 or hypot(A.flee.x - it.x, A.flee.y - it.y) < 450 or (math.abs(A.flee.x - p.x) < 40 and math.abs(A.flee.y - p.y) < 60))
+	then
 		local best, bs = nil, -1e9
 		local pts = {}
 		for _, s in m.def.spawns do
@@ -5258,6 +5996,10 @@ function Game.step(dt)
 	end
 	if G.mode == "tag" then
 		updateTag(dt)
+	elseif G.mode == "boss" then
+		Boss.update(dt)
+	elseif G.mode == "sandbox" then
+		Game.sandboxStep(dt)
 	end
 	World.updateProps(dt)
 	World.updateItems(dt)
@@ -5307,6 +6049,7 @@ function Game.frame(rdt, inputFor)
 	if not G.map then
 		return
 	end
+	G.rt = (G.rt or 0) + rdt
 	for _, p in G.players do
 		if p.cpu then
 			p:poll(AI.think(p, rdt))
@@ -5324,7 +6067,7 @@ function Game.frame(rdt, inputFor)
 		else
 			G.timeScale = 1
 		end
-		acc += rdt * G.timeScale
+		acc += rdt * G.timeScale * (G.mode == "sandbox" and (G.settings.ts or 1) or 1)
 		local n = 0
 		while acc >= STEP and n < 13 do
 			Game.step(STEP)
@@ -5348,10 +6091,29 @@ function Game.frame(rdt, inputFor)
 			fighters += 1
 		end
 	end
-	if G.state == "play" and G.mode ~= "tag" and alive <= (fighters >= 2 and 1 or 0) then
+	if G.state == "play" and G.mode == "boss" then
+		if fighters > 0 and (alive == 0 or (G.boss and G.boss.gone)) then
+			G.roundOver += rdt
+			if G.roundOver > 1.9 then
+				Game.endRound()
+			end
+		end
+	elseif G.state == "play" and G.mode == "sandbox" then
+		-- no rounds in the sandbox
+	elseif G.state == "play" and G.mode ~= "tag" and alive <= (fighters >= 2 and 1 or 0) then
 		G.roundOver += rdt
 		if G.roundOver > 1.9 then
 			Game.endRound()
+		end
+	elseif G.state == "matchEnd" then
+		G.endT -= rdt
+		if G.endT <= 0 then
+			for _, p in G.players do
+				p.score = 0
+			end
+			G.matchWinner = nil
+			G.round = 0
+			Game.startRound()
 		end
 	elseif G.state == "roundEnd" then
 		G.endT -= rdt
@@ -5376,6 +6138,61 @@ function Game.slowmo(amt, dur)
 end
 
 -- deaths slow the action briefly; the last one of a round more so
+F.slowmo = Game.slowmo
+
+---------------------------------------------------------------- sandbox: dummies stand still, everyone respawns, gravity dial
+function Game.sandboxSpot(k, taken)
+	local sp = G.map.def.spawns
+	for j = 0, #sp - 1 do
+		local s = sp[(k + j) % #sp + 1]
+		local q = World.safeSpawn(s[1], s[2], taken)
+		if q then
+			return q
+		end
+	end
+	local s = sp[k % #sp + 1]
+	return { s[1], s[2] }
+end
+
+function Game.sandboxRespawn(dummiesOnly)
+	if G.mode ~= "sandbox" or not G.map then
+		return
+	end
+	local taken, k = {}, 1
+	for _, p in G.players do
+		if p.alive and not p.dummy then
+			table.insert(taken, { p.x, p.y })
+		end
+	end
+	for _, p in G.players do
+		if p.dummy or (not dummiesOnly and not p.alive) then
+			local s = Game.sandboxSpot(k, taken)
+			k += 1
+			table.insert(taken, s)
+			p.waiting = false
+			p:spawn(s[1], s[2])
+		end
+	end
+end
+
+function Game.sandboxStep(dt)
+	local m = G.map
+	if m._g0 == nil then
+		m._g0 = m.grav
+	end
+	m.grav = m._g0 * (G.settings.grav or 1)
+	for _, p in G.players do
+		if not p.alive and not p.dummy and not p.waiting then
+			p.sbxT = (p.sbxT or 0) + dt
+			if p.sbxT > 1.4 then
+				p.sbxT = 0
+				local s = Game.sandboxSpot(math.random(1, 9), {})
+				p:spawn(s[1], s[2])
+			end
+		end
+	end
+end
+
 F.onDeath = function(p, killer, how, o)
 	local alive = 0
 	for _, q in G.players do
@@ -5383,7 +6200,7 @@ F.onDeath = function(p, killer, how, o)
 			alive += 1
 		end
 	end
-	if G.mode ~= "tag" and alive <= 1 then
+	if G.mode ~= "tag" and G.mode ~= "sandbox" and G.mode ~= "boss" and alive <= 1 then
 		Game.slowmo(0.2, 1.05)
 		ev("killcam", p.x, math.min(p.y, G.map.killY - 200) - 40)
 	else
@@ -5401,7 +6218,7 @@ return Game
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="19">
+        <Item class="ModuleScript" referent="22">
           <Properties>
             <string name="Name">Player</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5418,9 +6235,22 @@ local GRAV, JUMP, PGRAV, STEP, TAU = Core.GRAV, Core.JUMP, Core.PGRAV, Core.STEP
 local rand, clamp, lerp, sgn, approach, hypot, angDiff, easeOut, segRect, ptSegDist, ik2 =
 	Core.rand, Core.clamp, Core.lerp, Core.sgn, Core.approach, Core.hypot, Core.angDiff, Core.easeOut, Core.segRect, Core.ptSegDist, Core.ik2
 local PI = math.pi
+local segCircle = Core.segCircle
 
 local BODYK = { 0.075, 0.14, 0.42, 0.045, 0.075, 0.045, 0.09, 0.085, 0.2, 0.085, 0.2 }
-local BODYC = { { 1, 2, 13, 1 }, { 2, 3, 25, 1 }, { 2, 4, 13, 1 }, { 4, 5, 13, 1 }, { 2, 6, 13, 1 }, { 6, 7, 13, 1 }, { 3, 8, 19, 1 }, { 8, 9, 19, 1 }, { 3, 10, 19, 1 }, { 10, 11, 19, 1 }, { 1, 3, 37.5, 0.12 } }
+local BODYC = {
+	{ 1, 2, 13, 1 },
+	{ 2, 3, 25, 1 },
+	{ 2, 4, 13, 1 },
+	{ 4, 5, 13, 1 },
+	{ 2, 6, 13, 1 },
+	{ 6, 7, 13, 1 },
+	{ 3, 8, 19, 1 },
+	{ 8, 9, 19, 1 },
+	{ 3, 10, 19, 1 },
+	{ 10, 11, 19, 1 },
+	{ 1, 3, 37.5, 0.12 },
+}
 
 local function emptyIn()
 	return { left = 0, right = 0, up = 0, down = 0, jump = 0, attack = 0, block = 0, throw = 0, kick = 0, upper = 0, aim = false, ax = 0, ay = 0 }
@@ -5643,7 +6473,15 @@ function Player:update(dt)
 	end
 	-- guard
 	local wantBlock = ctl and b(inp.block) and self.guardBroken <= 0 and self.swingT <= 0
-	if wantBlock and not self.blocking and not self.grounded and not self.pbUsed and self.mv and (self.mv.k == "jab" or self.mv.k == "cross" or self.mv.k == "fly" or self.mv.k == "upper") and self.mv.t < 0.22 then
+	if
+		wantBlock
+		and not self.blocking
+		and not self.grounded
+		and not self.pbUsed
+		and self.mv
+		and (self.mv.k == "jab" or self.mv.k == "cross" or self.mv.k == "fly" or self.mv.k == "upper")
+		and self.mv.t < 0.22
+	then
 		self.pbUsed = true
 		self.vy = math.min(self.vy, -640)
 		self.vx += self.face * 170
@@ -6157,7 +6995,17 @@ function Player:startMove(k)
 		-- follow-up: leap into a rising kick at someone I just uppercut
 		local tg = nil
 		for _, q in G.players do
-			if q ~= self and q.alive and q.hitBy and q.hitBy.by == self and q.hitBy.k == "upper" and G.t - q.hitBy.t < 1 and not q.grounded and math.abs(q.x - self.x) < 170 and self.y - q.y < 260 then
+			if
+				q ~= self
+				and q.alive
+				and q.hitBy
+				and q.hitBy.by == self
+				and q.hitBy.k == "upper"
+				and G.t - q.hitBy.t < 1
+				and not q.grounded
+				and math.abs(q.x - self.x) < 170
+				and self.y - q.y < 260
+			then
 				tg = q
 				break
 			end
@@ -6272,6 +7120,16 @@ function Player:mvHit()
 				end
 			end
 		end
+	end
+	local BB = G.boss
+	if BB and BB.alive and not mv.hit[BB] and hypot(hx - BB.x, hy - BB.y) < BB.r + d.r then
+		mv.hit[BB] = true
+		if F.hurtBoss then
+			F.hurtBoss(d.dmg * mv.mult, self)
+		end
+		ev("spark", hx, hy, math.atan2(hy - BB.y, hx - BB.x), 0.8, 8, "#ffd0dc")
+		ev("snd", "punch", hx, hy)
+		ev("hitstop", 0.05)
 	end
 	for _, pr in G.props do
 		if pr.alive and not mv.hit[pr] and math.abs(pr.x - hx) < pr.w / 2 + d.r * 0.6 and math.abs(pr.y - pr.h / 2 - hy) < pr.h / 2 + d.r * 0.6 then
@@ -6410,7 +7268,14 @@ function Player:swingCheck()
 			if segRect(hx, hy, tx, ty, p.x - p.w / 2 - 6, p.y - p.h - 6, p.w + 12, p.h + 6) then
 				self.swingHits[p] = true
 				local kx, ky = math.cos(self.aim) * w.kb, math.sin(self.aim) * w.kb * 0.5 - w.kb * 0.35
-				p:hurt(w.dmg, kx, ky, self, w.name, { melee = true, blade = true, fx = self.x, attacker = self, hx = (hx + tx) / 2, hy = (hy + ty) / 2, ang = ba + self.face * PI / 2 })
+				p:hurt(
+					w.dmg,
+					kx,
+					ky,
+					self,
+					w.name,
+					{ melee = true, blade = true, fx = self.x, attacker = self, hx = (hx + tx) / 2, hy = (hy + ty) / 2, ang = ba + self.face * PI / 2 }
+				)
 				ev("snd", "punch", p.x, p.y)
 				ev("hitstop", 0.06)
 				ev("shake", w.shake or 5)
@@ -6426,6 +7291,16 @@ function Player:swingCheck()
 				F.reflectProj(q, self)
 			end
 		end
+	end
+	local BB = G.boss
+	if BB and BB.alive and not self.swingHits[BB] and segCircle(hx, hy, tx, ty, BB.x, BB.y, BB.r + 6) then
+		self.swingHits[BB] = true
+		if F.hurtBoss then
+			F.hurtBoss(w.dmg, self)
+		end
+		ev("spark", tx, ty, math.atan2(ty - BB.y, tx - BB.x), 0.8, 10, "#ffd0dc")
+		ev("snd", "clang", tx, ty)
+		ev("hitstop", 0.05)
 	end
 	for _, pr2 in G.props do
 		if pr2.alive and not self.swingHits[pr2] and segRect(hx, hy, tx, ty, pr2.x - pr2.w / 2, pr2.y - pr2.h, pr2.w, pr2.h) then
@@ -6458,7 +7333,17 @@ function Player:throwWeapon()
 	end
 	local gx, gy = self:gripPos()
 	local a = self.aim
-	table.insert(G.items, World.makeItem("gun", gx, gy, w, self.ammo, { vx = math.cos(a) * 1350 + self.vx * 0.3, vy = math.sin(a) * 1350 - 220, vr = self.face * 22, thrown = true, owner = self }))
+	table.insert(
+		G.items,
+		World.makeItem(
+			"gun",
+			gx,
+			gy,
+			w,
+			self.ammo,
+			{ vx = math.cos(a) * 1350 + self.vx * 0.3, vy = math.sin(a) * 1350 - 220, vr = self.face * 22, thrown = true, owner = self }
+		)
+	)
 	self.weapon, self.ammo, self.cool, self.throwT, self.charge, self.spin = nil, 0, 0.18, 0.2, 0, 0
 	ev("snd", "whoosh", self.x, self.y)
 	if not self.grounded then
@@ -6479,6 +7364,9 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 	o = o or {}
 	if G.isClient or not self.alive or self.spawnInv > 0 then
 		return
+	end
+	if G.mode == "boss" and src and src.isPlayer and src ~= self then
+		return -- co-op: no friendly fire against the Warden
 	end
 	if G.mode == "tag" then
 		if src and src.isPlayer and src ~= self then
@@ -6916,7 +7804,7 @@ return Player
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="20">
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">Ragdoll</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -7091,7 +7979,7 @@ return Ragdoll
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="21">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -8406,15 +9294,15 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="22">
+  <Item class="ServerScriptService" referent="25">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="23">
+    <Item class="Folder" referent="26">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="Script" referent="24">
+      <Item class="Script" referent="27">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -8433,9 +9321,10 @@ local Player = require(Sim.Player)
 local Net = require(Shared.Net)
 local Cos = require(Shared.Data.Cosmetics)
 local Profiles = require(script.Parent.Profiles)
+local Rooms = require(script.Parent.Rooms)
 
 local G, F = Core.G, Core.F
-G.settings = { hp = 100, cpu = 1, crate = 1, mode = "mix", minFighters = 4 }
+G.settings = { hp = 100, cpu = 1, crate = 1, mode = "mix", minFighters = 4, winTarget = 7 }
 
 ---------------------------------------------------------------- remotes
 local folder = Instance.new("Folder")
@@ -8454,6 +9343,7 @@ local Prof = remote("RemoteEvent", "Prof")
 local Roster = remote("RemoteEvent", "Roster")
 local Toast = remote("RemoteEvent", "Toast")
 local Ping = remote("RemoteFunction", "Ping")
+local RoomR = remote("RemoteEvent", "Room")
 folder.Parent = RS
 
 local wIndex = {}
@@ -8483,7 +9373,8 @@ local function look(pl)
 	}
 end
 
-local BOT_NAMES = { "Sticky", "Noodle", "Twig", "Bonk", "Wobbles", "Scrap", "Flail", "Ziggy", "Pogo", "Biscuit", "Rumble", "Doodle", "Kebab", "Pixel", "Nugget", "Spud" }
+local BOT_NAMES =
+	{ "Sticky", "Noodle", "Twig", "Bonk", "Wobbles", "Scrap", "Flail", "Ziggy", "Pogo", "Biscuit", "Rumble", "Doodle", "Kebab", "Pixel", "Nugget", "Spud" }
 
 local function sendRoster()
 	local list = {}
@@ -8599,7 +9490,14 @@ end
 
 local function balanceBots()
 	local h = humans()
-	local want = h == 0 and 0 or math.max(0, G.settings.minFighters - h)
+	local want
+	if #Players:GetPlayers() == 0 then
+		want = 0
+	elseif G.settings.bots then
+		want = math.min(G.settings.bots, 8 - h)
+	else
+		want = math.max(0, (G.settings.minFighters or 4) - h)
+	end
 	local bots = {}
 	for _, p in G.players do
 		if p.cpu then
@@ -8611,6 +9509,15 @@ local function balanceBots()
 	end
 	while #bots < want and #G.players < 8 do
 		table.insert(bots, addBot())
+	end
+	local sbx = G.settings.mode == "sandbox"
+	for i, b in bots do
+		b.dummy = sbx or nil
+		if sbx then
+			b.name = "DUMMY " .. i
+		elseif string.sub(b.name, 1, 6) == "DUMMY " then
+			b.name = BOT_NAMES[math.random(1, #BOT_NAMES)]
+		end
 	end
 end
 
@@ -8624,6 +9531,9 @@ end
 ---------------------------------------------------------------- rewards
 local winStreak = {}
 F.onKill = function(victim, killer, how, o)
+	if G.mode == "sandbox" then
+		return -- practice: no coins, no stats
+	end
 	local kp = killer and killer.owner
 	local vp = victim.owner
 	if vp then
@@ -8655,7 +9565,7 @@ F.onKill = function(victim, killer, how, o)
 		end
 	end
 	-- finisher on the last kill of the round
-	if killer and killer ~= victim and G.mode ~= "tag" then
+	if killer and killer ~= victim and G.mode ~= "tag" and G.mode ~= "boss" and killer.isPlayer then
 		local left = 0
 		for _, q in G.players do
 			if q.alive and q ~= killer then
@@ -8674,7 +9584,50 @@ F.onCombo = function(p)
 	end
 end
 
-F.onRoundEnd = function(w)
+F.onBossKill = function(src)
+	for _, p in G.players do
+		local pl = p.owner
+		if pl and not p.waiting then
+			Profiles.addCoins(pl, p == src and 60 or 40, p == src and "WARDEN DOWN · FINAL BLOW" or "WARDEN DOWN")
+			Profiles.addXp(pl, 40)
+			pushProfile(pl)
+		end
+	end
+end
+
+F.onMatchEnd = function(w)
+	local pl = w and w.owner
+	if pl then
+		Profiles.addCoins(pl, 100, "MATCH WIN")
+		Profiles.addXp(pl, 80)
+		pushProfile(pl)
+	end
+end
+
+F.onRoundEnd = function(w, info)
+	if G.mode == "sandbox" then
+		return
+	end
+	if info and info.boss ~= nil then
+		for _, p in G.players do
+			local pl = p.owner
+			if pl and not p.waiting then
+				local d = Profiles.data[pl]
+				if d then
+					d.stats.rounds += 1
+					Profiles.bump(pl, "played")
+					Profiles.addXp(pl, 10)
+					if info.boss then
+						d.stats.wins += 1
+						Profiles.bump(pl, "rounds")
+						Profiles.addCoins(pl, 25 + 10 * (info.level or 1), "LEVEL " .. tostring(info.level or 1) .. " CLEARED")
+					end
+					pushProfile(pl)
+				end
+			end
+		end
+		return
+	end
 	for _, p in G.players do
 		local pl = p.owner
 		if pl and not p.waiting then
@@ -8706,6 +9659,101 @@ F.onRoundEnd = function(w)
 	end
 end
 
+---------------------------------------------------------------- room state, joining and leaving the fight
+local function sendRoom(pl)
+	local st = Rooms.state()
+	if pl then
+		RoomR:FireClient(pl, st)
+	else
+		RoomR:FireAllClients(st)
+	end
+end
+
+-- QUICK JOIN / PLAY: take a seat in this server's fight
+local function playFight(pl)
+	if fighterOf[pl] then
+		return true
+	end
+	local d = Profiles.data[pl]
+	if not d then
+		return false, "Still loading your profile..."
+	end
+	if #G.players >= 8 then
+		for _, q in G.players do
+			if q.cpu then
+				Game.removePlayer(q)
+				break
+			end
+		end
+	end
+	if #G.players >= 8 then
+		return false, "This arena is full (8 fighters). Try ONLINE ROOMS."
+	end
+	local lk = look(pl)
+	local p = Game.addPlayer({ cpu = false, name = pl.DisplayName, userId = pl.UserId, colorHex = lk.colorHex })
+	p.owner = pl
+	p.look = lk
+	p.vip = d.passes.VIP == true
+	p.level = Profiles.level(d.xp)
+	fighterOf[pl] = p
+	pushProfile(pl)
+	sendRoster()
+	if not G.map then
+		Game.startRound()
+	elseif G.mode == "sandbox" then
+		local s = Game.sandboxSpot(math.random(1, 9), {})
+		p.waiting = false
+		p:spawn(s[1], s[2])
+	elseif G.state == "play" or G.state == "countdown" then
+		local fighting = 0
+		for _, q in G.players do
+			if q.alive and not q.cpu then
+				fighting += 1
+			end
+		end
+		if fighting == 0 then
+			Game.startRound() -- only bots were playing: restart so the newcomer gets in now
+		end
+	end
+	return true
+end
+
+local function leaveFight(pl)
+	local p = fighterOf[pl]
+	if p then
+		if p.alive then
+			Core.ev("left", p.idx)
+		end
+		inputs[p] = nil
+		Game.removePlayer(p)
+		fighterOf[pl] = nil
+		balanceBots()
+		sendRoster()
+	end
+	return true
+end
+
+Rooms.G, Rooms.Game, Rooms.World = G, Game, World
+Rooms.onChange = function()
+	sendRoom()
+end
+Rooms.toast = function(pl, text)
+	Toast:FireClient(pl, text)
+end
+Rooms.play = function(pl)
+	playFight(pl)
+end
+Rooms.leaveFight = leaveFight
+Rooms.balance = function()
+	balanceBots()
+	sendRoster()
+end
+Rooms.restart = function()
+	if #Players:GetPlayers() > 0 then
+		Game.startRound()
+	end
+end
+
 ---------------------------------------------------------------- players
 local function onJoin(pl)
 	local ls = Instance.new("Folder")
@@ -8722,40 +9770,16 @@ local function onJoin(pl)
 		Profiles.release(pl)
 		return
 	end
-	local lk = look(pl)
-	local p = nil
-	if #G.players >= 8 then
-		-- table full: drop a bot, or watch until a seat opens
-		for _, q in G.players do
-			if q.cpu then
-				Game.removePlayer(q)
-				break
-			end
-		end
-	end
-	if #G.players < 8 then
-		p = Game.addPlayer({ cpu = false, name = pl.DisplayName, userId = pl.UserId, colorHex = lk.colorHex })
-		p.owner = pl
-		p.look = lk
-		p.vip = d.passes.VIP == true
-		p.level = Profiles.level(d.xp)
-		fighterOf[pl] = p
-	end
+	local autoPlay = Rooms.onJoin(pl)
 	pushProfile(pl)
 	sendRoster()
-	-- the first human in an empty server starts a round straight away
+	sendRoom()
+	-- the first person in an empty server starts the background fight (bots) behind the main menu
 	if not G.map then
 		Game.startRound()
-	elseif G.state == "play" then
-		local fighting = 0
-		for _, q in G.players do
-			if q.alive and not q.cpu then
-				fighting += 1
-			end
-		end
-		if fighting == 0 then
-			Game.startRound() -- only bots were playing: restart so the newcomer gets in now
-		end
+	end
+	if autoPlay then
+		playFight(pl)
 	end
 end
 
@@ -8765,6 +9789,7 @@ for _, pl in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(pl)
+	task.defer(Rooms.onLeave, pl)
 	local p = fighterOf[pl]
 	if p then
 		if p.alive then
@@ -8809,6 +9834,26 @@ In.OnServerEvent:Connect(function(pl, b)
 end)
 
 Req.OnServerInvoke = function(pl, what, a, b)
+	if what == "play" then
+		return playFight(pl)
+	elseif what == "leave" then
+		return leaveFight(pl)
+	elseif what == "create" then
+		return Rooms.create(pl, a, b == "pub", b == "solo")
+	elseif what == "join" then
+		return Rooms.joinCode(pl, a)
+	elseif what == "rooms" then
+		return true, Rooms.list()
+	elseif what == "leaveRoom" then
+		return Rooms.leaveRoom(pl)
+	elseif what == "host" then
+		return Rooms.host(pl, a, b)
+	elseif what == "sbx" then
+		return Rooms.sandbox(pl, a, b, fighterOf[pl])
+	elseif what == "room" then
+		sendRoom(pl)
+		return true
+	end
 	local ok, err = Profiles.request(pl, what, a, b)
 	pushProfile(pl)
 	return ok, err
@@ -8862,7 +9907,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="25">
+      <Item class="ModuleScript" referent="28">
         <Properties>
           <string name="Name">Profiles</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -9321,33 +10366,656 @@ return Profiles
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="29">
+        <Properties>
+          <string name="Name">Rooms</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Rooms: private and public rooms with 5-letter codes, a room browser, quick join, host controls and the sandbox.
+-- Every room is its own reserved server. Codes and the public list live in MemoryStore. In Studio, teleports
+-- can't run, so making a room turns the test server itself into that room instead.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local MemoryStoreService = game:GetService("MemoryStoreService")
+local HttpService = game:GetService("HttpService")
+
+local Rooms = {}
+
+local STUDIO = RunService:IsStudio()
+local CODE_TTL = 12 * 3600
+local LIST_TTL = 40
+local LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+local MODES = { mix = "MIXED", versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+Rooms.MODES = MODES
+
+local codeMap, listMap, serverMap
+pcall(function()
+	codeMap = MemoryStoreService:GetSortedMap("RR_RoomCodes_v1")
+	listMap = MemoryStoreService:GetSortedMap("RR_RoomList_v1")
+	serverMap = MemoryStoreService:GetSortedMap("RR_Servers_v1")
+end)
+
+-- this server's room (nil on a public server)
+Rooms.room = nil
+Rooms.online = 0
+Rooms.reserved = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+
+-- filled in by the main script
+Rooms.G = nil
+Rooms.Game = nil
+Rooms.World = nil
+Rooms.onChange = function() end
+Rooms.toast = function(_pl, _text) end
+Rooms.play = function(_pl) end
+Rooms.leaveFight = function(_pl) end
+Rooms.restart = function() end
+
+local function newCode()
+	for _ = 1, 8 do
+		local c = ""
+		for _ = 1, 5 do
+			local i = math.random(1, #LETTERS)
+			c ..= string.sub(LETTERS, i, i)
+		end
+		local taken = false
+		if codeMap then
+			local ok, v = pcall(function()
+				return codeMap:GetAsync(c)
+			end)
+			taken = ok and v ~= nil
+		end
+		if not taken then
+			return c
+		end
+	end
+	return nil
+end
+
+local function humans()
+	return #Players:GetPlayers()
+end
+
+-- what every screen is told about this server
+function Rooms.state()
+	local G = Rooms.G
+	local R = Rooms.room
+	local wOff, mOff = {}, {}
+	for id in G.settings.wOff or {} do
+		table.insert(wOff, id)
+	end
+	for id in G.settings.mapOff or {} do
+		table.insert(mOff, id)
+	end
+	return {
+		room = R ~= nil,
+		code = R and R.code or "",
+		pub = R and R.pub or false,
+		host = R and R.host or 0,
+		hostName = R and R.hostName or "",
+		mode = G.settings.mode or "mix",
+		bots = G.settings.bots or G.settings.minFighters or 4,
+		hp = G.settings.hp or 100,
+		win = G.settings.winTarget or 0,
+		cpu = G.settings.cpu or 1,
+		crate = G.settings.crate or 1,
+		ts = G.settings.ts or 1,
+		grav = G.settings.grav or 1,
+		wOff = wOff,
+		mOff = mOff,
+		online = math.max(Rooms.online, humans()),
+		studio = STUDIO,
+	}
+end
+
+local function applyMode(mode)
+	local G = Rooms.G
+	G.settings.mode = mode
+	if mode == "sandbox" then
+		G.settings.winTarget = 0
+	end
+end
+
+-- turn this server into a room (a fresh reserved server, or Studio's test server)
+local function becomeRoom(info, hostPl)
+	local G = Rooms.G
+	Rooms.room = {
+		code = info.code or "TEST",
+		pub = info.pub == true,
+		host = info.host or (hostPl and hostPl.UserId) or 0,
+		hostName = info.hostName or (hostPl and hostPl.DisplayName) or "",
+	}
+	applyMode(info.mode or "mix")
+	G.settings.bots = info.bots or (info.mode == "sandbox" and 3 or info.solo and 3 or 3)
+	G.settings.winTarget = info.mode == "sandbox" and 0 or (info.win or 5)
+	G.settings.minFighters = nil
+end
+
+-- the first arrival in a reserved server says what room it is
+function Rooms.onJoin(pl)
+	local data = nil
+	pcall(function()
+		local jd = pl:GetJoinData()
+		data = jd and jd.TeleportData
+	end)
+	if Rooms.reserved and not Rooms.room and type(data) == "table" and type(data.room) == "table" then
+		becomeRoom(data.room, nil)
+		Rooms.restart()
+	end
+	if Rooms.room and Rooms.room.host == 0 then
+		Rooms.room.host = pl.UserId
+		Rooms.room.hostName = pl.DisplayName
+	end
+	return type(data) == "table" and data.play == true
+end
+
+function Rooms.onLeave(pl)
+	local R = Rooms.room
+	if R and R.host == pl.UserId then
+		for _, q in Players:GetPlayers() do
+			if q ~= pl then
+				R.host = q.UserId
+				R.hostName = q.DisplayName
+				Rooms.toast(q, "You're the host now")
+				break
+			end
+		end
+	end
+	Rooms.onChange()
+end
+
+local function teleport(pl, ac, data)
+	local opts = Instance.new("TeleportOptions")
+	if ac then
+		opts.ReservedServerAccessCode = ac
+	end
+	opts:SetTeleportData(data)
+	local ok, err = pcall(function()
+		TeleportService:TeleportAsync(game.PlaceId, { pl }, opts)
+	end)
+	return ok, err
+end
+
+-- make a room and send its maker there
+function Rooms.create(pl, mode, pub, solo)
+	if not MODES[mode] then
+		mode = "mix"
+	end
+	pub = pub == true and not solo
+	local info = { mode = mode, pub = pub, host = pl.UserId, hostName = pl.DisplayName, solo = solo }
+	local function local_()
+		info.code = solo and "SOLO" or (newCode() or "TEST")
+		becomeRoom(info, pl)
+		Rooms.restart()
+		Rooms.play(pl)
+		Rooms.onChange()
+		return true, STUDIO and "Studio test: this server became the room (rooms get their own server in the live game)" or nil
+	end
+	if STUDIO then
+		return local_()
+	end
+	local code = newCode()
+	if not code then
+		return false, "Couldn't make a room code. Try again."
+	end
+	info.code = code
+	local okR, ac = pcall(function()
+		return TeleportService:ReserveServer(game.PlaceId)
+	end)
+	if not okR or not ac then
+		return false, "Rooms are busy. Try again in a moment."
+	end
+	if codeMap then
+		pcall(function()
+			codeMap:SetAsync(code, { ac = ac, mode = mode, pub = pub, host = pl.UserId, hostName = pl.DisplayName, solo = solo }, CODE_TTL)
+		end)
+	end
+	Rooms.toast(pl, (solo and "Starting your match" or ("Room " .. code .. " ready")) .. " · teleporting...")
+	local ok = teleport(pl, ac, { room = info, play = true })
+	if not ok then
+		return false, "Teleport failed. Try again."
+	end
+	return true
+end
+
+function Rooms.joinCode(pl, code)
+	code = string.upper(tostring(code or "")):gsub("[^A-Z]", "")
+	if #code ~= 5 then
+		return false, "Room codes are 5 letters"
+	end
+	if Rooms.room and Rooms.room.code == code then
+		Rooms.play(pl)
+		return true
+	end
+	if not codeMap then
+		return false, "Rooms aren't available right now"
+	end
+	local ok, v = pcall(function()
+		return codeMap:GetAsync(code)
+	end)
+	if not ok then
+		return false, "Rooms are busy. Try again."
+	end
+	if not v then
+		return false, "No room with code " .. code
+	end
+	Rooms.toast(pl, "Joining room " .. code .. "...")
+	local okT = teleport(pl, v.ac, { room = { code = code, mode = v.mode, pub = v.pub, host = v.host, hostName = v.hostName, solo = v.solo }, play = true })
+	if not okT then
+		return false, "Teleport failed. Try again."
+	end
+	return true
+end
+
+function Rooms.list()
+	local out = {}
+	if Rooms.room and Rooms.room.pub then
+		table.insert(
+			out,
+			{ code = Rooms.room.code, name = Rooms.room.hostName .. "'s room", mode = MODES[Rooms.G.settings.mode] or "MIXED", n = humans(), here = true }
+		)
+	end
+	if listMap then
+		local ok, items = pcall(function()
+			return listMap:GetRangeAsync(Enum.SortDirection.Descending, 40)
+		end)
+		if ok and items then
+			for _, it in items do
+				local v = it.value
+				if type(v) == "table" and not (Rooms.room and v.code == Rooms.room.code) then
+					table.insert(out, { code = v.code, name = v.name, mode = v.mode, n = v.n })
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- back to a public server
+function Rooms.leaveRoom(pl)
+	if STUDIO or not Rooms.reserved then
+		local G = Rooms.G
+		Rooms.room = nil
+		G.settings.mode = "mix"
+		G.settings.bots = nil
+		G.settings.minFighters = 4
+		G.settings.winTarget = 7
+		G.settings.ts, G.settings.grav = 1, 1
+		G.settings.wOff, G.settings.mapOff = nil, nil
+		Rooms.leaveFight(pl)
+		Rooms.restart()
+		Rooms.onChange()
+		return true
+	end
+	Rooms.toast(pl, "Back to the lobby...")
+	local ok = teleport(pl, nil, { play = false })
+	if not ok then
+		return false, "Teleport failed. Try again."
+	end
+	return true
+end
+
+---------------------------------------------------------------- host controls
+local HP_STEPS = { 50, 100, 150, 200, 300 }
+local WIN_STEPS = { 0, 3, 5, 7, 10, 15 }
+local CRATE_STEPS = { 0.5, 1, 2, 3 }
+local TS_STEPS = { 1, 0.5, 0.25, 0.1, 2 }
+local GRAV_STEPS = { 1, 0.5, 0.25, 1.5, 2 }
+local function nextIn(list, v)
+	for i, x in list do
+		if math.abs(x - v) < 1e-3 then
+			return list[i % #list + 1]
+		end
+	end
+	return list[1]
+end
+
+function Rooms.isHost(pl)
+	return Rooms.room ~= nil and Rooms.room.host == pl.UserId
+end
+
+function Rooms.host(pl, key, val)
+	local G, Game = Rooms.G, Rooms.Game
+	if not Rooms.room then
+		return false, "Host controls are for rooms. Make a room from the main menu."
+	end
+	if not Rooms.isHost(pl) then
+		return false, "Only the host (" .. Rooms.room.hostName .. ") can change that"
+	end
+	local S = G.settings
+	if key == "mode" and MODES[val] then
+		applyMode(val)
+		if val == "sandbox" then
+			S.bots = math.min(S.bots or 3, 7)
+		elseif S.winTarget == 0 then
+			S.winTarget = 5
+		end
+		Rooms.restart()
+	elseif key == "pub" then
+		Rooms.room.pub = val == true
+		if not Rooms.room.pub and listMap then
+			pcall(function()
+				listMap:RemoveAsync(Rooms.room.code)
+			end)
+		end
+	elseif key == "bots" then
+		S.bots = math.clamp(math.floor(tonumber(val) or 3), 0, 7)
+	elseif key == "hp" then
+		S.hp = nextIn(HP_STEPS, S.hp or 100)
+	elseif key == "win" then
+		S.winTarget = nextIn(WIN_STEPS, S.winTarget or 5)
+	elseif key == "cpu" then
+		S.cpu = ((S.cpu or 1) + 1) % 4
+	elseif key == "crate" then
+		S.crate = nextIn(CRATE_STEPS, S.crate or 1)
+	elseif key == "weapon" and type(val) == "string" then
+		S.wOff = S.wOff or {}
+		S.wOff[val] = not S.wOff[val] or nil
+		if next(S.wOff) == nil then
+			S.wOff = nil
+		end
+	elseif key == "map" and type(val) == "string" then
+		S.mapOff = S.mapOff or {}
+		S.mapOff[val] = not S.mapOff[val] or nil
+		if next(S.mapOff) == nil then
+			S.mapOff = nil
+		end
+		G.mapQueue = {}
+	elseif key == "allWeapons" then
+		S.wOff = nil
+	elseif key == "allMaps" then
+		S.mapOff = nil
+		G.mapQueue = {}
+	elseif key == "skip" then
+		Rooms.restart()
+	elseif key == "kick" and type(val) == "number" then
+		local target = Players:GetPlayerByUserId(val)
+		if target and target ~= pl then
+			Rooms.leaveRoom(target)
+		end
+	else
+		return false, "Unknown setting"
+	end
+	Rooms.onChange()
+	return true
+end
+
+---------------------------------------------------------------- sandbox controls (anyone in a sandbox)
+function Rooms.sandbox(pl, what, val, fighter)
+	local G, Game, World = Rooms.G, Rooms.Game, Rooms.World
+	if G.mode ~= "sandbox" then
+		return false, "That's a sandbox button"
+	end
+	local S = G.settings
+	if what == "respawn" then
+		Game.sandboxRespawn(true)
+	elseif what == "time" then
+		S.ts = nextIn(TS_STEPS, S.ts or 1)
+	elseif what == "grav" then
+		S.grav = nextIn(GRAV_STEPS, S.grav or 1)
+	elseif what == "add" then
+		S.bots = math.min(7, (S.bots or 3) + 1)
+		Rooms.balance()
+		Game.sandboxRespawn(true)
+	elseif what == "remove" then
+		S.bots = math.max(0, (S.bots or 3) - 1)
+		Rooms.balance()
+	elseif (what == "give" or what == "crate") and type(val) == "string" then
+		local def = nil
+		for _, w in World.WEAPONS do
+			if w.id == val then
+				def = w
+			end
+		end
+		if not def or not fighter or not fighter.alive then
+			return false, "Jump in first"
+		end
+		if what == "give" then
+			local x = math.clamp(fighter.x + fighter.face * 70, 40, G.map.W - 40)
+			table.insert(G.items, World.makeItem("gun", x, fighter.y - 120, def, def.ammo, { vy = -200 }))
+		else
+			local x = math.clamp(fighter.x + fighter.face * 70, 40, G.map.W - 40)
+			table.insert(G.items, World.makeItem("crate", x, math.max(40, fighter.y - 380), def, def.ammo, { vr = 0 }))
+		end
+	elseif what == "stage" then
+		Rooms.restart()
+	else
+		return false, "Unknown sandbox button"
+	end
+	Rooms.onChange()
+	return true
+end
+Rooms.balance = function() end
+
+---------------------------------------------------------------- heartbeat: room list, online count
+task.spawn(function()
+	while true do
+		local n = humans()
+		if serverMap and n > 0 then
+			pcall(function()
+				serverMap:SetAsync(game.JobId ~= "" and game.JobId or "studio", n, 45)
+			end)
+			local ok, items = pcall(function()
+				return serverMap:GetRangeAsync(Enum.SortDirection.Ascending, 200)
+			end)
+			if ok and items then
+				local sum = 0
+				for _, it in items do
+					sum += tonumber(it.value) or 0
+				end
+				Rooms.online = sum
+			end
+		end
+		local R = Rooms.room
+		if R and R.pub and listMap and n > 0 and not STUDIO then
+			pcall(function()
+				listMap:SetAsync(R.code, { code = R.code, name = R.hostName .. "'s room", mode = MODES[Rooms.G.settings.mode] or "MIXED", n = n }, LIST_TTL)
+			end)
+		end
+		Rooms.onChange()
+		task.wait(12)
+	end
+end)
+
+game:BindToClose(function()
+	local R = Rooms.room
+	if R and listMap then
+		pcall(function()
+			listMap:RemoveAsync(R.code)
+		end)
+	end
+	if serverMap then
+		pcall(function()
+			serverMap:RemoveAsync(game.JobId)
+		end)
+	end
+end)
+
+local _ = HttpService
+return Rooms
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="26">
+  <Item class="SoundService" referent="30">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="27">
+  <Item class="StarterGui" referent="31">
     <Properties>
       <string name="Name">StarterGui</string>
       <bool name="ResetPlayerGuiOnSpawn">false</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="28">
+  <Item class="StarterPlayer" referent="32">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="29">
+    <Item class="StarterPlayerScripts" referent="33">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="30">
+      <Item class="Folder" referent="34">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="35">
+          <Properties>
+            <string name="Name">BossView</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Draws The Warden: a glowing core in a ring of spinning armour plates, with an eye that tracks you,
+-- sweeping beams (thin warning line, then a full beam) and a dash warning line.
+local Gfx = require(script.Parent.Gfx)
+
+local BossView = {}
+local S = Gfx.S
+local PHASE_COL = { "#ff3d6a", "#ffb020", "#3ad0ff", "#b56bff" }
+BossView.PHASE_COL = PHASE_COL
+
+local folder = nil
+local core, shell, eye, pupil, light, halo
+local plates = {}
+local beams = {}
+local dashLine = nil
+local NPLATE = 10
+
+local function build()
+	folder = Gfx.folder("Warden")
+	shell = Gfx.part("S", "#1c1e28", folder, Enum.Material.Metal)
+	shell.Size = Vector3.new(100 * S, 100 * S, 100 * S)
+	core = Gfx.part("S", "#ff3d6a", folder, Enum.Material.Neon)
+	core.Size = Vector3.new(60 * S, 60 * S, 60 * S)
+	core.Transparency = 0.15
+	halo = Gfx.part("S", "#ff3d6a", folder, Enum.Material.Neon)
+	halo.Size = Vector3.new(150 * S, 150 * S, 4 * S)
+	halo.Transparency = 0.85
+	eye = Gfx.part("S", "#ffffff", folder, Enum.Material.Neon)
+	eye.Size = Vector3.new(28 * S, 28 * S, 10 * S)
+	pupil = Gfx.part("S", "#0a0a10", folder, Enum.Material.SmoothPlastic)
+	pupil.Size = Vector3.new(13 * S, 13 * S, 6 * S)
+	for i = 1, NPLATE do
+		local p = Gfx.part("B", i % 2 == 0 and "#2a2d38" or "#4a4f5c", folder, Enum.Material.DiamondPlate)
+		p.Size = Vector3.new(34 * S, 16 * S, 30 * S)
+		plates[i] = p
+	end
+	light = Instance.new("PointLight")
+	light.Range = 26
+	light.Brightness = 3
+	light.Shadows = false
+	light.Parent = core
+	dashLine = Gfx.part("N", "#b56bff", folder)
+	dashLine.Transparency = 1
+end
+
+local function beamPart(i)
+	local b = beams[i]
+	if not b then
+		b = { glow = Gfx.part("N", "#ffffff", folder), hot = Gfx.part("N", "#ffffff", folder) }
+		beams[i] = b
+	end
+	return b
+end
+
+function BossView.hide()
+	if folder then
+		folder:Destroy()
+		folder = nil
+		plates, beams = {}, {}
+	end
+end
+
+-- B: the Warden from the snapshot (or nil); tx, ty: where the eye looks; t: time
+function BossView.draw(B, tx, ty, t)
+	if not B then
+		BossView.hide()
+		return nil
+	end
+	if not folder then
+		build()
+	end
+	local colHex = PHASE_COL[B.phase] or PHASE_COL[1]
+	local c = Gfx.col(colHex)
+	local x, y = B.x, B.y
+	local hit = B.hit
+	local pulse = 0.5 + 0.5 * math.sin(t * 6)
+	local base = CFrame.new(x * S, -y * S, 0.4)
+	shell.CFrame = base * CFrame.Angles(0, 0, -B.rot)
+	shell.Color = hit and Color3.new(1, 1, 1) or Color3.fromRGB(28, 30, 40)
+	core.CFrame = base * CFrame.new(0, 0, -1.6)
+	core.Color = hit and Color3.new(1, 1, 1) or c
+	core.Size = Vector3.new(1, 1, 1) * (56 + pulse * 8) * S
+	halo.CFrame = base * CFrame.new(0, 0, 2.5)
+	halo.Color = c
+	halo.Size = Vector3.new((150 + pulse * 30) * S, (150 + pulse * 30) * S, 4 * S)
+	halo.Transparency = B.alive and (0.82 - pulse * 0.08) or 0.95
+	light.Color = c
+	light.Brightness = B.alive and (2.5 + pulse * 2) or 1
+	-- armour ring
+	for i, p in plates do
+		local a = B.rot * (i % 2 == 0 and 1.4 or -1) + (i - 1) / NPLATE * math.pi * 2
+		local r = 52 + (B.alive and math.sin(t * 3 + i) * 3 or 0) + (B.alive and 0 or (1.5 - 0) * 10)
+		p.CFrame = CFrame.new((x + math.cos(a) * r) * S, -(y + math.sin(a) * r) * S, 0.2) * CFrame.Angles(0, 0, -a + math.pi / 2)
+		p.Color = hit and Color3.new(1, 1, 1) or (i % 2 == 0 and Color3.fromRGB(42, 45, 56) or Color3.fromRGB(74, 79, 92))
+	end
+	-- eye looks at its target
+	local ex, ey = 0, 0
+	if tx then
+		local a = math.atan2(ty - y, tx - x)
+		ex, ey = math.cos(a) * 14, math.sin(a) * 14
+	end
+	eye.CFrame = CFrame.new((x + ex * 0.5) * S, -(y + ey * 0.5) * S, -3.4)
+	eye.Color = B.alive and Color3.new(1, 1, 1) or Color3.fromRGB(80, 80, 90)
+	pupil.CFrame = CFrame.new((x + ex) * S, -(y + ey) * S, -3.9)
+	-- beams
+	local n = 0
+	for i, be in B.beams or {} do
+		n = i
+		local bp = beamPart(i)
+		local cf, len = Gfx.segCF(x, y, be.ex, be.ey, 0.1)
+		if be.warn then
+			bp.glow.Transparency = 0.5 + 0.3 * math.sin(t * 30)
+			bp.glow.Color = c
+			bp.glow.Size = Vector3.new(len, 4 * S, 4 * S)
+			bp.glow.CFrame = cf
+			bp.hot.Transparency = 1
+		elseif be.live then
+			bp.glow.Transparency = 0.35
+			bp.glow.Color = c
+			bp.glow.Size = Vector3.new(len, (34 + pulse * 8) * S, 10 * S)
+			bp.glow.CFrame = cf
+			bp.hot.Transparency = 0
+			bp.hot.Color = Color3.new(1, 1, 1)
+			bp.hot.Size = Vector3.new(len, 12 * S, 12 * S)
+			bp.hot.CFrame = cf * CFrame.new(0, 0, -0.3)
+		else
+			bp.glow.Transparency = 1
+			bp.hot.Transparency = 1
+		end
+	end
+	for i = n + 1, #beams do
+		beams[i].glow.Transparency = 1
+		beams[i].hot.Transparency = 1
+	end
+	-- dash warning
+	if B.warn then
+		local cf, len = Gfx.segCF(x, y, B.tx, B.ty, 0.3)
+		dashLine.CFrame = cf
+		dashLine.Size = Vector3.new(len, 6 * S, 2 * S)
+		dashLine.Color = c
+		dashLine.Transparency = 0.35 + 0.35 * math.sin(t * 40)
+	else
+		dashLine.Transparency = 1
+	end
+	return colHex
+end
+
+return BossView
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">Fighters</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -9368,7 +11036,18 @@ local HIDE = CFrame.new(0, -5000, 0)
 local BONE_Z = { 0, 0, -0.3, -0.3, 0.3, 0.3, -0.25, -0.25, 0.25, 0.25 }
 local BALL_Z = { 0, 0, 0, -0.3, -0.3, 0.3, 0.3, -0.25, -0.25, 0.25, 0.25 }
 local LIMB, SPINE, HEAD = 5.5, 6.5, 10.5
-local NO_SLEEVE = { ["Tank Top"] = true, Vest = true, ["Biker Vest"] = true, ["Life Vest"] = true, Overalls = true, ["Gold Chain"] = true, ["Bow Tie"] = true, Scarf = true, Bandolier = true, Cape = true }
+local NO_SLEEVE = {
+	["Tank Top"] = true,
+	Vest = true,
+	["Biker Vest"] = true,
+	["Life Vest"] = true,
+	Overalls = true,
+	["Gold Chain"] = true,
+	["Bow Tie"] = true,
+	Scarf = true,
+	Bandolier = true,
+	Cape = true,
+}
 
 -- one batch per frame for every moved part
 local batch = { parts = {}, cfs = {} }
@@ -9396,7 +11075,10 @@ Fighters.put = put
 
 function Fighters.new(parent, look)
 	local self = setmetatable({}, Fighters)
-	self.folder = Gfx.folder("Fighter", parent)
+	local model = Instance.new("Model")
+	model.Name = "Fighter"
+	model.Parent = parent or Gfx.root
+	self.folder = model
 	self.bones, self.balls = {}, {}
 	for i = 1, #BONES do
 		local p = Gfx.part("Y", "#ffffff", self.folder)
@@ -9741,7 +11423,7 @@ function Fighters:draw(J, o)
 		elseif q.at == "cape" then
 			local L = q.short and 16 or 34
 			local sway = math.sin(t * 6) * 0.08
-			local ang = math.pi / 2 + (-(face) * (0.25 + math.min(0.9, math.abs(o.vx or 0) / 500))) + sway
+			local ang = math.pi / 2 + (-face * (0.25 + math.min(0.9, math.abs(o.vx or 0) / 500))) + sway
 			if q.short then
 				ang += -face * 0.5
 			end
@@ -9785,6 +11467,23 @@ function Fighters:draw(J, o)
 	end
 end
 
+-- a crisp dark outline like the web game's ink lines (Roblox shows up to 31 of these at once)
+function Fighters:setOutline(on, col)
+	if on and not self.hl then
+		local h = Instance.new("Highlight")
+		h.FillTransparency = 1
+		h.OutlineColor = col or Color3.fromRGB(12, 10, 18)
+		h.OutlineTransparency = 0
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Adornee = self.folder
+		h.Parent = self.folder
+		self.hl = h
+	elseif not on and self.hl then
+		self.hl:Destroy()
+		self.hl = nil
+	end
+end
+
 function Fighters:destroy()
 	if self.wep then
 		Weapons.destroy(self.wep)
@@ -9796,7 +11495,7 @@ return Fighters
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Fx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -9905,7 +11604,16 @@ end
 
 function Fx.smoke(x, y, n, col, sz, life)
 	for _ = 1, n do
-		local q = Fx.part(x + rand(-8, 8), y + rand(-8, 8), rand(-40, 40), rand(-90, -20), (life or 1) * rand(0.7, 1.3), (sz or 14) * rand(0.6, 1.3), col or "#555555", { kind = "ball", dr = 1.5, grow = (sz or 14) * 1.4, z = -0.2 })
+		local q = Fx.part(
+			x + rand(-8, 8),
+			y + rand(-8, 8),
+			rand(-40, 40),
+			rand(-90, -20),
+			(life or 1) * rand(0.7, 1.3),
+			(sz or 14) * rand(0.6, 1.3),
+			col or "#555555",
+			{ kind = "ball", dr = 1.5, grow = (sz or 14) * 1.4, z = -0.2 }
+		)
 		q.p.Transparency = 0.4
 	end
 end
@@ -9920,13 +11628,31 @@ end
 function Fx.debris(x, y, n, col, sz, spd)
 	sz, spd = sz or 6, spd or 500
 	for _ = 1, n do
-		Fx.part(x + rand(-10, 10), y + rand(-10, 10), rand(-spd, spd), rand(-spd * 1.2, spd * 0.2), rand(0.7, 1.4), rand(sz * 0.5, sz * 1.4), col, { kind = "block", g = 1800, vr = rand(-15, 15), land = true })
+		Fx.part(
+			x + rand(-10, 10),
+			y + rand(-10, 10),
+			rand(-spd, spd),
+			rand(-spd * 1.2, spd * 0.2),
+			rand(0.7, 1.4),
+			rand(sz * 0.5, sz * 1.4),
+			col,
+			{ kind = "block", g = 1800, vr = rand(-15, 15), land = true }
+		)
 	end
 end
 
 function Fx.fire(x, y, n)
 	for _ = 1, n or 6 do
-		Fx.part(x + rand(-10, 10), y + rand(-10, 10), rand(-60, 60), rand(-220, -80), rand(0.25, 0.5), rand(6, 12), pick({ "#ffb347", "#ff6a1a", "#ffe27a" }), { kind = "nball", grow = -14 })
+		Fx.part(
+			x + rand(-10, 10),
+			y + rand(-10, 10),
+			rand(-60, 60),
+			rand(-220, -80),
+			rand(0.25, 0.5),
+			rand(6, 12),
+			pick({ "#ffb347", "#ff6a1a", "#ffe27a" }),
+			{ kind = "nball", grow = -14 }
+		)
 	end
 end
 
@@ -10048,7 +11774,16 @@ function Fx.blood(x, y, dx, dy, col, n, speed)
 	for _ = 1, n do
 		local a = base + rand(-0.6, 0.6)
 		local s = rand(0.3, 1) * (speed or 600)
-		Fx.part(x, y, math.cos(a) * s + rand(-60, 60), math.sin(a) * s - rand(60, 220), rand(0.6, 1.4), rand(2.2, 4.8), dark, { kind = "ball", g = 1500, dr = 0.6, blood = dark })
+		Fx.part(
+			x,
+			y,
+			math.cos(a) * s + rand(-60, 60),
+			math.sin(a) * s - rand(60, 220),
+			rand(0.6, 1.4),
+			rand(2.2, 4.8),
+			dark,
+			{ kind = "ball", g = 1500, dr = 0.6, blood = dark }
+		)
 	end
 	-- a short mist
 	for _ = 1, math.floor(n / 3) do
@@ -10140,17 +11875,79 @@ function Fx.snd(name, pitch, vol)
 	s:Play()
 end
 
+---------------------------------------------------------------- dynamic lights (muzzle flashes, explosions, impacts)
+local lights = {}
+local lightFree = {}
+local lightFolder = Gfx.folder("Lights")
+function Fx.light(x, y, range, col, life, bright)
+	if #lights > 24 then
+		return
+	end
+	local L = table.remove(lightFree)
+	if not L then
+		local a = Instance.new("Part")
+		a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch = true, false, false, false
+		a.Transparency = 1
+		a.Size = Vector3.new(0.1, 0.1, 0.1)
+		a.Parent = lightFolder
+		local pl = Instance.new("PointLight")
+		pl.Shadows = false
+		pl.Parent = a
+		L = { a = a, pl = pl }
+	end
+	L.a.CFrame = CFrame.new(x * Gfx.S, -y * Gfx.S, 2)
+	L.pl.Color = Gfx.col(col or "#ffd27a")
+	L.pl.Range = range
+	L.b0 = bright or 3
+	L.pl.Brightness = L.b0
+	L.pl.Enabled = true
+	L.t, L.life = life or 0.15, life or 0.15
+	table.insert(lights, L)
+end
+local function updateLights(dt)
+	for i = #lights, 1, -1 do
+		local L = lights[i]
+		L.t -= dt
+		if L.t <= 0 then
+			L.pl.Enabled = false
+			table.remove(lights, i)
+			table.insert(lightFree, L)
+		else
+			L.pl.Brightness = L.b0 * (L.t / L.life)
+		end
+	end
+end
+
 ---------------------------------------------------------------- explosions
 function Fx.boom(x, y, R)
+	Fx.light(x, y, math.clamp(R / 6, 14, 40), "#ffb347", 0.45, 6)
 	Fx.ring(x, y, R * 1.3, "#ffe3a0", 0.32, 10)
 	Fx.ring(x, y, R * 0.8, "#ffffff", 0.18, 4)
 	for _ = 1, 22 do
 		local a, s = rand(0, TAU), rand(50, 520)
-		Fx.part(x, y, math.cos(a) * s, math.sin(a) * s, rand(0.3, 0.7), rand(14, 30), pick({ "#ffef9a", "#ffb347", "#ff6a1a", "#ff3d1a" }), { kind = "nball", dr = 4, grow = -10 })
+		Fx.part(
+			x,
+			y,
+			math.cos(a) * s,
+			math.sin(a) * s,
+			rand(0.3, 0.7),
+			rand(14, 30),
+			pick({ "#ffef9a", "#ffb347", "#ff6a1a", "#ff3d1a" }),
+			{ kind = "nball", dr = 4, grow = -10 }
+		)
 	end
 	for _ = 1, 14 do
 		local a, s = rand(0, TAU), rand(30, 260)
-		local q = Fx.part(x + math.cos(a) * 20, y + math.sin(a) * 20, math.cos(a) * s, math.sin(a) * s - 60, rand(1, 2.2), rand(18, 34), pick({ "#3a3a3a", "#555555", "#2a2525" }), { kind = "ball", dr = 2.2, grow = 30, z = -0.3 })
+		local q = Fx.part(
+			x + math.cos(a) * 20,
+			y + math.sin(a) * 20,
+			math.cos(a) * s,
+			math.sin(a) * s - 60,
+			rand(1, 2.2),
+			rand(18, 34),
+			pick({ "#3a3a3a", "#555555", "#2a2525" }),
+			{ kind = "ball", dr = 2.2, grow = 30, z = -0.3 }
+		)
 		q.p.Transparency = 0.3
 	end
 	Fx.sparks(x, y, 0, math.pi, 24, "#ffd27a", 300, 1300, 0.6)
@@ -10182,7 +11979,16 @@ local function burst(x, y, n, sp, cols, o)
 		local a = rand(0, TAU)
 		local s = sp * rand(0.4, 1)
 		local col = type(cols) == "table" and pick(cols) or cols
-		Fx.part(x, y, math.cos(a) * s, math.sin(a) * s + (o.up or 0), rand(o.l0 or 0.8, o.l1 or 1.6), rand(o.s0 or 4, o.s1 or 9), col, { kind = o.kind or "nball", g = o.g or 600, dr = o.dr or 1, vr = rand(-12, 12), grow = o.grow })
+		Fx.part(
+			x,
+			y,
+			math.cos(a) * s,
+			math.sin(a) * s + (o.up or 0),
+			rand(o.l0 or 0.8, o.l1 or 1.6),
+			rand(o.s0 or 4, o.s1 or 9),
+			col,
+			{ kind = o.kind or "nball", g = o.g or 600, dr = o.dr or 1, vr = rand(-12, 12), grow = o.grow }
+		)
 	end
 end
 
@@ -10210,18 +12016,35 @@ end
 FIN["Black Hole"] = function(x, y)
 	for _ = 1, 120 do
 		local a, r = rand(0, TAU), rand(80, 260)
-		Fx.part(x + math.cos(a) * r, y + math.sin(a) * r, 0, 0, rand(1, 1.8), rand(3, 6), pick({ "#b56bff", "#ff5ad8", "#6a4dff" }), { kind = "nball", pull = 4, cx = x, cy = y, orbit = 5 })
+		Fx.part(
+			x + math.cos(a) * r,
+			y + math.sin(a) * r,
+			0,
+			0,
+			rand(1, 1.8),
+			rand(3, 6),
+			pick({ "#b56bff", "#ff5ad8", "#6a4dff" }),
+			{ kind = "nball", pull = 4, cx = x, cy = y, orbit = 5 }
+		)
 	end
 	local core = Fx.part(x, y, 0, 0, 1.8, 40, "#05020a", { kind = "ball", grow = -10, fade = false })
 	core.z = 1
 	Fx.snd("hole", 0.5, 1)
 end
 FIN["Confetti Storm"] = function(x, y)
-	burst(x, y - 40, 160, 620, { "#ff4b4b", "#4dd0ff", "#ffd23a", "#7dff6a", "#ffffff" }, { kind = "block", g = 420, dr = 0.6, l0 = 1.6, l1 = 2.6, s0 = 5, s1 = 9, up = -200 })
+	burst(
+		x,
+		y - 40,
+		160,
+		620,
+		{ "#ff4b4b", "#4dd0ff", "#ffd23a", "#7dff6a", "#ffffff" },
+		{ kind = "block", g = 420, dr = 0.6, l0 = 1.6, l1 = 2.6, s0 = 5, s1 = 9, up = -200 }
+	)
 end
 FIN["Spirit Rise"] = function(x, y, col)
 	for _ = 1, 70 do
-		local q = Fx.part(x + rand(-30, 30), y + rand(-60, 20), rand(-20, 20), rand(-260, -120), rand(1.4, 2.4), rand(4, 8), "#e8f4ff", { kind = "nball", dr = 0.3 })
+		local q =
+			Fx.part(x + rand(-30, 30), y + rand(-60, 20), rand(-20, 20), rand(-260, -120), rand(1.4, 2.4), rand(4, 8), "#e8f4ff", { kind = "nball", dr = 0.3 })
 		q.p.Transparency = 0.3
 	end
 	Fx.ghost = { x = x, y = y, col = col, t = 2.2 }
@@ -10233,7 +12056,16 @@ FIN["Ice Shatter"] = function(x, y)
 end
 FIN["Inferno Pillar"] = function(x, y)
 	for i = 1, 140 do
-		Fx.part(x + math.cos(i) * 30, y + 20, rand(-30, 30), rand(-800, -300), rand(0.8, 1.6), rand(8, 16), pick({ "#ffef9a", "#ffb347", "#ff6a1a" }), { kind = "nball", grow = -6, dr = 0.5 })
+		Fx.part(
+			x + math.cos(i) * 30,
+			y + 20,
+			rand(-30, 30),
+			rand(-800, -300),
+			rand(0.8, 1.6),
+			rand(8, 16),
+			pick({ "#ffef9a", "#ffb347", "#ff6a1a" }),
+			{ kind = "nball", grow = -6, dr = 0.5 }
+		)
 	end
 	Fx.smoke(x, y - 200, 12, "#2a2020", 30, 2)
 end
@@ -10251,14 +12083,32 @@ FIN["Orbital Strike"] = function(x, y)
 end
 FIN["Pixel Delete"] = function(x, y, col)
 	for _ = 1, 140 do
-		Fx.part(x + rand(-20, 20), y + rand(-50, 50), rand(-80, 80), rand(-200, -40), rand(1, 2), 7, pick({ col, Color3.new(1, 1, 1), Color3.fromRGB(0, 255, 120) }), { kind = "block", dr = 0.5 })
+		Fx.part(
+			x + rand(-20, 20),
+			y + rand(-50, 50),
+			rand(-80, 80),
+			rand(-200, -40),
+			rand(1, 2),
+			7,
+			pick({ col, Color3.new(1, 1, 1), Color3.fromRGB(0, 255, 120) }),
+			{ kind = "block", dr = 0.5 }
+		)
 	end
 end
 FIN["Galaxy Swirl"] = function(x, y)
 	for arm = 0, 2 do
 		for i = 0, 49 do
 			local a, R = arm * TAU / 3 + i * 0.12, 20 + i * 5
-			Fx.part(x + math.cos(a) * R, y - 50 + math.sin(a) * R * 0.4, 0, 0, rand(1.5, 2.2), rand(3, 6), pick({ "#b56bff", "#4dd0ff", "#ffffff", "#ff6bd0" }), { kind = "nball", orbit = 3, cx = x, cy = y - 50 })
+			Fx.part(
+				x + math.cos(a) * R,
+				y - 50 + math.sin(a) * R * 0.4,
+				0,
+				0,
+				rand(1.5, 2.2),
+				rand(3, 6),
+				pick({ "#b56bff", "#4dd0ff", "#ffffff", "#ff6bd0" }),
+				{ kind = "nball", orbit = 3, cx = x, cy = y - 50 }
+			)
 		end
 	end
 end
@@ -10266,7 +12116,16 @@ FIN["Meteor"] = function(x, y)
 	local sx, sy = x - 500, y - 900
 	for i = 0, 19 do
 		task.delay(i * 0.02, function()
-			local q = Fx.part(sx + (x - sx) * i / 20, sy + (y - sy) * i / 20, 0, 0, 0.6, 26 - i * 0.6, pick({ "#ffb347", "#ff6a1a", "#ffef9a" }), { kind = "nball", grow = -20 })
+			local q = Fx.part(
+				sx + (x - sx) * i / 20,
+				sy + (y - sy) * i / 20,
+				0,
+				0,
+				0.6,
+				26 - i * 0.6,
+				pick({ "#ffb347", "#ff6a1a", "#ffef9a" }),
+				{ kind = "nball", grow = -20 }
+			)
 			q.z = 1
 		end)
 	end
@@ -10310,7 +12169,16 @@ FIN["Disco Fever"] = function(x, y)
 end
 FIN["Heartbreak"] = function(x, y)
 	for _ = 1, 40 do
-		local q = Fx.part(x + rand(-40, 40), y - 40 + rand(-20, 20), rand(-200, 200), rand(-400, -100), rand(1.2, 2), rand(6, 11), pick({ "#ff4b8a", "#ff2e6a", "#ffb3d0" }), { kind = "nball", g = 250, dr = 0.5 })
+		local q = Fx.part(
+			x + rand(-40, 40),
+			y - 40 + rand(-20, 20),
+			rand(-200, 200),
+			rand(-400, -100),
+			rand(1.2, 2),
+			rand(6, 11),
+			pick({ "#ff4b8a", "#ff2e6a", "#ffb3d0" }),
+			{ kind = "nball", g = 250, dr = 0.5 }
+		)
 		q.rot = 0.785
 	end
 	Fx.pop(x, y - 140, "</3", "#ff4b8a", 40)
@@ -10318,7 +12186,16 @@ end
 FIN["Tornado"] = function(x, y)
 	for i = 0, 140 do
 		local h = i * 4
-		Fx.part(x + math.cos(i * 0.7) * (10 + h * 0.25), y - h * 0.8, 0, -60, rand(1.2, 2), rand(4, 8), pick({ "#c8c8c8", "#9a9a9a", "#e8e8e8" }), { kind = "ball", orbit = 6, cx = x, cy = y - h * 0.8 })
+		Fx.part(
+			x + math.cos(i * 0.7) * (10 + h * 0.25),
+			y - h * 0.8,
+			0,
+			-60,
+			rand(1.2, 2),
+			rand(4, 8),
+			pick({ "#c8c8c8", "#9a9a9a", "#e8e8e8" }),
+			{ kind = "ball", orbit = 6, cx = x, cy = y - h * 0.8 }
+		)
 	end
 	Fx.snd("hole", 1.2, 0.8)
 end
@@ -10346,7 +12223,16 @@ FIN["Shockwave"] = function(x, y)
 end
 FIN["Royal Decree"] = function(x, y)
 	for _ = 1, 60 do
-		Fx.part(x + rand(-300, 300), y - rand(400, 700), rand(-30, 30), rand(80, 200), rand(2, 3), rand(5, 8), pick({ "#ffd23a", "#ffffff", "#c8303a" }), { kind = "block", vr = rand(-8, 8), dr = 0.3 })
+		Fx.part(
+			x + rand(-300, 300),
+			y - rand(400, 700),
+			rand(-30, 30),
+			rand(80, 200),
+			rand(2, 3),
+			rand(5, 8),
+			pick({ "#ffd23a", "#ffffff", "#c8303a" }),
+			{ kind = "block", vr = rand(-8, 8), dr = 0.3 }
+		)
 	end
 	Fx.pop(x, y - 160, "BY ROYAL DECREE", "#ffd23a", 34)
 	Fx.ring(x, y - 40, 180, "#ffd23a", 0.6, 8)
@@ -10364,6 +12250,7 @@ end
 
 ---------------------------------------------------------------- per-frame update
 function Fx.update(dt, camZoom)
+	updateLights(dt)
 	for i = #live, 1, -1 do
 		local q = live[i]
 		if q.delay > 0 then
@@ -10492,7 +12379,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">Gfx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -10616,7 +12503,7 @@ return Gfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -10632,6 +12519,7 @@ gui.Name = "RagdollRumbleHud"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 6
 gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 Hud.gui = gui
 
@@ -10690,8 +12578,25 @@ local function makeCard(idx)
 	sw.BorderSizePixel = 0
 	corner(sw, 4)
 	sw.Parent = f
-	local name = label(f, "", 14, nil, { Position = UDim2.fromOffset(16, 3), Size = UDim2.new(1, -46, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
-	local score = label(f, "0", 20, Color3.fromRGB(255, 210, 58), { Position = UDim2.new(1, -32, 0, 2), Size = UDim2.fromOffset(28, 22), TextXAlignment = Enum.TextXAlignment.Right })
+	local name = label(
+		f,
+		"",
+		14,
+		nil,
+		{
+			Position = UDim2.fromOffset(16, 3),
+			Size = UDim2.new(1, -46, 0, 18),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}
+	)
+	local score = label(
+		f,
+		"0",
+		20,
+		Color3.fromRGB(255, 210, 58),
+		{ Position = UDim2.new(1, -32, 0, 2), Size = UDim2.fromOffset(28, 22), TextXAlignment = Enum.TextXAlignment.Right }
+	)
 	local bar = Instance.new("Frame")
 	bar.Position = UDim2.fromOffset(16, 26)
 	bar.Size = UDim2.new(1, -22, 0, 9)
@@ -10704,7 +12609,13 @@ local function makeCard(idx)
 	fill.BorderSizePixel = 0
 	corner(fill, 4)
 	fill.Parent = bar
-	local sub = label(f, "", 10, Color3.fromRGB(200, 200, 210), { Position = UDim2.fromOffset(16, 35), Size = UDim2.new(1, -22, 0, 12), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 1 })
+	local sub = label(
+		f,
+		"",
+		10,
+		Color3.fromRGB(200, 200, 210),
+		{ Position = UDim2.fromOffset(16, 35), Size = UDim2.new(1, -22, 0, 12), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 1 }
+	)
 	f.Parent = cardsF
 	return { f = f, st = st, sw = sw, name = name, score = score, fill = fill, sub = sub }
 end
@@ -10746,12 +12657,27 @@ function Hud.updateCards(roster, live, myIdx, wepName)
 end
 
 ---------------------------------------------------------------- big centre text
-local big = label(gui, "", 64, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.new(1, 0, 0, 80), TextStrokeTransparency = 0 })
-local bigSub = label(gui, "", 24, Color3.fromRGB(230, 230, 240), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36 + 0.07), Size = UDim2.new(1, 0, 0, 32) })
+local big = label(
+	gui,
+	"",
+	64,
+	nil,
+	{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.new(1, 0, 0, 80), TextStrokeTransparency = 0 }
+)
+local bigSub = label(
+	gui,
+	"",
+	24,
+	Color3.fromRGB(230, 230, 240),
+	{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36 + 0.07), Size = UDim2.new(1, 0, 0, 32) }
+)
 local bigT = 0
 local bigScale = Instance.new("UIScale")
 bigScale.Parent = big
 function Hud.big(text, sub, col, dur)
+	if Hud.menuMode then
+		return
+	end
 	big.Text = text or ""
 	bigSub.Text = sub or ""
 	big.TextColor3 = col and Core.hex(col) or Color3.new(1, 1, 1)
@@ -10765,13 +12691,22 @@ end
 local banner = label(gui, "", 28, nil, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 104), Size = UDim2.new(1, 0, 0, 34) })
 local bannerT = 0
 function Hud.banner(text, col)
+	if Hud.menuMode then
+		return
+	end
 	banner.Text = text
 	banner.TextColor3 = col and Core.hex(col) or Color3.new(1, 1, 1)
 	bannerT = 2.2
 end
 
 ---------------------------------------------------------------- tag timer / waiting note
-local tagL = label(gui, "", 30, Color3.fromRGB(255, 90, 90), { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 140), Size = UDim2.fromOffset(300, 34), Visible = false })
+local tagL = label(
+	gui,
+	"",
+	30,
+	Color3.fromRGB(255, 90, 90),
+	{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 140), Size = UDim2.fromOffset(300, 34), Visible = false }
+)
 function Hud.tag(t, itName)
 	if not t then
 		tagL.Visible = false
@@ -10780,9 +12715,15 @@ function Hud.tag(t, itName)
 	tagL.Visible = true
 	tagL.Text = string.format("💣 %s · %d", itName or "?", math.ceil(t))
 end
-local waitL = label(gui, "", 22, Color3.fromRGB(220, 220, 230), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(600, 30), Visible = false })
+local waitL = label(
+	gui,
+	"",
+	22,
+	Color3.fromRGB(220, 220, 230),
+	{ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(600, 30), Visible = false }
+)
 function Hud.waiting(text)
-	waitL.Visible = text ~= nil
+	waitL.Visible = text ~= nil and not Hud.menuMode
 	waitL.Text = text or ""
 end
 
@@ -10807,7 +12748,13 @@ function Hud.feed(killer, victim, how)
 	f.BackgroundTransparency = 0.35
 	f.LayoutOrder = feedN
 	corner(f, 6)
-	local rt = label(f, "", 15, nil, { Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(6, 0), TextXAlignment = Enum.TextXAlignment.Right, RichText = true })
+	local rt = label(
+		f,
+		"",
+		15,
+		nil,
+		{ Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(6, 0), TextXAlignment = Enum.TextXAlignment.Right, RichText = true }
+	)
 	local function nm(p)
 		if not p then
 			return ""
@@ -10889,7 +12836,13 @@ xpFill.BorderSizePixel = 0
 xpFill.Size = UDim2.fromScale(0, 1)
 corner(xpFill, 4)
 xpFill.Parent = xpBar
-local streakL = label(topL, "", 13, Color3.fromRGB(255, 150, 90), { Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(240, 16), TextXAlignment = Enum.TextXAlignment.Left })
+local streakL = label(
+	topL,
+	"",
+	13,
+	Color3.fromRGB(255, 150, 90),
+	{ Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(240, 16), TextXAlignment = Enum.TextXAlignment.Left }
+)
 
 local btnF = Instance.new("Frame")
 btnF.BackgroundTransparency = 1
@@ -10953,10 +12906,110 @@ function Hud.profile(v)
 		end
 	end
 	dots.daily.Visible = (not v.claimedToday) or doneCh
+	Hud.dailyDot = dots.daily.Visible
+end
+
+---------------------------------------------------------------- main-menu mode: the menu has its own buttons
+Hud.menuMode = false
+function Hud.setMenuMode(on)
+	Hud.menuMode = on
+	cardsF.Visible = not on
+	btnF.Visible = not on
+	if on then
+		topL.AnchorPoint = Vector2.new(1, 0)
+		topL.Position = UDim2.new(1, -12, 0, 60)
+		for _, c in topL:GetChildren() do
+			if c:IsA("TextLabel") then
+				c.TextXAlignment = Enum.TextXAlignment.Right
+			end
+		end
+		xpBar.Position = UDim2.new(1, -130, 0, 32)
+	else
+		topL.AnchorPoint = Vector2.new(0, 0)
+		topL.Position = UDim2.fromOffset(12, 104)
+		for _, c in topL:GetChildren() do
+			if c:IsA("TextLabel") then
+				c.TextXAlignment = Enum.TextXAlignment.Left
+			end
+		end
+		xpBar.Position = UDim2.fromOffset(50, 32)
+	end
+	if on then
+		waitL.Visible = false
+	end
+end
+
+---------------------------------------------------------------- boss health bar
+local bossF = Instance.new("Frame")
+bossF.AnchorPoint = Vector2.new(0.5, 0)
+bossF.Position = UDim2.new(0.5, 0, 0, 100)
+bossF.Size = UDim2.fromOffset(560, 40)
+bossF.BackgroundTransparency = 1
+bossF.Visible = false
+bossF.Parent = gui
+local bossName = label(bossF, "THE WARDEN", 18, Color3.fromRGB(255, 90, 120), { Size = UDim2.new(1, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Left })
+local bossPhase = label(bossF, "", 15, Color3.new(1, 1, 1), { Size = UDim2.new(1, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Right })
+local bossBar = Instance.new("Frame")
+bossBar.Position = UDim2.fromOffset(0, 22)
+bossBar.Size = UDim2.new(1, 0, 0, 14)
+bossBar.BackgroundColor3 = Color3.fromRGB(30, 10, 16)
+bossBar.BorderSizePixel = 0
+corner(bossBar, 5)
+local bbs = Instance.new("UIStroke")
+bbs.Color = Color3.new(0, 0, 0)
+bbs.Thickness = 2
+bbs.Parent = bossBar
+bossBar.Parent = bossF
+local bossLag = Instance.new("Frame")
+bossLag.BackgroundColor3 = Color3.fromRGB(255, 240, 200)
+bossLag.BorderSizePixel = 0
+bossLag.Size = UDim2.fromScale(1, 1)
+corner(bossLag, 5)
+bossLag.Parent = bossBar
+local bossFill = Instance.new("Frame")
+bossFill.BorderSizePixel = 0
+bossFill.Size = UDim2.fromScale(1, 1)
+corner(bossFill, 5)
+bossFill.Parent = bossBar
+local lagK = 1
+local PH = { "VOLLEY", "SWEEP", "BARRAGE", "HUNT" }
+function Hud.boss(B, coreHex, dt)
+	if not B or Hud.menuMode then
+		bossF.Visible = false
+		return
+	end
+	bossF.Visible = true
+	local k = math.clamp(B.hp / math.max(1, B.maxhp), 0, 1)
+	lagK = k > lagK and k or lagK + (k - lagK) * math.min(1, (dt or 0.016) * 3)
+	bossFill.Size = UDim2.fromScale(k, 1)
+	bossLag.Size = UDim2.fromScale(lagK, 1)
+	local c = Core.hex(coreHex or "#ff3d6a")
+	bossFill.BackgroundColor3 = c
+	bossName.Text = "THE WARDEN · LEVEL " .. tostring(B.level)
+	bossName.TextColor3 = c
+	bossPhase.Text = B.phase > 0 and ("PHASE " .. B.phase .. " · " .. PH[B.phase]) or "INCOMING"
+end
+
+---------------------------------------------------------------- full-screen flash (kills, explosions, the Warden going down)
+local flashF = Instance.new("Frame")
+flashF.Size = UDim2.fromScale(1, 1)
+flashF.BackgroundColor3 = Color3.new(1, 1, 1)
+flashF.BackgroundTransparency = 1
+flashF.BorderSizePixel = 0
+flashF.ZIndex = 0
+flashF.Parent = gui
+local flashA = 0
+function Hud.flash(col, a)
+	flashF.BackgroundColor3 = col or Color3.new(1, 1, 1)
+	flashA = math.max(flashA, a or 0.4)
 end
 
 ---------------------------------------------------------------- per-frame fades
 function Hud.update(dt)
+	if flashA > 0 then
+		flashA = math.max(0, flashA - dt * 2.2)
+		flashF.BackgroundTransparency = 1 - flashA
+	end
 	if bigT > 0 then
 		bigT -= dt
 		if bigT < 0.4 then
@@ -10975,7 +13028,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Input</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11241,7 +13294,7 @@ return Input
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Items</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11417,6 +13470,17 @@ function Items.drawProjs(list, dt, Fx)
 			if def and def.tracer and (b.code == 1 or b.code == 13) then
 				p.Color = Gfx.col(def.tracer)
 			end
+			if b.code == 13 and b.weapon == 0 then
+				-- the Warden's orbs: bigger, in its phase colour, glowing
+				p.Color = Gfx.col(Items.bossCol or "#ff3d6a")
+				p.Shape = Enum.PartType.Ball
+				p.Size = Vector3.new(22 * S, 22 * S, 22 * S)
+				local L = Instance.new("PointLight")
+				L.Color = p.Color
+				L.Range = 6
+				L.Brightness = 2
+				L.Parent = p
+			end
 			v = { p = p, code = b.code }
 			pviews[b.id] = v
 		end
@@ -11505,7 +13569,7 @@ return Items
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="37">
+        <Item class="LocalScript" referent="42">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11539,6 +13603,8 @@ local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local Hud = require(script.Parent.Hud)
 local Menu = require(script.Parent.Menu)
+local MainMenu = require(script.Parent.MainMenu)
+local BossView = require(script.Parent.BossView)
 
 local rand, pick, lerp, hypot, angDiff, STEP = Core.rand, Core.pick, Core.lerp, Core.hypot, Core.angDiff, Core.STEP
 
@@ -11563,8 +13629,16 @@ F.onCombo = nil
 
 local NetF = RS:WaitForChild("Net")
 local SnapR, EvR, InR, ReqR, ProfR, RosterR, ToastR, PingR =
-	NetF:WaitForChild("Snap"), NetF:WaitForChild("Ev"), NetF:WaitForChild("In"), NetF:WaitForChild("Req"), NetF:WaitForChild("Prof"), NetF:WaitForChild("Roster"), NetF:WaitForChild("Toast"), NetF:WaitForChild("Ping")
+	NetF:WaitForChild("Snap"),
+	NetF:WaitForChild("Ev"),
+	NetF:WaitForChild("In"),
+	NetF:WaitForChild("Req"),
+	NetF:WaitForChild("Prof"),
+	NetF:WaitForChild("Roster"),
+	NetF:WaitForChild("Toast"),
+	NetF:WaitForChild("Ping")
 
+local RoomR = NetF:WaitForChild("Room")
 local DELAY = 0.1 -- how far behind the server the other fighters are shown (smooth even with jitter)
 local corpseFolder = Gfx.folder("Corpses")
 local fighterFolder = Gfx.folder("Fighters")
@@ -11603,6 +13677,7 @@ local function viewFor(idx)
 	local sig = table.concat({ r.paint, r.colorHex, r.hat, r.top, r.shoe }, ",")
 	if not v then
 		v = Fighters.new(fighterFolder, lookOf(r))
+		v:setOutline(true)
 		views[idx] = v
 		lookSig[idx] = sig
 	elseif lookSig[idx] ~= sig then
@@ -11694,7 +13769,7 @@ SnapR.OnClientEvent:Connect(function(b)
 		return
 	end
 	local now = os.clock()
-	local off = s.t - now
+	local off = s.rt - now
 	if not clockOff or math.abs(off - clockOff) > 0.4 then
 		clockOff = off
 	else
@@ -11733,7 +13808,7 @@ local function sampleWorld()
 	local rt = os.clock() + clockOff - DELAY
 	local a, b = nil, nil
 	for i = #snaps, 1, -1 do
-		if snaps[i].t <= rt then
+		if snaps[i].rt <= rt then
 			a = snaps[i]
 			b = snaps[i + 1]
 			break
@@ -11745,8 +13820,28 @@ local function sampleWorld()
 	if not b then
 		b = a
 	end
-	local k = (b.t > a.t) and math.clamp((rt - a.t) / (b.t - a.t), 0, 1) or 0
-	local W = { t = lerp(a.t, b.t, k), mt = lerp(a.mt, b.mt, k), ht = lerp(a.ht, b.ht, k), state = a.state, cd = lerp(a.cd, b.cd, k), tagIt = a.tagIt, tagT = lerp(a.tagT, b.tagT, k), windF = a.windF }
+	local k = (b.rt > a.rt) and math.clamp((rt - a.rt) / (b.rt - a.rt), 0, 1) or 0
+	local W = {
+		t = lerp(a.t, b.t, k),
+		mt = lerp(a.mt, b.mt, k),
+		ht = lerp(a.ht, b.ht, k),
+		state = a.state,
+		cd = lerp(a.cd, b.cd, k),
+		tagIt = a.tagIt,
+		tagT = lerp(a.tagT, b.tagT, k),
+		windF = a.windF,
+	}
+	W.mode, W.ts, W.grav, W.bossLevel, W.winTarget = a.mode, a.ts, a.grav, a.bossLevel, a.winTarget
+	if a.boss then
+		local B = table.clone(a.boss)
+		local q = b.boss
+		if q then
+			B.x, B.y = lerp(a.boss.x, q.x, k), lerp(a.boss.y, q.y, k)
+			B.rot = lerpAng(a.boss.rot, q.rot, k)
+			B.hp = lerp(a.boss.hp, q.hp, k)
+		end
+		W.boss = B
+	end
 	local bp = byId(b.players, "idx")
 	W.players = {}
 	for _, p in a.players do
@@ -11931,6 +14026,7 @@ end
 ---------------------------------------------------------------- effects from server events
 local function flashMuzzle(x, y, a, w)
 	Fx.part(x, y, 0, 0, 0.06, 18, "#fff3b0", { kind = "nball", grow = -100 })
+	Fx.light(x, y, 14, "#ffd27a", 0.07, 4)
 	Fx.sparks(x, y, a, 0.4, 4, "#ffd27a", 200, 600, 0.12)
 	local big = w and (w.snd or 1) >= 1.4
 	Fx.snd(big and "shotBig" or "shot", rand(0.9, 1.1))
@@ -11944,6 +14040,7 @@ local function corpseFrom(idx, kx, ky, flags)
 	local r = rosterBy[idx]
 	local rag = Ragdoll.new(s, kx, ky, flags)
 	local v = Fighters.new(corpseFolder, r and lookOf(r) or {})
+	v:setOutline(true)
 	local old = views[idx]
 	if old then
 		for _, w in old.wounds do
@@ -11951,11 +14048,25 @@ local function corpseFrom(idx, kx, ky, flags)
 		end
 		old:clearWounds()
 	end
-	local c = { rag = rag, view = v, idx = idx, col = s.color, t = 0, pooled = false, face = s.face, burnt = bit32.band(flags, 2) ~= 0, frozen = bit32.band(flags, 4) ~= 0 }
+	local c = {
+		rag = rag,
+		view = v,
+		idx = idx,
+		col = s.color,
+		t = 0,
+		pooled = false,
+		face = s.face,
+		burnt = bit32.band(flags, 2) ~= 0,
+		frozen = bit32.band(flags, 4) ~= 0,
+	}
 	table.insert(corpses, c)
 	if #corpses > 14 then
 		local o = table.remove(corpses, 1)
 		o.view:destroy()
+	end
+	-- keep within Roblox's outline budget: only the newest corpses get one
+	for i = 1, #corpses - 10 do
+		corpses[i].view:setOutline(false)
 	end
 	return c
 end
@@ -12033,6 +14144,9 @@ E.muzzle = function(idx, mx, my, a, snd, bullet)
 	flashMuzzle(mx, my, a, s and s.weapon)
 end
 E.punch = function(hx, hy, a, heavy)
+	if heavy == 1 then
+		Fx.light(hx, hy, 10, "#ffffff", 0.08, 3)
+	end
 	Fx.ring(hx, hy, heavy == 1 and 46 or 28, "#ffffff", 0.18, heavy == 1 and 6 or 4)
 	Fx.sparks(hx, hy, a, 0.7, heavy == 1 and 10 or 5, "#ffffff", 200, 700, 0.15)
 	Fx.snd("punch", heavy == 1 and 0.8 or 1.1)
@@ -12070,7 +14184,22 @@ E.hit = function(idx, dmg, kx, ky, hx, hy, kind, ang)
 		v.flash = 0.08
 	end
 end
-E.impact = function(idx, kind) end
+E.impact = function(idx, kind)
+	if kind == 3 then
+		Hud.flash(Color3.new(1, 1, 1), 0.6)
+	elseif kind == 2 then
+		Hud.flash(Color3.fromRGB(255, 230, 200), 0.3)
+	end
+end
+E.flash = function(col, a)
+	Hud.flash(Gfx.col(col), a)
+end
+E.match = function(idx, name, col)
+	if MainMenu.inFight then
+		MainMenu.matchOver(name, col, idx == myIdx and myIdx > 0)
+		Fx.snd("win", 0.8)
+	end
+end
 E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy)
 	local s = (idx == myIdx and me) or sims[idx]
 	if s then
@@ -12127,6 +14256,7 @@ E.finisher = function(victimIdx, killerIdx, finIdx)
 	end
 end
 E.killcam = function(x, y)
+	Hud.flash(Color3.new(1, 1, 1), 0.22)
 	View.cam.focus = { x = x, y = y }
 	View.cam.focusT = 1.2
 end
@@ -12214,6 +14344,17 @@ RosterR.OnClientEvent:Connect(function(list)
 			sims[idx] = nil
 		end
 	end
+	local inFight = myIdx > 0
+	MainMenu.setInFight(inFight)
+	Hud.setMenuMode(not inFight)
+	View.menuMode = not inFight
+	if not inFight and me then
+		me.alive = false
+		meState.alive = false
+	end
+end)
+RoomR.OnClientEvent:Connect(function(st)
+	MainMenu.setRoom(st)
 end)
 
 local function applySettings(st)
@@ -12257,6 +14398,34 @@ end
 Hud.onButton = function(name)
 	Menu.toggle(name)
 end
+MainMenu.invoke = function(what, a, b)
+	local ok, res, err = pcall(function()
+		return ReqR:InvokeServer(what, a, b)
+	end)
+	if not ok then
+		return false, "Try again in a moment"
+	end
+	if res then
+		return true, err
+	end
+	return false, err
+end
+MainMenu.toast = function(text)
+	Hud.toast(text, Color3.fromRGB(255, 200, 140))
+end
+MainMenu.openTab = function(tab)
+	Menu.show(tab)
+end
+MainMenu.sfx = function(name)
+	Fx.snd(name)
+end
+Hud.setMenuMode(true)
+View.menuMode = true
+task.defer(function()
+	pcall(function()
+		ReqR:InvokeServer("room")
+	end)
+end)
 
 task.spawn(function()
 	while true do
@@ -12379,7 +14548,16 @@ local function drawFighter(idx, s, v, t, dt)
 		local w = v.wounds[math.random(1, #v.wounds)]
 		local bn = Core.BONES[w.bone]
 		local A, B = s.joints[bn[1] + 1], s.joints[bn[2] + 1]
-		Fx.part(A.x + (B.x - A.x) * w.t, A.y + (B.y - A.y) * w.t, s.vx * 0.2, 20, 1, 2.5, Gfx.darken(s.color, 0.25), { kind = "ball", g = 1500, blood = Gfx.darken(s.color, 0.25) })
+		Fx.part(
+			A.x + (B.x - A.x) * w.t,
+			A.y + (B.y - A.y) * w.t,
+			s.vx * 0.2,
+			20,
+			1,
+			2.5,
+			Gfx.darken(s.color, 0.25),
+			{ kind = "ball", g = 1500, blood = Gfx.darken(s.color, 0.25) }
+		)
 	end
 	-- a beam weapon draws its ray straight out of the muzzle
 	if s.beamOn and s.weapon then
@@ -12403,7 +14581,13 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		local t = W.t
 		G.t = t
 		G.state = W.state
+		G.mode = W.mode
+		MainMenu.setMode(W.mode)
 		local m = G.map
+		if m._g0 == nil then
+			m._g0 = m.grav
+		end
+		m.grav = m._g0 * (W.mode == "sandbox" and (W.grav or 1) or 1)
 		-- hazards keep running here between snapshots, kept in step with the server clock
 		m.windF = W.windF
 		m.t = W.mt - dt
@@ -12437,12 +14621,12 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		live = W.players
 		local plist = {}
 		local inp = Input.read(me, View.worldToScreen, me and me.weapon ~= nil)
-		if Menu.open then
+		if Menu.open or MainMenu.blocking() then
 			inp = Player.emptyIn()
 		end
 		for idx, p in W.players do
 			if idx == myIdx then
-				predictMe(p, dt, inp)
+				predictMe(p, dt * (W.mode == "sandbox" and (W.ts or 1) or 1), inp)
 				sims[idx] = me
 				if me.alive then
 					table.insert(plist, me)
@@ -12473,8 +14657,28 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			end
 			InR:FireServer(Net.encodeInput(inp, me and me.alive and me or nil, seq))
 		end
+		-- the Warden
+		local B = W.boss
+		local camList = plist
+		if B then
+			local tx, ty = nil, nil
+			local best = 1e9
+			for _, q in plist do
+				local d = hypot(q.x - B.x, q.y - B.y)
+				if d < best then
+					best, tx, ty = d, q.x, q.y - 50
+				end
+			end
+			Items.bossCol = BossView.draw(B, tx, ty, t)
+			camList = table.clone(plist)
+			table.insert(camList, { x = B.x, y = B.y + 60 })
+			Hud.boss(B, Items.bossCol, dt)
+		else
+			BossView.draw(nil)
+			Hud.boss(nil)
+		end
 		-- draw
-		View.updateCamera(dt, plist)
+		View.updateCamera(dt, camList)
 		View.update(dt)
 		dripT -= dt
 		for idx, s in sims do
@@ -12494,7 +14698,10 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			for k = 1, 11 do
 				J[k] = c.rag.pts[k]
 			end
-			c.view:draw(J, { face = c.face, t = t, z = -0.05, tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil) })
+			c.view:draw(
+				J,
+				{ face = c.face, t = t, z = -0.05, tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil) }
+			)
 			if not c.pooled and c.t > 0.8 and c.rag.asleep ~= false then
 				local hip = c.rag.pts[3]
 				local s = World.solidAt(hip.x, hip.y + 14, true)
@@ -12518,7 +14725,8 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		end
 		lastCount = cdN
 		lastState = W.state
-		local wepName = me and me.alive and me.weapon and (me.weapon.name .. (me.weapon.kind ~= "melee" and (" · " .. math.max(0, math.floor(me.ammo))) or "")) or nil
+		local wepName = me and me.alive and me.weapon and (me.weapon.name .. (me.weapon.kind ~= "melee" and (" · " .. math.max(0, math.floor(me.ammo))) or ""))
+			or nil
 		Hud.updateCards(roster, live, myIdx, wepName)
 		if W.tagIt > 0 and rosterBy[W.tagIt] then
 			Hud.tag(W.tagT, rosterBy[W.tagIt].name)
@@ -12526,12 +14734,12 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			Hud.tag(nil)
 		end
 		local r = rosterBy[myIdx]
-		if myIdx == 0 and #roster > 0 then
-			Hud.waiting("The arena is full. You'll get a seat when one opens.")
+		if myIdx == 0 then
+			Hud.waiting(nil)
 		elseif r and r.waiting then
 			Hud.waiting("You'll jump in next round!")
 		elseif me and not me.alive and W.state == "play" then
-			Hud.waiting("Knocked out. Next round soon...")
+			Hud.waiting(W.mode == "sandbox" and "Respawning..." or "Knocked out. Next round soon...")
 		else
 			Hud.waiting(nil)
 		end
@@ -12539,12 +14747,1109 @@ RunService.RenderStepped:Connect(function(dtRaw)
 	Fighters.flush()
 	Menu.drawPreview(dt)
 	Hud.update(dt)
+	MainMenu.update(dt)
+	if Input.touchFrame then
+		Input.touchFrame.Visible = not MainMenu.blocking() and not Menu.open
+	end
+	MainMenu.setChallengeDot(Hud.dailyDot == true)
 	lastT = os.clock()
 end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="43">
+          <Properties>
+            <string name="Name">MainMenu</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Main menu (over the live fight), online rooms, join by code, weapons and stages lists, controls,
+-- host settings, the pause menu, the match winner screen and the sandbox toolbar.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Core = require(RS.Shared.Sim.Core)
+local World = require(RS.Shared.Sim.World)
+
+local MM = {}
+MM.inFight = false
+MM.room = { room = false, code = "", mode = "mix", online = 0, wOff = {}, mOff = {} }
+MM.mode = "versus" -- the mode the fight is in right now (from snapshots)
+MM.paused = false
+MM.invoke = function(...)
+	return false
+end -- set by Main: calls the server, returns ok, result
+MM.openTab = function(_tab) end -- set by Main: opens the shop / locker window
+MM.sfx = function(_name) end
+
+local LP = Players.LocalPlayer
+local FONT = Enum.Font.GothamBlack
+local FONT2 = Enum.Font.GothamBold
+local WHITE = Color3.new(1, 1, 1)
+local GOLD = Color3.fromRGB(255, 210, 58)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "RagdollRumbleMain"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 5
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = LP:WaitForChild("PlayerGui")
+MM.gui = gui
+
+---------------------------------------------------------------- little builders
+local function corner(o, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 6)
+	c.Parent = o
+end
+local function stroke(o, col, th, tr)
+	local s = Instance.new("UIStroke")
+	s.Color = col or WHITE
+	s.Thickness = th or 2
+	s.Transparency = tr or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = o
+	return s
+end
+local function grad(o, a, b, rot)
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(a, b)
+	g.Rotation = rot or 90
+	g.Parent = o
+	return g
+end
+local function label(parent, text, size, col, props)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Font = FONT
+	t.Text = text or ""
+	t.TextSize = size or 18
+	t.TextColor3 = col or WHITE
+	for k, v in props or {} do
+		t[k] = v
+	end
+	t.Parent = parent
+	return t
+end
+local function frame(parent, props)
+	local f = Instance.new("Frame")
+	f.BorderSizePixel = 0
+	for k, v in props or {} do
+		f[k] = v
+	end
+	f.Parent = parent
+	return f
+end
+local function list(parent, pad, dir, align)
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, pad or 8)
+	l.FillDirection = dir or Enum.FillDirection.Vertical
+	l.HorizontalAlignment = align or Enum.HorizontalAlignment.Center
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Parent = parent
+	return l
+end
+
+local STYLES = {
+	plain = { Color3.fromRGB(70, 70, 96), Color3.fromRGB(34, 34, 52), Color3.fromRGB(120, 120, 160) },
+	primary = { Color3.fromRGB(255, 106, 60), Color3.fromRGB(194, 29, 29), Color3.fromRGB(255, 177, 153) },
+	quick = { Color3.fromRGB(63, 208, 122), Color3.fromRGB(23, 138, 69), Color3.fromRGB(168, 255, 200) },
+	blue = { Color3.fromRGB(70, 150, 255), Color3.fromRGB(30, 80, 200), Color3.fromRGB(170, 210, 255) },
+	gold = { Color3.fromRGB(255, 224, 102), Color3.fromRGB(255, 138, 30), Color3.fromRGB(255, 255, 255) },
+	red = { Color3.fromRGB(230, 70, 80), Color3.fromRGB(140, 20, 30), Color3.fromRGB(255, 160, 160) },
+	off = { Color3.fromRGB(46, 46, 58), Color3.fromRGB(26, 26, 34), Color3.fromRGB(70, 70, 86) },
+}
+local function button(parent, text, style, size, props, onClick)
+	local st = STYLES[style or "plain"]
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = false
+	b.Text = text
+	b.Font = FONT
+	b.TextSize = 18
+	b.TextColor3 = WHITE
+	b.BackgroundColor3 = WHITE
+	b.Size = size or UDim2.fromOffset(260, 46)
+	b.TextStrokeTransparency = 0.6
+	corner(b, 6)
+	local g = grad(b, st[1], st[2], 90)
+	local s = stroke(b, st[3], 2, 0.2)
+	local sc = Instance.new("UIScale")
+	sc.Parent = b
+	for k, v in props or {} do
+		b[k] = v
+	end
+	b.MouseEnter:Connect(function()
+		TweenService:Create(sc, TweenInfo.new(0.1), { Scale = 1.05 }):Play()
+		g.Color = ColorSequence.new(STYLES.gold[1], STYLES.gold[2])
+		b.TextColor3 = Color3.fromRGB(20, 8, 0)
+		s.Color = WHITE
+	end)
+	b.MouseLeave:Connect(function()
+		TweenService:Create(sc, TweenInfo.new(0.1), { Scale = 1 }):Play()
+		local cur = STYLES[b:GetAttribute("style") or style or "plain"]
+		g.Color = ColorSequence.new(cur[1], cur[2])
+		b.TextColor3 = WHITE
+		s.Color = cur[3]
+	end)
+	b:SetAttribute("style", style or "plain")
+	b.Activated:Connect(function()
+		MM.sfx("button")
+		if onClick then
+			onClick(b)
+		end
+	end)
+	b.Parent = parent
+	return b
+end
+local function restyle(b, style)
+	b:SetAttribute("style", style)
+	local st = STYLES[style]
+	local g = b:FindFirstChildOfClass("UIGradient")
+	local s = b:FindFirstChildOfClass("UIStroke")
+	if g then
+		g.Color = ColorSequence.new(st[1], st[2])
+	end
+	if s then
+		s.Color = st[3]
+	end
+end
+
+local function toast(text)
+	if MM.toast then
+		MM.toast(text)
+	end
+end
+
+-- call the server without freezing the UI
+local function ask(what, a, b, cb)
+	task.spawn(function()
+		local ok, res = MM.invoke(what, a, b)
+		if cb then
+			cb(ok, res)
+		elseif not ok and type(res) == "string" then
+			toast(res)
+		end
+	end)
+end
+MM.ask = ask
+
+local function isHost()
+	return MM.room.room and MM.room.host == LP.UserId
+end
+
+local MODE_NAMES = { mix = "MIXED", versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+
+---------------------------------------------------------------- MAIN SCREEN
+local main = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 6, 14), BackgroundTransparency = 0.25, ZIndex = 1 })
+do
+	local g = Instance.new("UIGradient")
+	g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.55, 0.55), NumberSequenceKeypoint.new(1, 1) })
+	g.Parent = main
+end
+local col =
+	frame(main, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 40, 0.5, 0), Size = UDim2.fromOffset(560, 720) })
+local colScale = Instance.new("UIScale")
+colScale.Parent = col
+list(col, 9)
+
+local logo = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 190), LayoutOrder = 1 })
+local function logoWord(text, y, size, c1, c2, c3, sc)
+	local t = label(logo, text, size, WHITE, { Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, size), Rotation = -3 })
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, WHITE),
+		ColorSequenceKeypoint.new(0.45, c1),
+		ColorSequenceKeypoint.new(0.8, c2),
+		ColorSequenceKeypoint.new(1, c3),
+	})
+	g.Rotation = 90
+	g.Parent = t
+	local s = Instance.new("UIStroke")
+	s.Color = sc
+	s.Thickness = 5
+	s.Parent = t
+	return t
+end
+local l1 = logoWord("RAGDOLL", 6, 84, Color3.fromRGB(255, 226, 122), Color3.fromRGB(255, 138, 46), Color3.fromRGB(255, 61, 61), Color3.fromRGB(26, 5, 5))
+local l2 = logoWord("RUMBLE", 84, 100, Color3.fromRGB(122, 243, 255), Color3.fromRGB(46, 139, 255), Color3.fromRGB(107, 61, 255), Color3.fromRGB(5, 5, 26))
+label(
+	col,
+	"ONLINE STICK BRAWLER · 1–8 PLAYERS",
+	14,
+	Color3.fromRGB(220, 220, 235),
+	{ Size = UDim2.fromOffset(560, 20), LayoutOrder = 2, TextTransparency = 0.2 }
+)
+local onlineL = label(col, "● … ONLINE NOW", 15, Color3.fromRGB(110, 255, 150), { Size = UDim2.fromOffset(560, 20), LayoutOrder = 3 })
+
+-- room badge (when this server is a room)
+local roomBadge = frame(
+	col,
+	{ Size = UDim2.fromOffset(520, 58), LayoutOrder = 4, BackgroundColor3 = Color3.fromRGB(20, 20, 36), BackgroundTransparency = 0.15, Visible = false }
+)
+corner(roomBadge, 8)
+stroke(roomBadge, Color3.fromRGB(255, 210, 58), 2, 0.3)
+local roomCodeL =
+	label(roomBadge, "", 26, GOLD, { Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(240, 30), TextXAlignment = Enum.TextXAlignment.Left })
+local roomInfoL = label(
+	roomBadge,
+	"",
+	13,
+	Color3.fromRGB(210, 210, 225),
+	{ Position = UDim2.fromOffset(14, 34), Size = UDim2.fromOffset(300, 18), TextXAlignment = Enum.TextXAlignment.Left, Font = FONT2 }
+)
+local hostBtn = button(roomBadge, "HOST SETTINGS", "blue", UDim2.fromOffset(150, 34), { Position = UDim2.new(1, -312, 0, 12), TextSize = 14 })
+local leaveRoomBtn = button(roomBadge, "LEAVE ROOM", "red", UDim2.fromOffset(140, 34), { Position = UDim2.new(1, -152, 0, 12), TextSize = 14 })
+
+local btns = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 420), LayoutOrder = 5 })
+list(btns, 10)
+local function row(order, h)
+	local r = frame(btns, { BackgroundTransparency = 1, Size = UDim2.fromOffset(520, h or 46), LayoutOrder = order })
+	list(r, 10, Enum.FillDirection.Horizontal)
+	return r
+end
+
+local soloBtn = button(btns, "SOLO VS BOTS", "primary", UDim2.fromOffset(520, 62), { TextSize = 28, LayoutOrder = 1 })
+local quickBtn = button(btns, "QUICK JOIN", "quick", UDim2.fromOffset(520, 50), { TextSize = 22, LayoutOrder = 2 })
+local r2 = row(3)
+local roomsBtn = button(r2, "ONLINE ROOMS", "plain", UDim2.fromOffset(255, 46))
+local privBtn = button(r2, "PRIVATE ROOM", "plain", UDim2.fromOffset(255, 46))
+local r3 = row(4)
+local codeBtn = button(r3, "JOIN BY CODE", "plain", UDim2.fromOffset(255, 46))
+local sandBtn = button(r3, "SANDBOX", "plain", UDim2.fromOffset(255, 46))
+local r4 = row(5)
+local cageBtn = button(r4, "CAGE FIGHT", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
+local tagBtn = button(r4, "TAG", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
+local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
+local r5 = row(6, 40)
+local lockerBtn = button(r5, "LOCKER", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
+local shopBtn = button(r5, "SHOP", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
+local chalBtn = button(r5, "CHALLENGES", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
+local r6 = row(7, 40)
+local wepBtn = button(r6, "WEAPONS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local stageBtn = button(r6, "STAGES", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local setBtn = button(r6, "SETTINGS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local ctrlBtn = button(r6, "CONTROLS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local chalDot = frame(
+	chalBtn,
+	{ Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -8, 0, -4), BackgroundColor3 = Color3.fromRGB(255, 70, 70), Visible = false, ZIndex = 3 }
+)
+corner(chalDot, 6)
+
+local foot = label(
+	main,
+	"TAB OPENS THE SHOP · P PAUSES · GAMEPADS AND TOUCH SUPPORTED",
+	12,
+	Color3.fromRGB(200, 200, 215),
+	{ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, 0, 0, 16), TextTransparency = 0.35 }
+)
+local _ = foot
+
+---------------------------------------------------------------- PANELS (modal windows over the menu)
+local shade = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, Visible = false, ZIndex = 20 })
+local panel = frame(
+	shade,
+	{
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(0.8, 0, 0.8, 0),
+		BackgroundColor3 = Color3.fromRGB(16, 15, 26),
+		ZIndex = 21,
+	}
+)
+corner(panel, 12)
+stroke(panel, Color3.fromRGB(90, 90, 140), 2)
+do
+	local c = Instance.new("UISizeConstraint")
+	c.MaxSize = Vector2.new(1000, 640)
+	c.Parent = panel
+end
+local pTitle = label(
+	panel,
+	"",
+	28,
+	WHITE,
+	{ Position = UDim2.fromOffset(20, 10), Size = UDim2.new(1, -90, 0, 36), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 }
+)
+local pHint = label(
+	panel,
+	"",
+	14,
+	Color3.fromRGB(190, 190, 210),
+	{
+		Position = UDim2.fromOffset(20, 46),
+		Size = UDim2.new(1, -40, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = FONT2,
+		ZIndex = 22,
+		TextWrapped = true,
+	}
+)
+local pBody = frame(panel, { BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 72), Size = UDim2.new(1, -32, 1, -88), ZIndex = 22 })
+local pClose = button(panel, "✕", "red", UDim2.fromOffset(40, 36), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), ZIndex = 23 })
+local panelKind = nil
+local function closePanel()
+	shade.Visible = false
+	panelKind = nil
+end
+pClose.Activated:Connect(closePanel)
+local function clearBody()
+	for _, c in pBody:GetChildren() do
+		c:Destroy()
+	end
+end
+local function scroller(parent, cellW, cellH)
+	local sf = Instance.new("ScrollingFrame")
+	sf.BackgroundTransparency = 1
+	sf.BorderSizePixel = 0
+	sf.Size = UDim2.fromScale(1, 1)
+	sf.ScrollBarThickness = 8
+	sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	sf.CanvasSize = UDim2.new()
+	sf.ZIndex = 22
+	if cellW then
+		local g = Instance.new("UIGridLayout")
+		g.CellSize = UDim2.fromOffset(cellW, cellH)
+		g.CellPadding = UDim2.fromOffset(8, 8)
+		g.SortOrder = Enum.SortOrder.LayoutOrder
+		g.Parent = sf
+	else
+		local l = list(sf, 8, nil, Enum.HorizontalAlignment.Left)
+		local _ = l
+	end
+	sf.Parent = parent
+	return sf
+end
+local function openPanel(kind, title, hint)
+	panelKind = kind
+	shade.Visible = true
+	pTitle.Text = title
+	pHint.Text = hint or ""
+	clearBody()
+end
+
+local renderPanel -- forward
+
+-------- online rooms
+local function roomsPanel()
+	openPanel("rooms", "ONLINE ROOMS", "Public rooms people are playing in right now. Make your own and anyone can join it from here.")
+	local top = frame(pBody, { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), ZIndex = 22 })
+	list(top, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left)
+	button(top, "CREATE PUBLIC ROOM", "quick", UDim2.fromOffset(240, 40), { TextSize = 16, ZIndex = 23 }, function()
+		closePanel()
+		ask("create", "mix", "pub")
+	end)
+	button(top, "REFRESH", "plain", UDim2.fromOffset(140, 40), { TextSize = 16, ZIndex = 23 }, function()
+		roomsPanel()
+	end)
+	local holder = frame(pBody, { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, 0, 1, -54), ZIndex = 22 })
+	local note = label(holder, "Loading rooms…", 18, Color3.fromRGB(200, 200, 215), { Size = UDim2.new(1, 0, 0, 30), ZIndex = 22 })
+	ask("rooms", nil, nil, function(ok, rooms)
+		if panelKind ~= "rooms" or not holder.Parent then
+			return
+		end
+		if not ok or type(rooms) ~= "table" then
+			note.Text = "Couldn't load rooms right now."
+			return
+		end
+		if #rooms == 0 then
+			note.Text = "No public rooms right now. Make one, or hit QUICK JOIN to fight here."
+			return
+		end
+		note:Destroy()
+		local sf = scroller(holder)
+		for i, r in rooms do
+			local f = frame(sf, { Size = UDim2.new(1, -12, 0, 54), BackgroundColor3 = Color3.fromRGB(30, 30, 46), LayoutOrder = i, ZIndex = 22 })
+			corner(f, 8)
+			label(
+				f,
+				tostring(r.name or "Room"),
+				20,
+				WHITE,
+				{
+					Position = UDim2.fromOffset(14, 4),
+					Size = UDim2.new(0.5, 0, 0, 26),
+					TextXAlignment = Enum.TextXAlignment.Left,
+					ZIndex = 23,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+				}
+			)
+			label(
+				f,
+				tostring(r.mode or "") .. " · CODE " .. tostring(r.code or ""),
+				13,
+				Color3.fromRGB(190, 190, 210),
+				{ Position = UDim2.fromOffset(14, 30), Size = UDim2.new(0.5, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, Font = FONT2, ZIndex = 23 }
+			)
+			label(
+				f,
+				tostring(r.n or 0) .. " / 8",
+				20,
+				GOLD,
+				{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -150, 0.5, 0), Size = UDim2.fromOffset(80, 30), ZIndex = 23 }
+			)
+			button(
+				f,
+				r.here and "YOU'RE HERE" or "JOIN",
+				r.here and "off" or "quick",
+				UDim2.fromOffset(120, 38),
+				{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), TextSize = 15, ZIndex = 23 },
+				function()
+					if r.here then
+						closePanel()
+						ask("play")
+						return
+					end
+					closePanel()
+					ask("join", r.code)
+				end
+			)
+		end
+	end)
+end
+
+-------- join by code
+local function codePanel()
+	openPanel("code", "JOIN BY CODE", "Type the 5-letter room code your friend sees on their screen.")
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.fromOffset(320, 64)
+	box.Position = UDim2.new(0.5, -230, 0, 30)
+	box.BackgroundColor3 = Color3.fromRGB(30, 30, 46)
+	box.TextColor3 = GOLD
+	box.Font = FONT
+	box.TextSize = 40
+	box.PlaceholderText = "ABCDE"
+	box.PlaceholderColor3 = Color3.fromRGB(90, 90, 110)
+	box.Text = ""
+	box.ClearTextOnFocus = false
+	box.ZIndex = 23
+	corner(box, 8)
+	stroke(box, Color3.fromRGB(255, 210, 58), 2, 0.3)
+	box.Parent = pBody
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		local t = string.upper(box.Text):gsub("[^A-Z]", "")
+		t = string.sub(t, 1, 5)
+		if t ~= box.Text then
+			box.Text = t
+		end
+	end)
+	local function go()
+		if #box.Text ~= 5 then
+			toast("Room codes are 5 letters")
+			return
+		end
+		closePanel()
+		ask("join", box.Text)
+	end
+	button(pBody, "JOIN", "quick", UDim2.fromOffset(130, 64), { Position = UDim2.new(0.5, 100, 0, 30), TextSize = 22, ZIndex = 23 }, go)
+	box.FocusLost:Connect(function(enter)
+		if enter then
+			go()
+		end
+	end)
+	task.defer(function()
+		box:CaptureFocus()
+	end)
+end
+
+-------- weapons
+local function weaponsPanel()
+	local host = isHost()
+	openPanel(
+		"weapons",
+		"WEAPONS",
+		host and "Click a weapon to turn it on or off in your room's crates." or "Every weapon that drops in crates. Room hosts can switch weapons on and off."
+	)
+	local off = {}
+	for _, id in MM.room.wOff or {} do
+		off[id] = true
+	end
+	if host then
+		button(pBody, "ALL ON", "plain", UDim2.fromOffset(110, 30), { Position = UDim2.new(1, -112, 0, -40), TextSize = 13, ZIndex = 23 }, function()
+			ask("host", "allWeapons")
+		end)
+	end
+	local sf = scroller(pBody, 172, 74)
+	for i, w in World.WEAPONS do
+		local isOff = off[w.id] == true
+		local b = Instance.new("TextButton")
+		b.AutoButtonColor = host
+		b.Text = ""
+		b.BackgroundColor3 = isOff and Color3.fromRGB(34, 30, 36) or Color3.fromRGB(32, 34, 52)
+		b.LayoutOrder = i
+		b.ZIndex = 22
+		corner(b, 8)
+		stroke(b, isOff and Color3.fromRGB(120, 50, 60) or Color3.fromRGB(80, 90, 130), 2, 0.2)
+		label(
+			b,
+			string.upper(w.name),
+			15,
+			isOff and Color3.fromRGB(130, 120, 130) or WHITE,
+			{
+				Position = UDim2.fromOffset(10, 6),
+				Size = UDim2.new(1, -20, 0, 20),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 23,
+				TextScaled = false,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}
+		)
+		local kind = w.kind == "melee" and "MELEE" or string.upper(w.cat or w.kind or "")
+		label(
+			b,
+			kind .. (w.dmg and (" · DMG " .. math.floor(w.dmg)) or "") .. (w.ammo and w.kind ~= "melee" and (" · " .. w.ammo .. " AMMO") or ""),
+			11,
+			Color3.fromRGB(180, 180, 200),
+			{ Position = UDim2.fromOffset(10, 28), Size = UDim2.new(1, -20, 0, 16), TextXAlignment = Enum.TextXAlignment.Left, Font = FONT2, ZIndex = 23 }
+		)
+		label(
+			b,
+			isOff and "OFF" or "ON",
+			12,
+			isOff and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(110, 255, 150),
+			{ Position = UDim2.fromOffset(10, 48), Size = UDim2.new(1, -20, 0, 16), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 }
+		)
+		b.Activated:Connect(function()
+			if host then
+				ask("host", "weapon", w.id)
+			end
+		end)
+		b.Parent = sf
+	end
+end
+
+-------- stages
+local function stagesPanel()
+	local host = isHost()
+	openPanel(
+		"stages",
+		"STAGES",
+		host and "Click a stage to take it out of (or back into) your room's rotation."
+			or ("All " .. #World.MAPS .. " stages. Room hosts can choose which ones come up.")
+	)
+	local off = {}
+	for _, id in MM.room.mOff or {} do
+		off[id] = true
+	end
+	if host then
+		button(pBody, "ALL ON", "plain", UDim2.fromOffset(110, 30), { Position = UDim2.new(1, -112, 0, -40), TextSize = 13, ZIndex = 23 }, function()
+			ask("host", "allMaps")
+		end)
+	end
+	local sf = scroller(pBody, 220, 70)
+	for i, m in World.MAPS do
+		local isOff = off[m.id] == true
+		local b = Instance.new("TextButton")
+		b.AutoButtonColor = host
+		b.Text = ""
+		b.BackgroundColor3 = isOff and Color3.fromRGB(34, 30, 36) or Color3.fromRGB(32, 34, 52)
+		b.LayoutOrder = i
+		b.ZIndex = 22
+		corner(b, 8)
+		stroke(b, isOff and Color3.fromRGB(120, 50, 60) or Color3.fromRGB(80, 90, 130), 2, 0.2)
+		local tagT = m.boss and "BOSS" or m.tagOnly and "TAG" or m.cage and "CAGE" or m.liminal and "LIMINAL" or ""
+		label(
+			b,
+			string.upper(m.name or m.id),
+			15,
+			isOff and Color3.fromRGB(130, 120, 130) or WHITE,
+			{
+				Position = UDim2.fromOffset(10, 6),
+				Size = UDim2.new(1, -20, 0, 20),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 23,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}
+		)
+		label(
+			b,
+			string.upper(m.gim or ""),
+			11,
+			Color3.fromRGB(180, 180, 200),
+			{
+				Position = UDim2.fromOffset(10, 28),
+				Size = UDim2.new(1, -20, 0, 16),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Font = FONT2,
+				ZIndex = 23,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}
+		)
+		label(
+			b,
+			(isOff and "OFF" or "ON") .. (tagT ~= "" and ("  ·  " .. tagT) or ""),
+			12,
+			isOff and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(110, 255, 150),
+			{ Position = UDim2.fromOffset(10, 46), Size = UDim2.new(1, -20, 0, 16), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 }
+		)
+		b.Activated:Connect(function()
+			if host then
+				ask("host", "map", m.id)
+			end
+		end)
+		b.Parent = sf
+	end
+end
+
+-------- controls
+local CONTROLS = [[KEYBOARD AND MOUSE
+Move: A / D   ·   Jump: W or Space (jump again in the air, grab ledges, wall-jump)
+Punch / shoot: F, C or Left Mouse   ·   Block / parry: G, Shift or Right Mouse
+Kick: X or Middle Mouse   ·   Uppercut: E   ·   Throw weapon: B or T   ·   Drop down: S
+Aim with the mouse while holding a gun.   ·   P: pause   ·   Tab: shop
+
+GAMEPAD
+Left stick move · right stick aim · A jump · X / RT hit · B / LT block · RB kick · LB uppercut · Y throw
+
+TOUCH
+Left thumbstick moves · buttons on the right jump, hit, block, kick and throw. Drag on the right to aim.
+
+HOW TO WIN
+Last one standing takes the round. First to the win target takes the match.
+Knock people off the map, into lava, saws and lasers. Block right as a hit lands to PARRY.
+BOSS FIGHT: everyone teams up against The Warden. Clear a level and it comes back stronger.]]
+local function controlsPanel()
+	openPanel("controls", "CONTROLS", "")
+	local sf = scroller(pBody)
+	label(
+		sf,
+		CONTROLS,
+		16,
+		Color3.fromRGB(220, 220, 235),
+		{
+			Size = UDim2.new(1, -16, 0, 470),
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Font = FONT2,
+			ZIndex = 23,
+		}
+	)
+end
+
+-------- host settings
+local function hostPanel()
+	local R = MM.room
+	if not R.room then
+		openPanel("host", "HOST SETTINGS", "Make a PRIVATE ROOM or a public one from ONLINE ROOMS to get host controls.")
+		return
+	end
+	local host = isHost()
+	openPanel(
+		"host",
+		"ROOM " .. R.code,
+		host and "You're the host. Changes apply straight away." or ("Host: " .. tostring(R.hostName) .. ". Only the host can change these.")
+	)
+	local sf = scroller(pBody)
+	local order = 0
+	local function line(name, h)
+		order += 1
+		local f = frame(sf, { BackgroundTransparency = 1, Size = UDim2.new(1, -16, 0, h or 44), LayoutOrder = order, ZIndex = 22 })
+		label(f, name, 17, WHITE, { Size = UDim2.fromOffset(170, h or 44), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 })
+		local inner = frame(f, { BackgroundTransparency = 1, Position = UDim2.fromOffset(180, 0), Size = UDim2.new(1, -180, 1, 0), ZIndex = 22 })
+		list(inner, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left)
+		return inner
+	end
+	local function opt(parent, text, on, w, onClick)
+		return button(parent, text, on and "blue" or "plain", UDim2.fromOffset(w or 120, 38), { TextSize = 14, ZIndex = 23, AutoButtonColor = host }, function()
+			if host then
+				onClick()
+			else
+				toast("Only the host can change that")
+			end
+		end)
+	end
+	local m = line("MODE")
+	for _, k in { "mix", "versus", "cage", "tag", "boss", "sandbox" } do
+		opt(m, MODE_NAMES[k], R.mode == k, 112, function()
+			ask("host", "mode", k)
+		end)
+	end
+	local p = line("VISIBILITY")
+	opt(p, "PUBLIC", R.pub, 120, function()
+		ask("host", "pub", true)
+	end)
+	opt(p, "PRIVATE", not R.pub, 120, function()
+		ask("host", "pub", false)
+	end)
+	label(p, "Code: " .. R.code, 18, GOLD, { Size = UDim2.fromOffset(200, 38), ZIndex = 23 })
+	local b = line("BOTS")
+	opt(b, "−", false, 50, function()
+		ask("host", "bots", math.max(0, (R.bots or 3) - 1))
+	end)
+	label(b, tostring(R.bots or 3), 22, WHITE, { Size = UDim2.fromOffset(40, 38), ZIndex = 23 })
+	opt(b, "+", false, 50, function()
+		ask("host", "bots", math.min(7, (R.bots or 3) + 1))
+	end)
+	opt(b, "BOT LEVEL: " .. ({ "EASY", "NORMAL", "HARD", "BRUTAL" })[(R.cpu or 1) + 1], false, 200, function()
+		ask("host", "cpu")
+	end)
+	local h = line("FIGHT")
+	opt(h, "HEALTH " .. tostring(R.hp or 100), false, 150, function()
+		ask("host", "hp")
+	end)
+	opt(h, (R.win or 0) > 0 and ("FIRST TO " .. R.win) or "ENDLESS", false, 150, function()
+		ask("host", "win")
+	end)
+	opt(h, "CRATES ×" .. tostring(R.crate or 1), false, 130, function()
+		ask("host", "crate")
+	end)
+	local s = line("ROUND")
+	opt(s, "SKIP STAGE", false, 150, function()
+		ask("host", "skip")
+	end)
+	opt(s, "WEAPONS…", false, 140, function()
+		weaponsPanel()
+	end)
+	opt(s, "STAGES…", false, 140, function()
+		stagesPanel()
+	end)
+end
+
+renderPanel = function()
+	if panelKind == "weapons" then
+		weaponsPanel()
+	elseif panelKind == "stages" then
+		stagesPanel()
+	elseif panelKind == "host" then
+		hostPanel()
+	end
+end
+
+---------------------------------------------------------------- main buttons
+local function modeButton(mode)
+	if isHost() then
+		ask("host", "mode", mode, function(ok, res)
+			if ok then
+				ask("play")
+			elseif type(res) == "string" then
+				toast(res)
+			end
+		end)
+	else
+		ask("create", mode, "solo")
+	end
+end
+soloBtn.Activated:Connect(function()
+	if MM.room.room and MM.room.code == "SOLO" then
+		ask("play")
+	else
+		ask("create", "mix", "solo")
+	end
+end)
+quickBtn.Activated:Connect(function()
+	ask("play")
+end)
+roomsBtn.Activated:Connect(roomsPanel)
+privBtn.Activated:Connect(function()
+	ask("create", "mix", "priv")
+end)
+codeBtn.Activated:Connect(codePanel)
+sandBtn.Activated:Connect(function()
+	modeButton("sandbox")
+end)
+cageBtn.Activated:Connect(function()
+	modeButton("cage")
+end)
+tagBtn.Activated:Connect(function()
+	modeButton("tag")
+end)
+bossBtn.Activated:Connect(function()
+	modeButton("boss")
+end)
+lockerBtn.Activated:Connect(function()
+	MM.openTab("hat")
+end)
+shopBtn.Activated:Connect(function()
+	MM.openTab("robux")
+end)
+chalBtn.Activated:Connect(function()
+	MM.openTab("daily")
+end)
+setBtn.Activated:Connect(function()
+	MM.openTab("settings")
+end)
+ctrlBtn.Activated:Connect(controlsPanel)
+wepBtn.Activated:Connect(weaponsPanel)
+stageBtn.Activated:Connect(stagesPanel)
+hostBtn.Activated:Connect(hostPanel)
+leaveRoomBtn.Activated:Connect(function()
+	ask("leaveRoom")
+end)
+
+---------------------------------------------------------------- PAUSE MENU (in a fight)
+local pauseF = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, Visible = false, ZIndex = 15 })
+local pauseCol = frame(
+	pauseF,
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 520), ZIndex = 15 }
+)
+list(pauseCol, 10)
+label(pauseCol, "PAUSED", 54, WHITE, { Size = UDim2.fromOffset(360, 64), LayoutOrder = 0, ZIndex = 16 })
+local pauseInfo = label(pauseCol, "", 15, GOLD, { Size = UDim2.fromOffset(360, 20), LayoutOrder = 1, ZIndex = 16 })
+label(
+	pauseCol,
+	"(the fight keeps going online)",
+	12,
+	Color3.fromRGB(190, 190, 205),
+	{ Size = UDim2.fromOffset(360, 16), LayoutOrder = 2, ZIndex = 16, Font = FONT2 }
+)
+local function pbtn(text, style, order, fn)
+	return button(pauseCol, text, style, UDim2.fromOffset(320, 46), { LayoutOrder = order, ZIndex = 16 }, fn)
+end
+local function setPaused(on)
+	MM.paused = on and MM.inFight
+	pauseF.Visible = MM.paused
+end
+MM.setPaused = setPaused
+pbtn("RESUME", "quick", 3, function()
+	setPaused(false)
+end)
+local pSkip = pbtn("SKIP STAGE", "plain", 4, function()
+	ask("host", "skip")
+	setPaused(false)
+end)
+local pHost = pbtn("HOST SETTINGS", "blue", 5, function()
+	hostPanel()
+end)
+pbtn("SETTINGS", "plain", 6, function()
+	MM.openTab("settings")
+end)
+pbtn("CONTROLS", "plain", 7, function()
+	controlsPanel()
+end)
+pbtn("QUIT TO MENU", "red", 8, function()
+	setPaused(false)
+	ask("leave")
+end)
+local pLeave = pbtn("LEAVE ROOM", "red", 9, function()
+	setPaused(false)
+	ask("leaveRoom")
+end)
+
+local pauseBtn = button(
+	gui,
+	"❚❚",
+	"plain",
+	UDim2.fromOffset(44, 38),
+	{ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 52), TextSize = 16, Visible = false, ZIndex = 4 },
+	function()
+		setPaused(not MM.paused)
+	end
+)
+
+---------------------------------------------------------------- MATCH WINNER SCREEN
+local winF = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35, Visible = false, ZIndex = 30 })
+local winTop = label(
+	winF,
+	"MATCH OVER",
+	22,
+	Color3.fromRGB(220, 220, 235),
+	{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.new(1, 0, 0, 30), ZIndex = 31 }
+)
+local winName =
+	label(winF, "", 84, WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.new(1, 0, 0, 100), ZIndex = 31 })
+stroke(winName, Color3.new(0, 0, 0), 4).ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+local winSub = label(
+	winF,
+	"WINS THE MATCH",
+	30,
+	GOLD,
+	{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.49), Size = UDim2.new(1, 0, 0, 40), ZIndex = 31 }
+)
+local winBtns = frame(
+	winF,
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.58), Size = UDim2.fromOffset(560, 56), ZIndex = 31 }
+)
+list(winBtns, 16, Enum.FillDirection.Horizontal)
+local winT = 0
+button(winBtns, "REMATCH", "quick", UDim2.fromOffset(250, 54), { TextSize = 22, ZIndex = 32 }, function()
+	winF.Visible = false
+	if not MM.inFight then
+		ask("play")
+	end
+end)
+button(winBtns, "MENU", "plain", UDim2.fromOffset(250, 54), { TextSize = 22, ZIndex = 32 }, function()
+	winF.Visible = false
+	if MM.inFight then
+		ask("leave")
+	end
+end)
+function MM.matchOver(name, colHex, isMe)
+	winName.Text = isMe and "YOU" or name
+	winName.TextColor3 = Core.hex(colHex or "#ffffff")
+	winSub.Text = isMe and "WIN THE MATCH!" or "WINS THE MATCH"
+	winTop.Text = "MATCH OVER · FIRST TO " .. tostring(MM.room.win or "")
+	winF.Visible = true
+	winT = 7
+end
+
+---------------------------------------------------------------- SANDBOX TOOLBAR
+local sbx = frame(
+	gui,
+	{
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -12),
+		Size = UDim2.fromOffset(980, 46),
+		BackgroundColor3 = Color3.fromRGB(14, 14, 24),
+		BackgroundTransparency = 0.2,
+		Visible = false,
+		ZIndex = 4,
+	}
+)
+corner(sbx, 10)
+do
+	local l = list(sbx, 6, Enum.FillDirection.Horizontal)
+	l.VerticalAlignment = Enum.VerticalAlignment.Center
+	local sc = Instance.new("UISizeConstraint")
+	sc.MaxSize = Vector2.new(980, 46)
+	sc.Parent = sbx
+end
+local sbxW = 1
+local SBX_LIST = {}
+for _, w in World.WEAPONS do
+	table.insert(SBX_LIST, w)
+end
+local function sb(text, w, fn)
+	return button(sbx, text, "plain", UDim2.fromOffset(w, 36), { TextSize = 12, ZIndex = 5 }, fn)
+end
+sb("RESPAWN DUMMIES", 140, function()
+	ask("sbx", "respawn")
+end)
+sb("+ DUMMY", 76, function()
+	ask("sbx", "add")
+end)
+sb("− DUMMY", 76, function()
+	ask("sbx", "remove")
+end)
+local sbTime = sb("TIME 1×", 84, function()
+	ask("sbx", "time")
+end)
+local sbGrav = sb("GRAVITY 1×", 100, function()
+	ask("sbx", "grav")
+end)
+local sbWName
+sb("◀", 30, function()
+	sbxW = (sbxW - 2) % #SBX_LIST + 1
+	sbWName.Text = string.upper(SBX_LIST[sbxW].name)
+end)
+sbWName = label(sbx, string.upper(SBX_LIST[1].name), 13, GOLD, { Size = UDim2.fromOffset(120, 36), ZIndex = 5, TextTruncate = Enum.TextTruncate.AtEnd })
+sb("▶", 30, function()
+	sbxW = sbxW % #SBX_LIST + 1
+	sbWName.Text = string.upper(SBX_LIST[sbxW].name)
+end)
+sb("SPAWN", 64, function()
+	ask("sbx", "give", SBX_LIST[sbxW].id)
+end)
+sb("CRATE", 64, function()
+	ask("sbx", "crate", SBX_LIST[sbxW].id)
+end)
+sb("NEXT STAGE", 96, function()
+	ask("sbx", "stage")
+end)
+
+---------------------------------------------------------------- state from the server / main script
+local function refresh()
+	local R = MM.room
+	main.Visible = not MM.inFight
+	pauseBtn.Visible = MM.inFight
+	if not MM.inFight then
+		setPaused(false)
+	end
+	onlineL.Text = "● " .. tostring(R.online or 0) .. " ONLINE NOW"
+	roomBadge.Visible = R.room == true
+	if R.room then
+		roomCodeL.Text = R.code == "SOLO" and "SOLO MATCH" or ("ROOM " .. R.code)
+		roomInfoL.Text = (R.pub and "PUBLIC" or "PRIVATE")
+			.. " · "
+			.. (MODE_NAMES[R.mode] or "MIXED")
+			.. " · HOST "
+			.. string.upper(tostring(R.hostName or ""))
+		quickBtn.Text = "JUMP IN"
+	else
+		quickBtn.Text = "QUICK JOIN"
+	end
+	pSkip.Visible = isHost()
+	pHost.Visible = R.room == true
+	pLeave.Visible = R.room == true
+	pauseInfo.Text = R.room and ((R.code == "SOLO" and "SOLO MATCH" or ("ROOM " .. R.code)) .. " · " .. (MODE_NAMES[R.mode] or "")) or "PUBLIC ARENA"
+	sbx.Visible = MM.inFight and MM.mode == "sandbox"
+	sbTime.Text = "TIME " .. tostring(R.ts or 1) .. "×"
+	sbGrav.Text = "GRAVITY " .. tostring(R.grav or 1) .. "×"
+	restyle(sbTime, (R.ts or 1) ~= 1 and "gold" or "plain")
+	restyle(sbGrav, (R.grav or 1) ~= 1 and "gold" or "plain")
+	if shade.Visible and (panelKind == "weapons" or panelKind == "stages" or panelKind == "host") then
+		renderPanel()
+	end
+end
+MM.refresh = refresh
+
+function MM.setRoom(st)
+	MM.room = st
+	refresh()
+end
+
+function MM.setInFight(on)
+	if on ~= MM.inFight then
+		MM.inFight = on
+		refresh()
+	end
+end
+
+function MM.setMode(mode)
+	if mode ~= MM.mode then
+		MM.mode = mode
+		refresh()
+	end
+end
+
+function MM.setChallengeDot(on)
+	chalDot.Visible = on
+end
+
+-- true while the menu covers the screen (inputs go to buttons, not the fighter)
+function MM.blocking()
+	return not MM.inFight or MM.paused or shade.Visible or winF.Visible
+end
+
+function MM.update(dt)
+	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	colScale.Scale = math.clamp(vp.Y / 800, 0.55, 1.15)
+	local t = os.clock()
+	l1.Rotation = -3 + math.sin(t * 1.3) * 0.6
+	l2.Rotation = -3 + math.sin(t * 1.3 + 0.8) * 0.6
+	if winF.Visible then
+		winT -= dt
+		if winT <= 0 then
+			winF.Visible = false
+		end
+	end
+end
+
+UIS.InputBegan:Connect(function(io, gp)
+	if gp then
+		return
+	end
+	if io.KeyCode == Enum.KeyCode.P or io.KeyCode == Enum.KeyCode.ButtonStart then
+		if shade.Visible then
+			closePanel()
+		elseif MM.inFight then
+			setPaused(not MM.paused)
+		end
+	elseif io.KeyCode == Enum.KeyCode.Return and not MM.inFight and not shade.Visible then
+		soloBtn:SetAttribute("_", 1)
+		if MM.room.room then
+			ask("play")
+		else
+			ask("create", "mix", "solo")
+		end
+	end
+end)
+
+refresh()
+return MM
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12586,7 +15891,14 @@ rs.Parent = root
 local sizeC = Instance.new("UISizeConstraint")
 sizeC.MaxSize = Vector2.new(1100, 640)
 sizeC.Parent = root
-root.Parent = Hud.gui
+local menuGui = Instance.new("ScreenGui")
+menuGui.Name = "RagdollRumbleShop"
+menuGui.ResetOnSpawn = false
+menuGui.IgnoreGuiInset = true
+menuGui.DisplayOrder = 20
+menuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+menuGui.Parent = Hud.gui.Parent
+root.Parent = menuGui
 
 local function button(parent, text, col, props)
 	local b = Instance.new("TextButton")
@@ -12605,8 +15917,19 @@ local function button(parent, text, col, props)
 end
 
 local title = label(root, "SHOP", 26, nil, { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(300, 34), TextXAlignment = Enum.TextXAlignment.Left })
-local coinsL = label(root, "", 22, GOLD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, 10), Size = UDim2.fromOffset(200, 30), TextXAlignment = Enum.TextXAlignment.Right })
-local close = button(root, "✕", Color3.fromRGB(200, 60, 70), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(36, 32), TextSize = 18 })
+local coinsL = label(
+	root,
+	"",
+	22,
+	GOLD,
+	{ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, 10), Size = UDim2.fromOffset(200, 30), TextXAlignment = Enum.TextXAlignment.Right }
+)
+local close = button(
+	root,
+	"✕",
+	Color3.fromRGB(200, 60, 70),
+	{ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(36, 32), TextSize = 18 }
+)
 close.Activated:Connect(function()
 	Menu.hide()
 end)
@@ -12800,7 +16123,11 @@ local function shopGrid(kind)
 		sw.BackgroundColor3 = Core.hex(c)
 		if it.anim then
 			local gr = Instance.new("UIGradient")
-			gr.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Core.hex(c)), ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Core.hex(it.glow or c)) })
+			gr.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Core.hex(c)),
+				ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(1, Core.hex(it.glow or c)),
+			})
 			gr.Rotation = 45
 			gr.Parent = sw
 		end
@@ -12824,7 +16151,13 @@ local function shopGrid(kind)
 		else
 			status = "🪙 " .. it.p
 		end
-		label(b, status, 12, (owned or equipped) and Color3.fromRGB(150, 255, 150) or GOLD, { Position = UDim2.fromOffset(4, 66), Size = UDim2.new(1, -8, 0, 18) })
+		label(
+			b,
+			status,
+			12,
+			(owned or equipped) and Color3.fromRGB(150, 255, 150) or GOLD,
+			{ Position = UDim2.fromOffset(4, 66), Size = UDim2.new(1, -8, 0, 18) }
+		)
 		b.MouseEnter:Connect(function()
 			pv.tryKind, pv.tryIdx = kind, i
 			previewName.Text = it.n
@@ -12881,8 +16214,27 @@ local function robuxTab()
 		st.Thickness = 2
 		st.Parent = f
 		label(f, name, 20, col, { Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 26), TextXAlignment = Enum.TextXAlignment.Left })
-		label(f, desc, 13, Color3.fromRGB(210, 210, 225), { Position = UDim2.fromOffset(10, 34), Size = UDim2.new(1, -20, 0, 66), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.GothamMedium, TextStrokeTransparency = 1 })
-		local b = button(f, owned and "OWNED ✓" or ("  " .. robux .. " Robux"), owned and Color3.fromRGB(60, 120, 60) or Color3.fromRGB(40, 190, 110), { Position = UDim2.new(0, 10, 1, -42), Size = UDim2.new(1, -20, 0, 34), TextSize = 17 })
+		label(
+			f,
+			desc,
+			13,
+			Color3.fromRGB(210, 210, 225),
+			{
+				Position = UDim2.fromOffset(10, 34),
+				Size = UDim2.new(1, -20, 0, 66),
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Font = Enum.Font.GothamMedium,
+				TextStrokeTransparency = 1,
+			}
+		)
+		local b = button(
+			f,
+			owned and "OWNED ✓" or ("  " .. robux .. " Robux"),
+			owned and Color3.fromRGB(60, 120, 60) or Color3.fromRGB(40, 190, 110),
+			{ Position = UDim2.new(0, 10, 1, -42), Size = UDim2.new(1, -20, 0, 34), TextSize = 17 }
+		)
 		if not owned then
 			b.Activated:Connect(onBuy)
 		end
@@ -12892,20 +16244,42 @@ local function robuxTab()
 	for i, key in { "VIP", "FINISHERS", "COLOURS" } do
 		local pr = Products[key]
 		if pr.id ~= 0 then
-			card(i, (key == "VIP" and "★ " or "") .. pr.name, pr.desc, pr.robux, passes[key] == true, key == "VIP" and GOLD or Color3.fromRGB(140, 200, 255), function()
-				Menu.request("buyRobux", key)
-			end)
+			card(
+				i,
+				(key == "VIP" and "★ " or "") .. pr.name,
+				pr.desc,
+				pr.robux,
+				passes[key] == true,
+				key == "VIP" and GOLD or Color3.fromRGB(140, 200, 255),
+				function()
+					Menu.request("buyRobux", key)
+				end
+			)
 		end
 	end
 	for i, pr in Products.COINS do
 		if pr.id ~= 0 then
-			card(10 + i, "🪙 " .. pr.coins .. " coins", pr.name .. ". Spend coins on hats, outfits, colours, trails and finishers." .. ((passes.VIP and "") or ""), pr.robux, false, GOLD, function()
-				Menu.request("buyRobux", "COINS", i)
-			end)
+			card(
+				10 + i,
+				"🪙 " .. pr.coins .. " coins",
+				pr.name .. ". Spend coins on hats, outfits, colours, trails and finishers." .. ((passes.VIP and "") or ""),
+				pr.robux,
+				false,
+				GOLD,
+				function()
+					Menu.request("buyRobux", "COINS", i)
+				end
+			)
 		end
 	end
 	if not any then
-		label(sc, "The Robux store opens soon!\n\nKeep playing to earn coins: kills, wins, daily rewards and challenges all pay out.", 18, nil, { Size = UDim2.new(1, 0, 0, 160), TextWrapped = true })
+		label(
+			sc,
+			"The Robux store opens soon!\n\nKeep playing to earn coins: kills, wins, daily rewards and challenges all pay out.",
+			18,
+			nil,
+			{ Size = UDim2.new(1, 0, 0, 160), TextWrapped = true }
+		)
 	end
 end
 
@@ -12932,7 +16306,13 @@ local function dailyTab()
 		return order
 	end
 	-- streak row
-	label(sc, "🔥 DAILY STREAK: DAY " .. (P.streak or 1), 20, Color3.fromRGB(255, 160, 90), { Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left })
+	label(
+		sc,
+		"🔥 DAILY STREAK: DAY " .. (P.streak or 1),
+		20,
+		Color3.fromRGB(255, 160, 90),
+		{ Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left }
+	)
 	local row = Instance.new("Frame")
 	row.BackgroundTransparency = 1
 	row.Size = UDim2.new(1, 0, 0, 70)
@@ -12952,7 +16332,12 @@ local function dailyTab()
 		label(f, "🪙 " .. amt, 16, GOLD, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 24) })
 		f.Parent = row
 	end
-	local claim = button(sc, P.claimedToday and "Come back tomorrow for day " .. math.min((P.streak or 1) + 1, 7) or "CLAIM TODAY'S COINS", P.claimedToday and Color3.fromRGB(60, 60, 80) or Color3.fromRGB(255, 140, 40), { Size = UDim2.fromOffset(340, 38), LayoutOrder = o(), TextSize = 17 })
+	local claim = button(
+		sc,
+		P.claimedToday and "Come back tomorrow for day " .. math.min((P.streak or 1) + 1, 7) or "CLAIM TODAY'S COINS",
+		P.claimedToday and Color3.fromRGB(60, 60, 80) or Color3.fromRGB(255, 140, 40),
+		{ Size = UDim2.fromOffset(340, 38), LayoutOrder = o(), TextSize = 17 }
+	)
 	if not P.claimedToday then
 		claim.Activated:Connect(function()
 			Menu.request("claimDaily")
@@ -12967,7 +16352,13 @@ local function dailyTab()
 			f.BackgroundColor3 = Color3.fromRGB(30, 30, 48)
 			f.LayoutOrder = o()
 			corner(f, 8)
-			label(f, c.t, 15, nil, { Position = UDim2.fromOffset(10, 2), Size = UDim2.new(0.6, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold })
+			label(
+				f,
+				c.t,
+				15,
+				nil,
+				{ Position = UDim2.fromOffset(10, 2), Size = UDim2.new(0.6, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold }
+			)
 			local bar = Instance.new("Frame")
 			bar.Position = UDim2.fromOffset(10, 28)
 			bar.Size = UDim2.new(0.55, 0, 0, 8)
@@ -12981,9 +16372,20 @@ local function dailyTab()
 			fill.BorderSizePixel = 0
 			corner(fill, 4)
 			fill.Parent = bar
-			label(f, math.min(c.p, c.n) .. " / " .. c.n, 13, nil, { Position = UDim2.new(0.57, 0, 0, 20), Size = UDim2.fromOffset(80, 20), TextXAlignment = Enum.TextXAlignment.Left })
+			label(
+				f,
+				math.min(c.p, c.n) .. " / " .. c.n,
+				13,
+				nil,
+				{ Position = UDim2.new(0.57, 0, 0, 20), Size = UDim2.fromOffset(80, 20), TextXAlignment = Enum.TextXAlignment.Left }
+			)
 			local done = c.p >= c.n
-			local b = button(f, c.claimed and "CLAIMED" or ("🪙 " .. c.c), c.claimed and Color3.fromRGB(50, 70, 50) or (done and Color3.fromRGB(40, 190, 110) or Color3.fromRGB(60, 60, 80)), { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(110, 32) })
+			local b = button(
+				f,
+				c.claimed and "CLAIMED" or ("🪙 " .. c.c),
+				c.claimed and Color3.fromRGB(50, 70, 50) or (done and Color3.fromRGB(40, 190, 110) or Color3.fromRGB(60, 60, 80)),
+				{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(110, 32) }
+			)
 			if done and not c.claimed then
 				b.Activated:Connect(function()
 					Menu.request("claimCh", key, i)
@@ -12995,14 +16397,39 @@ local function dailyTab()
 	chList("📅 TODAY'S CHALLENGES", P.ch and P.ch.d, "d")
 	chList("🏆 THIS WEEK", P.ch and P.ch.w, "w")
 	-- level road
-	label(sc, "⭐ LEVEL REWARDS (you are level " .. P.level .. ")", 20, nil, { Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left })
+	label(
+		sc,
+		"⭐ LEVEL REWARDS (you are level " .. P.level .. ")",
+		20,
+		nil,
+		{ Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left }
+	)
 	for _, r in Cos.LEVEL_REWARDS do
 		local got = P.level >= r.lv
-		label(sc, (got and "✅ " or "🔒 ") .. "Level " .. r.lv .. ": " .. r.n .. " (" .. string.lower(Cos.TITLES[r.kind]) .. ")", 15, got and Color3.fromRGB(150, 255, 150) or Color3.fromRGB(200, 200, 215), { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold })
+		label(
+			sc,
+			(got and "✅ " or "🔒 ") .. "Level " .. r.lv .. ": " .. r.n .. " (" .. string.lower(Cos.TITLES[r.kind]) .. ")",
+			15,
+			got and Color3.fromRGB(150, 255, 150) or Color3.fromRGB(200, 200, 215),
+			{ Size = UDim2.new(1, 0, 0, 22), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold }
+		)
 	end
 	-- stats
 	local s = P.stats or {}
-	label(sc, string.format("📊 Wins %d · Kills %d · Deaths %d · Rounds %d · Best streak %d", s.wins or 0, s.kills or 0, s.deaths or 0, s.rounds or 0, s.best or 0), 15, Color3.fromRGB(190, 190, 210), { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left })
+	label(
+		sc,
+		string.format(
+			"📊 Wins %d · Kills %d · Deaths %d · Rounds %d · Best streak %d",
+			s.wins or 0,
+			s.kills or 0,
+			s.deaths or 0,
+			s.rounds or 0,
+			s.best or 0
+		),
+		15,
+		Color3.fromRGB(190, 190, 210),
+		{ Size = UDim2.new(1, 0, 0, 30), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left }
+	)
 end
 
 ---------------------------------------------------------------- settings and controls
@@ -13022,7 +16449,12 @@ local function settingsTab()
 		label(f, name, 18, nil, { Size = UDim2.fromOffset(160, 36), TextXAlignment = Enum.TextXAlignment.Left })
 		for i, opt in opts do
 			local on = st[key] == opt[2]
-			local b = button(f, opt[1], on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62), { Position = UDim2.fromOffset(170 + (i - 1) * 118, 2), Size = UDim2.fromOffset(110, 32) })
+			local b = button(
+				f,
+				opt[1],
+				on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62),
+				{ Position = UDim2.fromOffset(170 + (i - 1) * 118, 2), Size = UDim2.fromOffset(110, 32) }
+			)
 			b.Activated:Connect(function()
 				st[key] = opt[2]
 				Menu.onSetting(key, opt[2])
@@ -13041,7 +16473,20 @@ Aim with the mouse when holding a gun. Gamepad: left stick move, right stick aim
 
 Last one standing wins the round. Knock people off the map, into lava, saws and lasers.
 Blood is always the colour of the fighter it came from.]]
-	label(body, help, 14, Color3.fromRGB(210, 210, 225), { Size = UDim2.new(1, 0, 0, 200), LayoutOrder = 4, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.GothamMedium })
+	label(
+		body,
+		help,
+		14,
+		Color3.fromRGB(210, 210, 225),
+		{
+			Size = UDim2.new(1, 0, 0, 200),
+			LayoutOrder = 4,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Font = Enum.Font.GothamMedium,
+		}
+	)
 end
 
 ---------------------------------------------------------------- open / close / refresh
@@ -13128,7 +16573,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">View</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13237,6 +16682,10 @@ function View.updateCamera(dt, fighters)
 	local hw, hh = w / 2, w / aspect / 2
 	cx = (m.W + 240) > hw * 2 and math.clamp(cx, -120 + hw, m.W + 120 - hw) or m.W / 2
 	cy = (m.H + 200) > hh * 2 and math.clamp(cy, -100 + hh, m.H + 100 - hh) or m.H / 2
+	if View.menuMode then
+		-- behind the main menu: slide the fight to the right of the menu column
+		cx -= hw * 0.32
+	end
 	local k = 1 - math.exp(-dt * (View.snap and 60 or 4))
 	View.snap = false
 	C.x = Core.lerp(C.x, cx, k)
@@ -13325,7 +16774,10 @@ local function buildSky(theme)
 					local wnd = Gfx.part("N", theme.light or "#ffe08a", sky)
 					wnd.Transparency = 0.35
 					wnd.Size = Vector3.new(6 * S, 8 * S, 0.2)
-					table.insert(L.parts, { p = wnd, x = x + math.random(10, math.max(11, w - 10)), h = math.random(20, math.floor(h - 20)), wnd = true, base = h })
+					table.insert(
+						L.parts,
+						{ p = wnd, x = x + math.random(10, math.max(11, w - 10)), h = math.random(20, math.floor(h - 20)), wnd = true, base = h }
+					)
 				end
 			end
 			x += w + (city and math.random(10, 60) or math.random(-60, 40))
@@ -13509,6 +16961,14 @@ local function makePlat(theme, s)
 	P.lip.Color = lip
 	P.lip.Size = Vector3.new(s.w * S, lh * S, depth + 0.1)
 	P.lh = lh
+	-- soft drop shadow on the backdrop and a bright top edge, so platforms pop off the sky
+	P.shadow = Gfx.part("B", "#000000", stage)
+	P.shadow.Size = Vector3.new(s.w * S, h * S, 0.2)
+	P.shadow.Transparency = 0.72
+	P.edge = Gfx.part("B", "#ffffff", stage, Enum.Material.SmoothPlastic)
+	P.edge.Color = lighten(P.lip.Color, 0.45)
+	P.edge.Size = Vector3.new(s.w * S, 1.6 * S, depth + 0.16)
+	P.edge.Transparency = s.bouncy and 1 or 0.15
 	if s.bouncy then
 		P.lip.Material = Enum.Material.Neon
 		P.lip.Color = Gfx.col("#7dff6a")
@@ -13536,6 +16996,8 @@ local function placePlat(s, P)
 	if not s.alive then
 		put(P.body, HIDE)
 		put(P.lip, HIDE)
+		put(P.shadow, HIDE)
+		put(P.edge, HIDE)
 		if P.spikes then
 			for _, q in P.spikes do
 				put(q.p, HIDE)
@@ -13553,6 +17015,8 @@ local function placePlat(s, P)
 	local base = CFrame.new(cx * S, -s.y * S, -P.depth / 2 - 0.6) * CFrame.Angles(0, 0, -rot)
 	put(P.body, base * CFrame.new(0, -P.h / 2 * S, 0))
 	put(P.lip, base * CFrame.new(0, -P.lh / 2 * S, 0.06))
+	put(P.edge, base * CFrame.new(0, -0.8 * S, 0.09))
+	put(P.shadow, CFrame.new((cx + 10) * S, -(s.y + 12) * S, -P.depth - 1.4) * CFrame.Angles(0, 0, -rot) * CFrame.new(0, -P.h / 2 * S, 0))
 	if s.heat then
 		local hot = s.hot or 0
 		local c = hot == 2 and Gfx.col("#ff5a1a") or hot == 1 and Gfx.col("#c84a2a") or Gfx.col("#4a3a36")
@@ -13657,6 +17121,16 @@ function View.loadMap(def)
 	local L = game:GetService("Lighting")
 	L.Ambient = Gfx.col(theme.light or "#ffffff"):Lerp(Color3.new(0.6, 0.6, 0.65), 0.6)
 	L.OutdoorAmbient = L.Ambient
+	local cc = L:FindFirstChild("RRColor")
+	if cc then
+		cc.TintColor = Gfx.col(theme.light or "#ffffff"):Lerp(Color3.new(1, 1, 1), 0.75)
+		cc.Saturation = def.liminal and -0.05 or 0.18
+		cc.Contrast = def.liminal and 0.02 or 0.08
+	end
+	local bl = L:FindFirstChild("RRBloom")
+	if bl then
+		bl.Intensity = def.liminal and 0.3 or 0.55
+	end
 	View.snap = true
 	-- static platforms only need placing once
 	for i, s in G.map.plats do
@@ -13744,7 +17218,7 @@ return View
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Weapons</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13879,7 +17353,7 @@ return Weapons
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="41">
+  <Item class="Workspace" referent="47">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>

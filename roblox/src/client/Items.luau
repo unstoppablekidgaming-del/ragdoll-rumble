@@ -171,6 +171,17 @@ function Items.drawProjs(list, dt, Fx)
 			if def and def.tracer and (b.code == 1 or b.code == 13) then
 				p.Color = Gfx.col(def.tracer)
 			end
+			if b.code == 13 and b.weapon == 0 then
+				-- the Warden's orbs: bigger, in its phase colour, glowing
+				p.Color = Gfx.col(Items.bossCol or "#ff3d6a")
+				p.Shape = Enum.PartType.Ball
+				p.Size = Vector3.new(22 * S, 22 * S, 22 * S)
+				local L = Instance.new("PointLight")
+				L.Color = p.Color
+				L.Range = 6
+				L.Brightness = 2
+				L.Parent = p
+			end
 			v = { p = p, code = b.code }
 			pviews[b.id] = v
 		end

@@ -5,7 +5,7 @@ local World = require(script.Parent.World)
 local Data = script.Parent.Parent:WaitForChild("Data")
 local Misc = require(Data.Misc)
 
-local G = Core.G
+local G, F = Core.G, Core.F
 local rand, clamp, lerp, sgn, hypot, angDiff = Core.rand, Core.clamp, Core.lerp, Core.sgn, Core.hypot, Core.angDiff
 local AI_LV = Misc.AI_LV
 
@@ -48,7 +48,10 @@ local function aiStep(p, A, goal, dt)
 			if hd > 700 then
 				continue
 			end
-			local sc = hd * 0.7 + math.abs(clamp(goal.x, c.x0, c.x1) - goal.x) * 0.45 + math.max(0, c.top - goal.y) * 0.6 + (World.dangerAt(nx, c.top) and 2000 or 0)
+			local sc = hd * 0.7
+				+ math.abs(clamp(goal.x, c.x0, c.x1) - goal.x) * 0.45
+				+ math.max(0, c.top - goal.y) * 0.6
+				+ (World.dangerAt(nx, c.top) and 2000 or 0)
 			if sc < bs then
 				bs = sc
 				A.step = c
@@ -91,7 +94,7 @@ end
 function AI.think(p, dt)
 	local s = { left = 0, right = 0, up = 0, jump = 0, down = 0, attack = 0, block = 0, throw = 0, kick = 0, upper = 0, aim = false, ax = 0, ay = 0 }
 	p.aiIn = s
-	if not p.alive or G.state == "countdown" then
+	if not p.alive or G.state == "countdown" or p.dummy then
 		return s
 	end
 	local A, m = p.ai, G.map
@@ -110,6 +113,10 @@ function AI.think(p, dt)
 				td, tgt = d, q
 			end
 		end
+	end
+	if G.mode == "boss" then
+		tgt = F.bossTarget and F.bossTarget() or nil
+		td = tgt and hypot(tgt.x - p.x, tgt.y - p.y) or 1e9
 	end
 	local goal = tgt and { x = tgt.x, y = tgt.y } or { x = m.W / 2, y = m.H / 2 }
 	local goingItem = false
@@ -136,7 +143,12 @@ function AI.think(p, dt)
 	local w = p.weapon
 	local want = 0
 	if not goingItem and tgt and w and p.ammo > 0 and w.kind ~= "melee" then
-		want = w.cat == "sniper" and 520 or w.cat == "shotgun" and 170 or w.kind == "flame" and 160 or w.cat == "explosive" and 360 or w.kind == "beam" and 400 or 300
+		want = w.cat == "sniper" and 520
+			or w.cat == "shotgun" and 170
+			or w.kind == "flame" and 160
+			or w.cat == "explosive" and 360
+			or w.kind == "beam" and 400
+			or 300
 	end
 	local dx = goal.x - p.x
 	local adx = math.abs(dx)
@@ -337,7 +349,16 @@ function AI.think(p, dt)
 					s.attack = 0
 				end
 			end
-			if not fire and not ((A.hay or 0) > 0) and not p.grounded and math.abs(tgt.x - p.x) < 260 and math.abs(dy) < 80 and math.abs(p.vx) > 320 and sgn(p.vx) == sgn(tgt.x - p.x) and math.random() < 0.08 then
+			if
+				not fire
+				and not ((A.hay or 0) > 0)
+				and not p.grounded
+				and math.abs(tgt.x - p.x) < 260
+				and math.abs(dy) < 80
+				and math.abs(p.vx) > 320
+				and sgn(p.vx) == sgn(tgt.x - p.x)
+				and math.random() < 0.08
+			then
 				s.attack = 1
 			end
 		end

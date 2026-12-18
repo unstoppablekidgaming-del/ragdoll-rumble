@@ -6,6 +6,7 @@ local World = require(script.Parent.World)
 local Player = require(script.Parent.Player)
 local Combat = require(script.Parent.Combat)
 local AI = require(script.Parent.AI)
+local Boss = require(script.Parent.Boss)
 
 local G, F, ev = Core.G, Core.F, Core.ev
 local STEP = Core.STEP
@@ -14,13 +15,52 @@ local rand, clamp, lerp, hypot, pick = Core.rand, Core.clamp, Core.lerp, Core.hy
 local Game = {}
 
 Game.WIN_LINES = {
-	"STILL STANDING", "NOT EVEN CLOSE", "CALCULATED", "TOO CLEAN", "LAST STICK STANDING", "UNTOUCHABLE", "SKILL DIFFERENCE",
-	"ABSOLUTELY NO NOTES", "THE FLOOR WAS LAVA", "HOW?!", "POETRY IN MOTION", "BOW DOWN", "SIT DOWN", "TOO EASY", "THAT WAS RUDE",
-	"NOBODY TOUCH ME", "WARMING UP", "BUILT DIFFERENT", "TEXTBOOK", "FLAWLESS-ISH", "WHO TAUGHT YOU TO FIGHT?", "UNSTOPPABLE",
-	"STICK SUPREMACY", "BEND THE KNEE", "PURE INSTINCT", "DID ANYONE SEE THAT?", "CLIP IT", "SEND THE REPLAY", "MAIN CHARACTER",
-	"NOT TODAY", "THE CROWD GOES WILD", "SPOTLESS", "TOO FAST", "ONE STICK ARMY", "ALL ACCORDING TO PLAN", "COLD BLOODED",
-	"TAKE NOTES", "SCHOOLED", "CERTIFIED MENACE", "SWEATING? NEVER", "BIG BRAIN PLAYS", "STAY HUMBLE", "LIGHTS OUT",
-	"GOOD LUCK NEXT TIME", "RAGDOLLED", "THE LAST ONE UP",
+	"STILL STANDING",
+	"NOT EVEN CLOSE",
+	"CALCULATED",
+	"TOO CLEAN",
+	"LAST STICK STANDING",
+	"UNTOUCHABLE",
+	"SKILL DIFFERENCE",
+	"ABSOLUTELY NO NOTES",
+	"THE FLOOR WAS LAVA",
+	"HOW?!",
+	"POETRY IN MOTION",
+	"BOW DOWN",
+	"SIT DOWN",
+	"TOO EASY",
+	"THAT WAS RUDE",
+	"NOBODY TOUCH ME",
+	"WARMING UP",
+	"BUILT DIFFERENT",
+	"TEXTBOOK",
+	"FLAWLESS-ISH",
+	"WHO TAUGHT YOU TO FIGHT?",
+	"UNSTOPPABLE",
+	"STICK SUPREMACY",
+	"BEND THE KNEE",
+	"PURE INSTINCT",
+	"DID ANYONE SEE THAT?",
+	"CLIP IT",
+	"SEND THE REPLAY",
+	"MAIN CHARACTER",
+	"NOT TODAY",
+	"THE CROWD GOES WILD",
+	"SPOTLESS",
+	"TOO FAST",
+	"ONE STICK ARMY",
+	"ALL ACCORDING TO PLAN",
+	"COLD BLOODED",
+	"TAKE NOTES",
+	"SCHOOLED",
+	"CERTIFIED MENACE",
+	"SWEATING? NEVER",
+	"BIG BRAIN PLAYS",
+	"STAY HUMBLE",
+	"LIGHTS OUT",
+	"GOOD LUCK NEXT TIME",
+	"RAGDOLLED",
+	"THE LAST ONE UP",
 }
 local TAG_TIME = 60
 
@@ -76,8 +116,18 @@ end
 
 ---------------------------------------------------------------- maps
 local function mapOk(m, mode)
+	if mode == "boss" then
+		return m.boss == true
+	end
 	if m.boss then
 		return false
+	end
+	local off = G.settings.mapOff
+	if off and off[m.id] then
+		return false
+	end
+	if mode == "sandbox" then
+		return not m.tagOnly and not m.liminal and not m.cage
 	end
 	if mode == "tag" then
 		return m.tagOnly == true
@@ -98,7 +148,7 @@ function Game.nextMapDef()
 			return d
 		end
 	end
-	if G.roundN % 10 == 0 and mode == "versus" then
+	if G.roundN % 10 == 0 and mode == "versus" and not G.settings.mapOff then
 		local lim = {}
 		for _, m in World.MAPS do
 			if m.liminal then
@@ -119,6 +169,16 @@ function Game.nextMapDef()
 				table.insert(list, m)
 			end
 		end
+		if #list == 0 then
+			local off = G.settings.mapOff
+			G.settings.mapOff = nil
+			for _, m in World.MAPS do
+				if mapOk(m, mode) then
+					table.insert(list, m)
+				end
+			end
+			G.settings.mapOff = off
+		end
 		G.mapQueue = shuffle(list)
 		if G.lastMap and #G.mapQueue > 1 and G.mapQueue[#G.mapQueue] == G.lastMap then
 			table.insert(G.mapQueue, 1, table.remove(G.mapQueue))
@@ -130,7 +190,17 @@ function Game.nextMapDef()
 end
 
 local function okPlat(s)
-	return s and s.alive and not s.move and not s.swing and not s.loose and not s.bouncy and not s.conv and not s.crumble and not (s.hp and s.hp > 0) and not s.heat and not s.spiky
+	return s
+		and s.alive
+		and not s.move
+		and not s.swing
+		and not s.loose
+		and not s.bouncy
+		and not s.conv
+		and not s.crumble
+		and not (s.hp and s.hp > 0)
+		and not s.heat
+		and not s.spiky
 end
 
 local function lasered(c)
@@ -229,6 +299,7 @@ function Game.resetWorld(def)
 	G.slow, G.timeScale, G.hitstop, G.roundOver = 0, 1, 0, 0
 	G.crateT = 1.2
 	G.tag = nil
+	G.boss = nil
 	G.mapSerial = (G.mapSerial or 0) + 1
 	local sp = Game.spawnPoints(#G.players)
 	for i, p in G.players do
@@ -260,6 +331,9 @@ function Game.pickMode()
 		if fixed == "tag" and n < 2 then
 			return "versus"
 		end
+		if fixed == "versus" then
+			return "versus"
+		end
 		return fixed
 	end
 	-- mixed playlist: mostly versus, with a cage fight or a game of tag every few rounds
@@ -271,7 +345,12 @@ function Game.pickMode()
 end
 
 function Game.startRound()
+	local was = G.mode
 	G.mode = Game.pickMode()
+	if G.mode == "boss" and was ~= "boss" then
+		G.bossLevel = 1
+	end
+	G.bossLevel = G.bossLevel or 1
 	local def = Game.nextMapDef()
 	Game.resetWorld(def)
 	G.round = (G.round or 0) + 1
@@ -279,7 +358,15 @@ function Game.startRound()
 	G.cd = 2.4
 	G.winLine = nil
 	local sub
-	if G.mode == "tag" then
+	if G.mode == "boss" then
+		G.boss = Boss.make(G.bossLevel)
+		for _, p in G.players do
+			p.score = G.bossLevel - 1
+		end
+		sub = "LEVEL " .. G.bossLevel .. " · THE WARDEN"
+	elseif G.mode == "sandbox" then
+		sub = "SANDBOX · TRAINING DUMMIES · NO ROUNDS"
+	elseif G.mode == "tag" then
 		sub = "TAG · ROUND " .. G.round .. " · DON'T BE IT WHEN THE FUSE RUNS OUT"
 	elseif G.mode == "cage" then
 		sub = "CAGE FIGHT · ROUND " .. G.round .. " · " .. string.upper(def.gim or "")
@@ -290,6 +377,27 @@ function Game.startRound()
 end
 
 function Game.endRound()
+	if G.mode == "boss" then
+		local won = G.boss ~= nil and G.boss.gone == true
+		G.state = "roundEnd"
+		G.endT = 3
+		G.roundWinner = nil
+		if won then
+			for _, p in G.players do
+				p.stats.wins += 1
+			end
+			G.winLine = { text = "LEVEL " .. G.bossLevel .. " CLEARED", sub = "THE WARDEN RETURNS STRONGER", col = "#7dff6a" }
+			G.bossLevel += 1
+		else
+			G.winLine = { text = "DEFEATED", sub = "THE WARDEN HELD AT LEVEL " .. G.bossLevel .. " · BACK TO LEVEL 1", col = "#ff3d6a" }
+			G.bossLevel = 1
+		end
+		ev("win", G.winLine.text, G.winLine.sub, G.winLine.col, 0)
+		if F.onRoundEnd then
+			F.onRoundEnd(nil, { boss = won, level = won and G.bossLevel - 1 or nil })
+		end
+		return
+	end
 	local alive = {}
 	for _, p in G.players do
 		if p.alive then
@@ -310,6 +418,17 @@ function Game.endRound()
 	ev("win", G.winLine.text, G.winLine.sub, G.winLine.col, w and w.idx or 0)
 	if F.onRoundEnd then
 		F.onRoundEnd(w)
+	end
+	-- first to the win target takes the match
+	local tgt = G.settings.winTarget or 0
+	if w and tgt > 0 and w.score >= tgt then
+		G.state = "matchEnd"
+		G.endT = 7
+		G.matchWinner = w
+		ev("match", w.idx, string.upper(w.name), w.colorHex)
+		if F.onMatchEnd then
+			F.onMatchEnd(w)
+		end
 	end
 end
 
@@ -414,7 +533,13 @@ local function updateTag(dt)
 	local it = T.it
 	if it.alive and not ((it.tagFreeze or 0) > 0) then
 		for _, q in G.players do
-			if q ~= it and q.alive and math.abs(q.x - it.x) < (q.w + it.w) / 2 + 10 and math.abs((q.y - q.h / 2) - (it.y - it.h / 2)) < (q.h + it.h) / 2 + 4 and Game.tagPass(it, q) then
+			if
+				q ~= it
+				and q.alive
+				and math.abs(q.x - it.x) < (q.w + it.w) / 2 + 10
+				and math.abs((q.y - q.h / 2) - (it.y - it.h / 2)) < (q.h + it.h) / 2 + 4
+				and Game.tagPass(it, q)
+			then
 				break
 			end
 		end
@@ -440,7 +565,10 @@ function AI.tagAI(p, A, dt)
 		return { tgt = best, goal = best and { x = best.x, y = best.y } or { x = m.W / 2, y = m.H / 2 }, flee = false }
 	end
 	A.fleeT = (A.fleeT or 0) - dt
-	if it and (not A.flee or A.fleeT <= 0 or hypot(A.flee.x - it.x, A.flee.y - it.y) < 450 or (math.abs(A.flee.x - p.x) < 40 and math.abs(A.flee.y - p.y) < 60)) then
+	if
+		it
+		and (not A.flee or A.fleeT <= 0 or hypot(A.flee.x - it.x, A.flee.y - it.y) < 450 or (math.abs(A.flee.x - p.x) < 40 and math.abs(A.flee.y - p.y) < 60))
+	then
 		local best, bs = nil, -1e9
 		local pts = {}
 		for _, s in m.def.spawns do
@@ -491,6 +619,10 @@ function Game.step(dt)
 	end
 	if G.mode == "tag" then
 		updateTag(dt)
+	elseif G.mode == "boss" then
+		Boss.update(dt)
+	elseif G.mode == "sandbox" then
+		Game.sandboxStep(dt)
 	end
 	World.updateProps(dt)
 	World.updateItems(dt)
@@ -540,6 +672,7 @@ function Game.frame(rdt, inputFor)
 	if not G.map then
 		return
 	end
+	G.rt = (G.rt or 0) + rdt
 	for _, p in G.players do
 		if p.cpu then
 			p:poll(AI.think(p, rdt))
@@ -557,7 +690,7 @@ function Game.frame(rdt, inputFor)
 		else
 			G.timeScale = 1
 		end
-		acc += rdt * G.timeScale
+		acc += rdt * G.timeScale * (G.mode == "sandbox" and (G.settings.ts or 1) or 1)
 		local n = 0
 		while acc >= STEP and n < 13 do
 			Game.step(STEP)
@@ -581,10 +714,29 @@ function Game.frame(rdt, inputFor)
 			fighters += 1
 		end
 	end
-	if G.state == "play" and G.mode ~= "tag" and alive <= (fighters >= 2 and 1 or 0) then
+	if G.state == "play" and G.mode == "boss" then
+		if fighters > 0 and (alive == 0 or (G.boss and G.boss.gone)) then
+			G.roundOver += rdt
+			if G.roundOver > 1.9 then
+				Game.endRound()
+			end
+		end
+	elseif G.state == "play" and G.mode == "sandbox" then
+		-- no rounds in the sandbox
+	elseif G.state == "play" and G.mode ~= "tag" and alive <= (fighters >= 2 and 1 or 0) then
 		G.roundOver += rdt
 		if G.roundOver > 1.9 then
 			Game.endRound()
+		end
+	elseif G.state == "matchEnd" then
+		G.endT -= rdt
+		if G.endT <= 0 then
+			for _, p in G.players do
+				p.score = 0
+			end
+			G.matchWinner = nil
+			G.round = 0
+			Game.startRound()
 		end
 	elseif G.state == "roundEnd" then
 		G.endT -= rdt
@@ -609,6 +761,61 @@ function Game.slowmo(amt, dur)
 end
 
 -- deaths slow the action briefly; the last one of a round more so
+F.slowmo = Game.slowmo
+
+---------------------------------------------------------------- sandbox: dummies stand still, everyone respawns, gravity dial
+function Game.sandboxSpot(k, taken)
+	local sp = G.map.def.spawns
+	for j = 0, #sp - 1 do
+		local s = sp[(k + j) % #sp + 1]
+		local q = World.safeSpawn(s[1], s[2], taken)
+		if q then
+			return q
+		end
+	end
+	local s = sp[k % #sp + 1]
+	return { s[1], s[2] }
+end
+
+function Game.sandboxRespawn(dummiesOnly)
+	if G.mode ~= "sandbox" or not G.map then
+		return
+	end
+	local taken, k = {}, 1
+	for _, p in G.players do
+		if p.alive and not p.dummy then
+			table.insert(taken, { p.x, p.y })
+		end
+	end
+	for _, p in G.players do
+		if p.dummy or (not dummiesOnly and not p.alive) then
+			local s = Game.sandboxSpot(k, taken)
+			k += 1
+			table.insert(taken, s)
+			p.waiting = false
+			p:spawn(s[1], s[2])
+		end
+	end
+end
+
+function Game.sandboxStep(dt)
+	local m = G.map
+	if m._g0 == nil then
+		m._g0 = m.grav
+	end
+	m.grav = m._g0 * (G.settings.grav or 1)
+	for _, p in G.players do
+		if not p.alive and not p.dummy and not p.waiting then
+			p.sbxT = (p.sbxT or 0) + dt
+			if p.sbxT > 1.4 then
+				p.sbxT = 0
+				local s = Game.sandboxSpot(math.random(1, 9), {})
+				p:spawn(s[1], s[2])
+			end
+		end
+	end
+end
+
 F.onDeath = function(p, killer, how, o)
 	local alive = 0
 	for _, q in G.players do
@@ -616,7 +823,7 @@ F.onDeath = function(p, killer, how, o)
 			alive += 1
 		end
 	end
-	if G.mode ~= "tag" and alive <= 1 then
+	if G.mode ~= "tag" and G.mode ~= "sandbox" and G.mode ~= "boss" and alive <= 1 then
 		Game.slowmo(0.2, 1.05)
 		ev("killcam", p.x, math.min(p.y, G.map.killY - 200) - 40)
 	else

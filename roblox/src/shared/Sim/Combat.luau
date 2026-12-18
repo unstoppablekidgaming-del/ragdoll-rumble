@@ -9,9 +9,22 @@ local rand, clamp, sgn, hypot, angDiff, segRect, segCircle = Core.rand, Core.cla
 local PI = math.pi
 
 local Combat = {}
-local ENERGY = { pulse = true, rail = true, laser = true, burst = true, tesla = true, nova = true, sunburst = true, blackhole = true, bouncer = true, blade = true, orb = true }
+local ENERGY = {
+	pulse = true,
+	rail = true,
+	laser = true,
+	burst = true,
+	tesla = true,
+	nova = true,
+	sunburst = true,
+	blackhole = true,
+	bouncer = true,
+	blade = true,
+	orb = true,
+}
 Combat.ENERGY = ENERGY
-local RADIUS = { orb = 9, bullet = 1, grenade = 7, nade = 7, ball = 8, rocket = 6, seeker = 6, hole = 14, ice = 6, mine = 8, flame = 10, fireball = 7, sunball = 16 }
+local RADIUS =
+	{ orb = 9, bullet = 1, grenade = 7, nade = 7, ball = 8, rocket = 6, seeker = 6, hole = 14, ice = 6, mine = 8, flame = 10, fireball = 7, sunball = 16 }
 -- projectile kinds sent to clients
 Combat.PTYPE = { "bullet", "grenade", "nade", "ball", "rocket", "seeker", "hole", "ice", "mine", "flame", "fireball", "sunball", "orb", "thrown" }
 local PCODE = {}
@@ -281,6 +294,50 @@ local function projHitWall(b, h)
 	b.dead = true
 end
 
+local function projHitBoss(b, B)
+	local w, ty = b.w, b.type
+	if (w.explode or 0) > 0 or ty == "rocket" or ty == "seeker" or ty == "grenade" or ty == "fireball" or ty == "sunball" then
+		if F.hurtBoss then
+			F.hurtBoss(b.dmg * 0.5, b.owner)
+		end
+		projEnd(b, b.x, b.y)
+		return
+	end
+	if ty == "hole" then
+		activateHole(b)
+		return
+	end
+	if ty == "nade" or ty == "mine" then
+		b.vx *= -0.4
+		b.vy = -math.abs(b.vy) * 0.4
+		b.hit[B] = G.t + 0.3
+		return
+	end
+	if F.hurtBoss then
+		F.hurtBoss(ty == "ice" and b.dmg * 2 or b.dmg, b.owner)
+	end
+	if ty == "flame" then
+		b.dead = true
+		return
+	end
+	ev("spark", b.x, b.y, math.atan2(b.y - B.y, b.x - B.x), 0.8, 5, "#ffd0dc")
+	if ty == "ball" and b.bounces > 0 then
+		local nx, ny = (b.x - B.x) / B.r, (b.y - B.y) / B.r
+		local d = b.vx * nx + b.vy * ny
+		b.vx -= 2 * d * nx
+		b.vy -= 2 * d * ny
+		b.bounces -= 1
+		b.x, b.y = B.x + nx * (B.r + 10), B.y + ny * (B.r + 10)
+		return
+	end
+	if b.pierce > 0 then
+		b.pierce -= 1
+		b.hit[B] = G.t + 99
+		return
+	end
+	b.dead = true
+end
+
 function Combat.updateProjs(dt)
 	local m = G.map
 	for _, b in G.projs do
@@ -398,6 +455,14 @@ function Combat.updateProjs(dt)
 				tp, hp = r.t, p
 			end
 		end
+		local BB = G.boss
+		local bT = nil
+		if BB and BB.alive and not b.bossOrb and not (b.hit[BB] and b.hit[BB] > G.t) then
+			bT = segCircle(b.x, b.y, nx, ny, BB.x, BB.y, BB.r + b.r)
+			if bT and bT > 1 then
+				bT = nil
+			end
+		end
 		local hw = nil
 		for _, s in m.plats do
 			if s.alive and not (s.oneway and (ty == "flame" or b.vy < 0 or b.y > s.y + 2) and ty ~= "bullet") then
@@ -420,7 +485,10 @@ function Combat.updateProjs(dt)
 				end
 			end
 		end
-		if hp and (not hw or tp <= hw.t) then
+		if bT and (not hp or bT < tp) and (not hw or bT <= hw.t) then
+			b.x, b.y = b.x + (nx - b.x) * bT, b.y + (ny - b.y) * bT
+			projHitBoss(b, BB)
+		elseif hp and (not hw or tp <= hw.t) then
 			local ix, iy = b.x + (nx - b.x) * tp, b.y + (ny - b.y) * tp
 			b.x, b.y = ix, iy
 			if hp:reflects() and ty ~= "flame" and hp ~= b.owner then
@@ -467,6 +535,12 @@ function Combat.hitscan(owner, x, y, ang, w, depth)
 			end
 		end
 	end
+	if G.boss and G.boss.alive and owner ~= G.boss then
+		local bt = segCircle(x, y, x2, y2, G.boss.x, G.boss.y, G.boss.r)
+		if bt and bt < tW then
+			table.insert(hits, { boss = true, t = bt })
+		end
+	end
 	table.sort(hits, function(a, c)
 		return a.t < c.t
 	end)
@@ -476,6 +550,17 @@ function Combat.hitscan(owner, x, y, ang, w, depth)
 			break
 		end
 		local hx, hy = x + (x2 - x) * h.t, y + (y2 - y) * h.t
+		if h.boss then
+			if F.hurtBoss then
+				F.hurtBoss(w.dmg, owner)
+			end
+			ev("spark", hx, hy, ang + math.pi, 0.8, 5, "#ffd0dc")
+			n -= 1
+			if n <= 0 then
+				endT = h.t
+			end
+			continue
+		end
 		if h.p:reflects() and depth < 2 then
 			endT = h.t
 			ev("parry", hx, hy, h.p.face)
@@ -516,11 +601,31 @@ function Combat.fireBeam(o, dt)
 				end
 			end
 		end
+		local bHit = false
+		if G.boss and G.boss.alive then
+			local bt = segCircle(x, y, x2, y2, G.boss.x, G.boss.y, G.boss.r)
+			if bt and bt < t then
+				t, hp, bHit = bt, nil, true
+			end
+		end
 		local ex, ey = x + (x2 - x) * t, y + (y2 - y) * t
 		table.insert(segs, { x, y, ex, ey })
+		if bHit then
+			if not G.isClient and F.hurtBoss then
+				F.hurtBoss(w.dps * dt, o)
+			end
+			break
+		end
 		if hp then
 			if not G.isClient then
-				hp:hurt(w.dps * dt, math.cos(ang) * w.kb * dt * 6, math.sin(ang) * w.kb * dt * 4 - 400 * dt, o, w.name, { bullet = true, fx = x, hx = ex, hy = ey, noBlood = math.random() < 0.6 })
+				hp:hurt(
+					w.dps * dt,
+					math.cos(ang) * w.kb * dt * 6,
+					math.sin(ang) * w.kb * dt * 4 - 400 * dt,
+					o,
+					w.name,
+					{ bullet = true, fx = x, hx = ex, hy = ey, noBlood = math.random() < 0.6 }
+				)
 			end
 			break
 		end
@@ -588,6 +693,15 @@ function Combat.explode(x, y, R, dmg, owner, wname, noSelf)
 				local f = 1 - d / (R * 1.15)
 				local ux, uy = d > 0 and dx / d or 0, d > 0 and dy / d or -1
 				p:hurt(dmg * (0.35 + 0.65 * f), ux * 1500 * f, uy * 1300 * f - 520 * f, owner, wname, { explosion = true, fx = x })
+			end
+		end
+	end
+	local BB = G.boss
+	if BB and BB.alive and owner ~= BB then
+		local d = hypot(BB.x - x, BB.y - y) - BB.r
+		if d < R then
+			if F.hurtBoss then
+				F.hurtBoss(dmg * (0.4 + 0.6 * (1 - math.max(0, d) / R)), owner)
 			end
 		end
 	end

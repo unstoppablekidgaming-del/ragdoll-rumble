@@ -16,7 +16,18 @@ local HIDE = CFrame.new(0, -5000, 0)
 local BONE_Z = { 0, 0, -0.3, -0.3, 0.3, 0.3, -0.25, -0.25, 0.25, 0.25 }
 local BALL_Z = { 0, 0, 0, -0.3, -0.3, 0.3, 0.3, -0.25, -0.25, 0.25, 0.25 }
 local LIMB, SPINE, HEAD = 5.5, 6.5, 10.5
-local NO_SLEEVE = { ["Tank Top"] = true, Vest = true, ["Biker Vest"] = true, ["Life Vest"] = true, Overalls = true, ["Gold Chain"] = true, ["Bow Tie"] = true, Scarf = true, Bandolier = true, Cape = true }
+local NO_SLEEVE = {
+	["Tank Top"] = true,
+	Vest = true,
+	["Biker Vest"] = true,
+	["Life Vest"] = true,
+	Overalls = true,
+	["Gold Chain"] = true,
+	["Bow Tie"] = true,
+	Scarf = true,
+	Bandolier = true,
+	Cape = true,
+}
 
 -- one batch per frame for every moved part
 local batch = { parts = {}, cfs = {} }
@@ -44,7 +55,10 @@ Fighters.put = put
 
 function Fighters.new(parent, look)
 	local self = setmetatable({}, Fighters)
-	self.folder = Gfx.folder("Fighter", parent)
+	local model = Instance.new("Model")
+	model.Name = "Fighter"
+	model.Parent = parent or Gfx.root
+	self.folder = model
 	self.bones, self.balls = {}, {}
 	for i = 1, #BONES do
 		local p = Gfx.part("Y", "#ffffff", self.folder)
@@ -389,7 +403,7 @@ function Fighters:draw(J, o)
 		elseif q.at == "cape" then
 			local L = q.short and 16 or 34
 			local sway = math.sin(t * 6) * 0.08
-			local ang = math.pi / 2 + (-(face) * (0.25 + math.min(0.9, math.abs(o.vx or 0) / 500))) + sway
+			local ang = math.pi / 2 + (-face * (0.25 + math.min(0.9, math.abs(o.vx or 0) / 500))) + sway
 			if q.short then
 				ang += -face * 0.5
 			end
@@ -430,6 +444,23 @@ function Fighters:draw(J, o)
 			local aim = o.aim or 0
 			Weapons.place(self.wep, o.grip[1], o.grip[2], aim, math.cos(aim) < 0, z + 0.45, nil, batch)
 		end
+	end
+end
+
+-- a crisp dark outline like the web game's ink lines (Roblox shows up to 31 of these at once)
+function Fighters:setOutline(on, col)
+	if on and not self.hl then
+		local h = Instance.new("Highlight")
+		h.FillTransparency = 1
+		h.OutlineColor = col or Color3.fromRGB(12, 10, 18)
+		h.OutlineTransparency = 0
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Adornee = self.folder
+		h.Parent = self.folder
+		self.hl = h
+	elseif not on and self.hl then
+		self.hl:Destroy()
+		self.hl = nil
 	end
 end
 

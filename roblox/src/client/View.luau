@@ -104,6 +104,10 @@ function View.updateCamera(dt, fighters)
 	local hw, hh = w / 2, w / aspect / 2
 	cx = (m.W + 240) > hw * 2 and math.clamp(cx, -120 + hw, m.W + 120 - hw) or m.W / 2
 	cy = (m.H + 200) > hh * 2 and math.clamp(cy, -100 + hh, m.H + 100 - hh) or m.H / 2
+	if View.menuMode then
+		-- behind the main menu: slide the fight to the right of the menu column
+		cx -= hw * 0.32
+	end
 	local k = 1 - math.exp(-dt * (View.snap and 60 or 4))
 	View.snap = false
 	C.x = Core.lerp(C.x, cx, k)
@@ -192,7 +196,10 @@ local function buildSky(theme)
 					local wnd = Gfx.part("N", theme.light or "#ffe08a", sky)
 					wnd.Transparency = 0.35
 					wnd.Size = Vector3.new(6 * S, 8 * S, 0.2)
-					table.insert(L.parts, { p = wnd, x = x + math.random(10, math.max(11, w - 10)), h = math.random(20, math.floor(h - 20)), wnd = true, base = h })
+					table.insert(
+						L.parts,
+						{ p = wnd, x = x + math.random(10, math.max(11, w - 10)), h = math.random(20, math.floor(h - 20)), wnd = true, base = h }
+					)
 				end
 			end
 			x += w + (city and math.random(10, 60) or math.random(-60, 40))
@@ -376,6 +383,14 @@ local function makePlat(theme, s)
 	P.lip.Color = lip
 	P.lip.Size = Vector3.new(s.w * S, lh * S, depth + 0.1)
 	P.lh = lh
+	-- soft drop shadow on the backdrop and a bright top edge, so platforms pop off the sky
+	P.shadow = Gfx.part("B", "#000000", stage)
+	P.shadow.Size = Vector3.new(s.w * S, h * S, 0.2)
+	P.shadow.Transparency = 0.72
+	P.edge = Gfx.part("B", "#ffffff", stage, Enum.Material.SmoothPlastic)
+	P.edge.Color = lighten(P.lip.Color, 0.45)
+	P.edge.Size = Vector3.new(s.w * S, 1.6 * S, depth + 0.16)
+	P.edge.Transparency = s.bouncy and 1 or 0.15
 	if s.bouncy then
 		P.lip.Material = Enum.Material.Neon
 		P.lip.Color = Gfx.col("#7dff6a")
@@ -403,6 +418,8 @@ local function placePlat(s, P)
 	if not s.alive then
 		put(P.body, HIDE)
 		put(P.lip, HIDE)
+		put(P.shadow, HIDE)
+		put(P.edge, HIDE)
 		if P.spikes then
 			for _, q in P.spikes do
 				put(q.p, HIDE)
@@ -420,6 +437,8 @@ local function placePlat(s, P)
 	local base = CFrame.new(cx * S, -s.y * S, -P.depth / 2 - 0.6) * CFrame.Angles(0, 0, -rot)
 	put(P.body, base * CFrame.new(0, -P.h / 2 * S, 0))
 	put(P.lip, base * CFrame.new(0, -P.lh / 2 * S, 0.06))
+	put(P.edge, base * CFrame.new(0, -0.8 * S, 0.09))
+	put(P.shadow, CFrame.new((cx + 10) * S, -(s.y + 12) * S, -P.depth - 1.4) * CFrame.Angles(0, 0, -rot) * CFrame.new(0, -P.h / 2 * S, 0))
 	if s.heat then
 		local hot = s.hot or 0
 		local c = hot == 2 and Gfx.col("#ff5a1a") or hot == 1 and Gfx.col("#c84a2a") or Gfx.col("#4a3a36")
@@ -524,6 +543,16 @@ function View.loadMap(def)
 	local L = game:GetService("Lighting")
 	L.Ambient = Gfx.col(theme.light or "#ffffff"):Lerp(Color3.new(0.6, 0.6, 0.65), 0.6)
 	L.OutdoorAmbient = L.Ambient
+	local cc = L:FindFirstChild("RRColor")
+	if cc then
+		cc.TintColor = Gfx.col(theme.light or "#ffffff"):Lerp(Color3.new(1, 1, 1), 0.75)
+		cc.Saturation = def.liminal and -0.05 or 0.18
+		cc.Contrast = def.liminal and 0.02 or 0.08
+	end
+	local bl = L:FindFirstChild("RRBloom")
+	if bl then
+		bl.Intensity = def.liminal and 0.3 or 0.55
+	end
 	View.snap = true
 	-- static platforms only need placing once
 	for i, s in G.map.plats do

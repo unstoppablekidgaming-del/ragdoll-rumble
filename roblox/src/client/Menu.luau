@@ -37,7 +37,14 @@ rs.Parent = root
 local sizeC = Instance.new("UISizeConstraint")
 sizeC.MaxSize = Vector2.new(1100, 640)
 sizeC.Parent = root
-root.Parent = Hud.gui
+local menuGui = Instance.new("ScreenGui")
+menuGui.Name = "RagdollRumbleShop"
+menuGui.ResetOnSpawn = false
+menuGui.IgnoreGuiInset = true
+menuGui.DisplayOrder = 20
+menuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+menuGui.Parent = Hud.gui.Parent
+root.Parent = menuGui
 
 local function button(parent, text, col, props)
 	local b = Instance.new("TextButton")
@@ -56,8 +63,19 @@ local function button(parent, text, col, props)
 end
 
 local title = label(root, "SHOP", 26, nil, { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(300, 34), TextXAlignment = Enum.TextXAlignment.Left })
-local coinsL = label(root, "", 22, GOLD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, 10), Size = UDim2.fromOffset(200, 30), TextXAlignment = Enum.TextXAlignment.Right })
-local close = button(root, "✕", Color3.fromRGB(200, 60, 70), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(36, 32), TextSize = 18 })
+local coinsL = label(
+	root,
+	"",
+	22,
+	GOLD,
+	{ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, 10), Size = UDim2.fromOffset(200, 30), TextXAlignment = Enum.TextXAlignment.Right }
+)
+local close = button(
+	root,
+	"✕",
+	Color3.fromRGB(200, 60, 70),
+	{ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(36, 32), TextSize = 18 }
+)
 close.Activated:Connect(function()
 	Menu.hide()
 end)
@@ -251,7 +269,11 @@ local function shopGrid(kind)
 		sw.BackgroundColor3 = Core.hex(c)
 		if it.anim then
 			local gr = Instance.new("UIGradient")
-			gr.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Core.hex(c)), ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Core.hex(it.glow or c)) })
+			gr.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Core.hex(c)),
+				ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(1, Core.hex(it.glow or c)),
+			})
 			gr.Rotation = 45
 			gr.Parent = sw
 		end
@@ -275,7 +297,13 @@ local function shopGrid(kind)
 		else
 			status = "🪙 " .. it.p
 		end
-		label(b, status, 12, (owned or equipped) and Color3.fromRGB(150, 255, 150) or GOLD, { Position = UDim2.fromOffset(4, 66), Size = UDim2.new(1, -8, 0, 18) })
+		label(
+			b,
+			status,
+			12,
+			(owned or equipped) and Color3.fromRGB(150, 255, 150) or GOLD,
+			{ Position = UDim2.fromOffset(4, 66), Size = UDim2.new(1, -8, 0, 18) }
+		)
 		b.MouseEnter:Connect(function()
 			pv.tryKind, pv.tryIdx = kind, i
 			previewName.Text = it.n
@@ -332,8 +360,27 @@ local function robuxTab()
 		st.Thickness = 2
 		st.Parent = f
 		label(f, name, 20, col, { Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 26), TextXAlignment = Enum.TextXAlignment.Left })
-		label(f, desc, 13, Color3.fromRGB(210, 210, 225), { Position = UDim2.fromOffset(10, 34), Size = UDim2.new(1, -20, 0, 66), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.GothamMedium, TextStrokeTransparency = 1 })
-		local b = button(f, owned and "OWNED ✓" or ("  " .. robux .. " Robux"), owned and Color3.fromRGB(60, 120, 60) or Color3.fromRGB(40, 190, 110), { Position = UDim2.new(0, 10, 1, -42), Size = UDim2.new(1, -20, 0, 34), TextSize = 17 })
+		label(
+			f,
+			desc,
+			13,
+			Color3.fromRGB(210, 210, 225),
+			{
+				Position = UDim2.fromOffset(10, 34),
+				Size = UDim2.new(1, -20, 0, 66),
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Font = Enum.Font.GothamMedium,
+				TextStrokeTransparency = 1,
+			}
+		)
+		local b = button(
+			f,
+			owned and "OWNED ✓" or ("  " .. robux .. " Robux"),
+			owned and Color3.fromRGB(60, 120, 60) or Color3.fromRGB(40, 190, 110),
+			{ Position = UDim2.new(0, 10, 1, -42), Size = UDim2.new(1, -20, 0, 34), TextSize = 17 }
+		)
 		if not owned then
 			b.Activated:Connect(onBuy)
 		end
@@ -343,20 +390,42 @@ local function robuxTab()
 	for i, key in { "VIP", "FINISHERS", "COLOURS" } do
 		local pr = Products[key]
 		if pr.id ~= 0 then
-			card(i, (key == "VIP" and "★ " or "") .. pr.name, pr.desc, pr.robux, passes[key] == true, key == "VIP" and GOLD or Color3.fromRGB(140, 200, 255), function()
-				Menu.request("buyRobux", key)
-			end)
+			card(
+				i,
+				(key == "VIP" and "★ " or "") .. pr.name,
+				pr.desc,
+				pr.robux,
+				passes[key] == true,
+				key == "VIP" and GOLD or Color3.fromRGB(140, 200, 255),
+				function()
+					Menu.request("buyRobux", key)
+				end
+			)
 		end
 	end
 	for i, pr in Products.COINS do
 		if pr.id ~= 0 then
-			card(10 + i, "🪙 " .. pr.coins .. " coins", pr.name .. ". Spend coins on hats, outfits, colours, trails and finishers." .. ((passes.VIP and "") or ""), pr.robux, false, GOLD, function()
-				Menu.request("buyRobux", "COINS", i)
-			end)
+			card(
+				10 + i,
+				"🪙 " .. pr.coins .. " coins",
+				pr.name .. ". Spend coins on hats, outfits, colours, trails and finishers." .. ((passes.VIP and "") or ""),
+				pr.robux,
+				false,
+				GOLD,
+				function()
+					Menu.request("buyRobux", "COINS", i)
+				end
+			)
 		end
 	end
 	if not any then
-		label(sc, "The Robux store opens soon!\n\nKeep playing to earn coins: kills, wins, daily rewards and challenges all pay out.", 18, nil, { Size = UDim2.new(1, 0, 0, 160), TextWrapped = true })
+		label(
+			sc,
+			"The Robux store opens soon!\n\nKeep playing to earn coins: kills, wins, daily rewards and challenges all pay out.",
+			18,
+			nil,
+			{ Size = UDim2.new(1, 0, 0, 160), TextWrapped = true }
+		)
 	end
 end
 
@@ -383,7 +452,13 @@ local function dailyTab()
 		return order
 	end
 	-- streak row
-	label(sc, "🔥 DAILY STREAK: DAY " .. (P.streak or 1), 20, Color3.fromRGB(255, 160, 90), { Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left })
+	label(
+		sc,
+		"🔥 DAILY STREAK: DAY " .. (P.streak or 1),
+		20,
+		Color3.fromRGB(255, 160, 90),
+		{ Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left }
+	)
 	local row = Instance.new("Frame")
 	row.BackgroundTransparency = 1
 	row.Size = UDim2.new(1, 0, 0, 70)
@@ -403,7 +478,12 @@ local function dailyTab()
 		label(f, "🪙 " .. amt, 16, GOLD, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 24) })
 		f.Parent = row
 	end
-	local claim = button(sc, P.claimedToday and "Come back tomorrow for day " .. math.min((P.streak or 1) + 1, 7) or "CLAIM TODAY'S COINS", P.claimedToday and Color3.fromRGB(60, 60, 80) or Color3.fromRGB(255, 140, 40), { Size = UDim2.fromOffset(340, 38), LayoutOrder = o(), TextSize = 17 })
+	local claim = button(
+		sc,
+		P.claimedToday and "Come back tomorrow for day " .. math.min((P.streak or 1) + 1, 7) or "CLAIM TODAY'S COINS",
+		P.claimedToday and Color3.fromRGB(60, 60, 80) or Color3.fromRGB(255, 140, 40),
+		{ Size = UDim2.fromOffset(340, 38), LayoutOrder = o(), TextSize = 17 }
+	)
 	if not P.claimedToday then
 		claim.Activated:Connect(function()
 			Menu.request("claimDaily")
@@ -418,7 +498,13 @@ local function dailyTab()
 			f.BackgroundColor3 = Color3.fromRGB(30, 30, 48)
 			f.LayoutOrder = o()
 			corner(f, 8)
-			label(f, c.t, 15, nil, { Position = UDim2.fromOffset(10, 2), Size = UDim2.new(0.6, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold })
+			label(
+				f,
+				c.t,
+				15,
+				nil,
+				{ Position = UDim2.fromOffset(10, 2), Size = UDim2.new(0.6, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold }
+			)
 			local bar = Instance.new("Frame")
 			bar.Position = UDim2.fromOffset(10, 28)
 			bar.Size = UDim2.new(0.55, 0, 0, 8)
@@ -432,9 +518,20 @@ local function dailyTab()
 			fill.BorderSizePixel = 0
 			corner(fill, 4)
 			fill.Parent = bar
-			label(f, math.min(c.p, c.n) .. " / " .. c.n, 13, nil, { Position = UDim2.new(0.57, 0, 0, 20), Size = UDim2.fromOffset(80, 20), TextXAlignment = Enum.TextXAlignment.Left })
+			label(
+				f,
+				math.min(c.p, c.n) .. " / " .. c.n,
+				13,
+				nil,
+				{ Position = UDim2.new(0.57, 0, 0, 20), Size = UDim2.fromOffset(80, 20), TextXAlignment = Enum.TextXAlignment.Left }
+			)
 			local done = c.p >= c.n
-			local b = button(f, c.claimed and "CLAIMED" or ("🪙 " .. c.c), c.claimed and Color3.fromRGB(50, 70, 50) or (done and Color3.fromRGB(40, 190, 110) or Color3.fromRGB(60, 60, 80)), { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(110, 32) })
+			local b = button(
+				f,
+				c.claimed and "CLAIMED" or ("🪙 " .. c.c),
+				c.claimed and Color3.fromRGB(50, 70, 50) or (done and Color3.fromRGB(40, 190, 110) or Color3.fromRGB(60, 60, 80)),
+				{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(110, 32) }
+			)
 			if done and not c.claimed then
 				b.Activated:Connect(function()
 					Menu.request("claimCh", key, i)
@@ -446,14 +543,39 @@ local function dailyTab()
 	chList("📅 TODAY'S CHALLENGES", P.ch and P.ch.d, "d")
 	chList("🏆 THIS WEEK", P.ch and P.ch.w, "w")
 	-- level road
-	label(sc, "⭐ LEVEL REWARDS (you are level " .. P.level .. ")", 20, nil, { Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left })
+	label(
+		sc,
+		"⭐ LEVEL REWARDS (you are level " .. P.level .. ")",
+		20,
+		nil,
+		{ Size = UDim2.new(1, 0, 0, 26), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left }
+	)
 	for _, r in Cos.LEVEL_REWARDS do
 		local got = P.level >= r.lv
-		label(sc, (got and "✅ " or "🔒 ") .. "Level " .. r.lv .. ": " .. r.n .. " (" .. string.lower(Cos.TITLES[r.kind]) .. ")", 15, got and Color3.fromRGB(150, 255, 150) or Color3.fromRGB(200, 200, 215), { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold })
+		label(
+			sc,
+			(got and "✅ " or "🔒 ") .. "Level " .. r.lv .. ": " .. r.n .. " (" .. string.lower(Cos.TITLES[r.kind]) .. ")",
+			15,
+			got and Color3.fromRGB(150, 255, 150) or Color3.fromRGB(200, 200, 215),
+			{ Size = UDim2.new(1, 0, 0, 22), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold }
+		)
 	end
 	-- stats
 	local s = P.stats or {}
-	label(sc, string.format("📊 Wins %d · Kills %d · Deaths %d · Rounds %d · Best streak %d", s.wins or 0, s.kills or 0, s.deaths or 0, s.rounds or 0, s.best or 0), 15, Color3.fromRGB(190, 190, 210), { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left })
+	label(
+		sc,
+		string.format(
+			"📊 Wins %d · Kills %d · Deaths %d · Rounds %d · Best streak %d",
+			s.wins or 0,
+			s.kills or 0,
+			s.deaths or 0,
+			s.rounds or 0,
+			s.best or 0
+		),
+		15,
+		Color3.fromRGB(190, 190, 210),
+		{ Size = UDim2.new(1, 0, 0, 30), LayoutOrder = o(), TextXAlignment = Enum.TextXAlignment.Left }
+	)
 end
 
 ---------------------------------------------------------------- settings and controls
@@ -473,7 +595,12 @@ local function settingsTab()
 		label(f, name, 18, nil, { Size = UDim2.fromOffset(160, 36), TextXAlignment = Enum.TextXAlignment.Left })
 		for i, opt in opts do
 			local on = st[key] == opt[2]
-			local b = button(f, opt[1], on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62), { Position = UDim2.fromOffset(170 + (i - 1) * 118, 2), Size = UDim2.fromOffset(110, 32) })
+			local b = button(
+				f,
+				opt[1],
+				on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62),
+				{ Position = UDim2.fromOffset(170 + (i - 1) * 118, 2), Size = UDim2.fromOffset(110, 32) }
+			)
 			b.Activated:Connect(function()
 				st[key] = opt[2]
 				Menu.onSetting(key, opt[2])
@@ -492,7 +619,20 @@ Aim with the mouse when holding a gun. Gamepad: left stick move, right stick aim
 
 Last one standing wins the round. Knock people off the map, into lava, saws and lasers.
 Blood is always the colour of the fighter it came from.]]
-	label(body, help, 14, Color3.fromRGB(210, 210, 225), { Size = UDim2.new(1, 0, 0, 200), LayoutOrder = 4, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.GothamMedium })
+	label(
+		body,
+		help,
+		14,
+		Color3.fromRGB(210, 210, 225),
+		{
+			Size = UDim2.new(1, 0, 0, 200),
+			LayoutOrder = 4,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Font = Enum.Font.GothamMedium,
+		}
+	)
 end
 
 ---------------------------------------------------------------- open / close / refresh

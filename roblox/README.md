@@ -1,6 +1,6 @@
 # Ragdoll Rumble (Roblox version)
 
-The web game's own engine, ported to Luau: the same stick fighters, moves, 39 weapons and 47 maps.
+The web game's own engine, ported to Luau: the same stick fighters, moves, 39 weapons and 48 maps (including the boss arena).
 It plays on a flat side view like the web game, built from real 3D parts (spinning weapon pickups,
 parachute crates, depth between near and far limbs). The server runs the fight; each player's own
 fighter is predicted on their screen so it answers instantly.
@@ -9,7 +9,9 @@ fighter is predicted on their screen so it answers instantly.
 
 ## 1. Open and test
 1. In Roblox Studio: **File → Open from File →** `RagdollRumble.rbxlx`.
-2. Press **Play** (F5). Bots fill empty seats (up to 4 fighters), so you can play alone.
+2. Press **Play** (F5). You start on the **main menu** with a bot fight running behind it.
+   Press **QUICK JOIN** to jump into that fight, or **SOLO VS BOTS** / a mode button.
+   In Studio, room buttons turn the test server itself into the room (teleports only work in the live game).
 3. With friends in Studio: **Test → Clients and Servers →** 2 or more players → **Start**.
 
 ## 2. Publish
@@ -75,10 +77,33 @@ Things to know:
 
 The **web** game already updates on every push through GitHub Pages.
 
+## Main menu, rooms and modes
+Everything on the web game's menu is here:
+- **SOLO VS BOTS**: your own private server with bots.
+- **QUICK JOIN**: jump into the fight on the server you're on.
+- **ONLINE ROOMS**: list of public rooms (refreshes every ~12 s); **CREATE PUBLIC ROOM** makes one.
+- **PRIVATE ROOM**: a room only people with its **5-letter code** can join. **JOIN BY CODE** types one in.
+- **CAGE FIGHT, TAG, BOSS FIGHT, SANDBOX**: start a room in that mode (or switch your room, if you're the host).
+- **LOCKER, SHOP, CHALLENGES, SETTINGS, CONTROLS, WEAPONS, STAGES**.
+- **Host settings** (in a room): mode, public/private, bots and bot level, health, win target, crate rate,
+  skip stage, and turning single weapons and stages on or off.
+- **Pause** (P key or the ❚❚ button): resume, skip stage (host), host settings, settings, controls, quit to menu, leave room.
+- **Match winner screen**: first to the win target (7 on public servers, 5 in rooms) wins the match. Choose REMATCH or MENU.
+- **BOSS FIGHT**: everyone teams up against The Warden (four attack phases: volley, sweeping beams, wall barrage, dash).
+  Clearing a level brings it back stronger. Friendly fire is off.
+- **SANDBOX**: training dummies, spawn any weapon or crate, time and gravity dials, next stage. No coins.
+
+Rooms are reserved servers: codes and the public list are kept in MemoryStore. This needs
+**Game Settings → Security → Enable Studio Access to API Services** for testing, and works by itself once published.
+
+Not ported from the web game yet: the Titan power core and tick bombs.
+
 ## Code layout (Rojo)
-- `src/shared/Sim`: the simulation (World, Player, Combat, Ragdoll, AI, Game), in the web game's units.
+- `src/shared/Sim`: the simulation (World, Player, Combat, Ragdoll, AI, Boss, Game), in the web game's units.
 - `src/shared/Data`: maps, themes, weapons, moves, cosmetics. `src/shared/Net.luau`: binary snapshots and input.
-- `src/server`: the 120 Hz game loop, bots, rewards (`Main.server.luau`), saves and Robux (`Profiles.luau`).
-- `src/client`: camera and stage (`View`), fighters, weapons, items, effects and finishers (`Fx`), HUD, menus, controls.
+- `src/server`: the 120 Hz game loop, bots, rewards (`Main.server.luau`), saves and Robux (`Profiles.luau`),
+  rooms, codes, quick join, host controls and sandbox controls (`Rooms.luau`).
+- `src/client`: camera and stage (`View`), fighters, weapons, items, effects and finishers (`Fx`), HUD, shop (`Menu`),
+  main menu, rooms, pause and winner screens (`MainMenu`), The Warden (`BossView`), controls.
 
 Build: `rojo build default.project.json -o RagdollRumble.rbxlx`.

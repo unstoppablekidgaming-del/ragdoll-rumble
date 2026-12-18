@@ -8,8 +8,11 @@ for i, k in MV do
 	MVI[k] = i
 end
 Net.MV, Net.MVI = MV, MVI
-local STATES = { "countdown", "play", "roundEnd" }
-local STI = { countdown = 1, play = 2, roundEnd = 3 }
+local STATES = { "countdown", "play", "roundEnd", "matchEnd" }
+local STI = { countdown = 1, play = 2, roundEnd = 3, matchEnd = 4 }
+local MODES = { "versus", "cage", "tag", "boss", "sandbox" }
+local MOI = { versus = 1, cage = 2, tag = 3, boss = 4, sandbox = 5 }
+Net.MODES = MODES
 
 ---------------------------------------------------------------- writer / reader
 local W = {}
@@ -122,6 +125,7 @@ function Net.encode(G, wIndex)
 		w:u8(string.byte(id, i))
 	end
 	w:f32(G.t)
+	w:f32(G.rt or G.t)
 	w:f32(m.t)
 	w:f32(m.ht)
 	w:u8(STI[G.state] or 2)
@@ -130,6 +134,11 @@ function Net.encode(G, wIndex)
 	local T = G.tag
 	w:u8(T and T.it and T.it.idx or 0)
 	w:u16(T and math.max(0, T.t) * 10 or 0)
+	w:u8(MOI[G.mode] or 1)
+	w:u8(G.bossLevel or 1)
+	w:u8((G.settings.ts or 1) * 100)
+	w:u8((G.settings.grav or 1) * 100)
+	w:u8(G.settings.winTarget or 0)
 	-- fighters
 	local list = {}
 	for _, p in G.players do
@@ -140,7 +149,14 @@ function Net.encode(G, wIndex)
 	w:u8(#list)
 	for _, p in list do
 		w:u8(p.idx)
-		local f1 = (p.alive and 1 or 0) + (p.grounded and 2 or 0) + (p.blocking and 4 or 0) + (p.burn > 0 and 8 or 0) + (p.beamSegs and 16 or 0) + (p.punchHand == 1 and 32 or 0) + (p.waiting and 64 or 0) + ((p.inp and (p.inp.down == 1 or p.inp.down == true)) and 128 or 0)
+		local f1 = (p.alive and 1 or 0)
+			+ (p.grounded and 2 or 0)
+			+ (p.blocking and 4 or 0)
+			+ (p.burn > 0 and 8 or 0)
+			+ (p.beamSegs and 16 or 0)
+			+ (p.punchHand == 1 and 32 or 0)
+			+ (p.waiting and 64 or 0)
+			+ ((p.inp and (p.inp.down == 1 or p.inp.down == true)) and 128 or 0)
 		w:u8(f1)
 		w:i16(p.x)
 		w:i16(p.y)
@@ -232,6 +248,32 @@ function Net.encode(G, wIndex)
 		w:u8(s.maxhp > 0 and math.max(0, s.hp) / s.maxhp * 255 or 255)
 		w:u8(math.min(255, (s.load or 0) * 80))
 	end
+	-- the Warden
+	local B = G.boss
+	if B and not B.gone then
+		w:u8(1)
+		w:i16(B.x)
+		w:i16(B.y)
+		w:i16(B.vx)
+		w:i16(B.vy)
+		w:f32(B.hp)
+		w:f32(B.maxhp)
+		w:u8(B.phase)
+		w:u8(B.level)
+		w:u8(ang8(B.rot))
+		w:u8((B.alive and 1 or 0) + (B.hitT > 0 and 2 or 0) + ((B.dash and B.dash.warn > 0) and 4 or 0) + ((B.dash and B.dash.go > 0) and 8 or 0))
+		w:i16(B.dash and B.dash.tx or 0)
+		w:i16(B.dash and B.dash.ty or 0)
+		w:u8(#B.beams)
+		for _, be in B.beams do
+			w:u16(ang16(be.a))
+			w:u8((be.warn > 0 and 1 or 0) + (be.life > 0 and 2 or 0))
+			w:i16(be.ex)
+			w:i16(be.ey)
+		end
+	else
+		w:u8(0)
+	end
 	return w:done()
 end
 
@@ -245,6 +287,7 @@ function Net.decode(b)
 	end
 	s.mapId = table.concat(chars)
 	s.t = r:f32()
+	s.rt = r:f32()
 	s.mt = r:f32()
 	s.ht = r:f32()
 	s.state = STATES[r:u8()] or "play"
@@ -252,6 +295,11 @@ function Net.decode(b)
 	s.windF = r:i16()
 	s.tagIt = r:u8()
 	s.tagT = r:u16() / 10
+	s.mode = MODES[r:u8()] or "versus"
+	s.bossLevel = r:u8()
+	s.ts = r:u8() / 100
+	s.grav = r:u8() / 100
+	s.winTarget = r:u8()
 	s.players = {}
 	for _ = 1, r:u8() do
 		local p = {}
@@ -322,7 +370,34 @@ function Net.decode(b)
 	for _ = 1, r:u16() do
 		local i = r:u16()
 		local f = r:u8()
-		table.insert(s.plats, { i = i, alive = bit32.btest(f, 1), falling = bit32.btest(f, 2), crumbling = bit32.btest(f, 4), hot = bit32.rshift(f, 3), x = r:i16(), y = r:i16(), rot = r:i16() / 1000, hp = r:u8() / 255, load = r:u8() / 80 })
+		table.insert(
+			s.plats,
+			{
+				i = i,
+				alive = bit32.btest(f, 1),
+				falling = bit32.btest(f, 2),
+				crumbling = bit32.btest(f, 4),
+				hot = bit32.rshift(f, 3),
+				x = r:i16(),
+				y = r:i16(),
+				rot = r:i16() / 1000,
+				hp = r:u8() / 255,
+				load = r:u8() / 80,
+			}
+		)
+	end
+	if r:u8() == 1 then
+		local B = { x = r:i16(), y = r:i16(), vx = r:i16(), vy = r:i16(), hp = r:f32(), maxhp = r:f32(), phase = r:u8(), level = r:u8(), rot = unang8(r:u8()) }
+		local f = r:u8()
+		B.alive, B.hit, B.warn, B.dashing = bit32.btest(f, 1), bit32.btest(f, 2), bit32.btest(f, 4), bit32.btest(f, 8)
+		B.tx, B.ty = r:i16(), r:i16()
+		B.beams = {}
+		for _ = 1, r:u8() do
+			local a = unang16(r:u16())
+			local bf = r:u8()
+			table.insert(B.beams, { a = a, warn = bit32.btest(bf, 1), live = bit32.btest(bf, 2), ex = r:i16(), ey = r:i16() })
+		end
+		s.boss = B
 	end
 	return s
 end

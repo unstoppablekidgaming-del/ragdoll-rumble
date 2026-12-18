@@ -104,7 +104,16 @@ end
 
 function Fx.smoke(x, y, n, col, sz, life)
 	for _ = 1, n do
-		local q = Fx.part(x + rand(-8, 8), y + rand(-8, 8), rand(-40, 40), rand(-90, -20), (life or 1) * rand(0.7, 1.3), (sz or 14) * rand(0.6, 1.3), col or "#555555", { kind = "ball", dr = 1.5, grow = (sz or 14) * 1.4, z = -0.2 })
+		local q = Fx.part(
+			x + rand(-8, 8),
+			y + rand(-8, 8),
+			rand(-40, 40),
+			rand(-90, -20),
+			(life or 1) * rand(0.7, 1.3),
+			(sz or 14) * rand(0.6, 1.3),
+			col or "#555555",
+			{ kind = "ball", dr = 1.5, grow = (sz or 14) * 1.4, z = -0.2 }
+		)
 		q.p.Transparency = 0.4
 	end
 end
@@ -119,13 +128,31 @@ end
 function Fx.debris(x, y, n, col, sz, spd)
 	sz, spd = sz or 6, spd or 500
 	for _ = 1, n do
-		Fx.part(x + rand(-10, 10), y + rand(-10, 10), rand(-spd, spd), rand(-spd * 1.2, spd * 0.2), rand(0.7, 1.4), rand(sz * 0.5, sz * 1.4), col, { kind = "block", g = 1800, vr = rand(-15, 15), land = true })
+		Fx.part(
+			x + rand(-10, 10),
+			y + rand(-10, 10),
+			rand(-spd, spd),
+			rand(-spd * 1.2, spd * 0.2),
+			rand(0.7, 1.4),
+			rand(sz * 0.5, sz * 1.4),
+			col,
+			{ kind = "block", g = 1800, vr = rand(-15, 15), land = true }
+		)
 	end
 end
 
 function Fx.fire(x, y, n)
 	for _ = 1, n or 6 do
-		Fx.part(x + rand(-10, 10), y + rand(-10, 10), rand(-60, 60), rand(-220, -80), rand(0.25, 0.5), rand(6, 12), pick({ "#ffb347", "#ff6a1a", "#ffe27a" }), { kind = "nball", grow = -14 })
+		Fx.part(
+			x + rand(-10, 10),
+			y + rand(-10, 10),
+			rand(-60, 60),
+			rand(-220, -80),
+			rand(0.25, 0.5),
+			rand(6, 12),
+			pick({ "#ffb347", "#ff6a1a", "#ffe27a" }),
+			{ kind = "nball", grow = -14 }
+		)
 	end
 end
 
@@ -247,7 +274,16 @@ function Fx.blood(x, y, dx, dy, col, n, speed)
 	for _ = 1, n do
 		local a = base + rand(-0.6, 0.6)
 		local s = rand(0.3, 1) * (speed or 600)
-		Fx.part(x, y, math.cos(a) * s + rand(-60, 60), math.sin(a) * s - rand(60, 220), rand(0.6, 1.4), rand(2.2, 4.8), dark, { kind = "ball", g = 1500, dr = 0.6, blood = dark })
+		Fx.part(
+			x,
+			y,
+			math.cos(a) * s + rand(-60, 60),
+			math.sin(a) * s - rand(60, 220),
+			rand(0.6, 1.4),
+			rand(2.2, 4.8),
+			dark,
+			{ kind = "ball", g = 1500, dr = 0.6, blood = dark }
+		)
 	end
 	-- a short mist
 	for _ = 1, math.floor(n / 3) do
@@ -339,17 +375,79 @@ function Fx.snd(name, pitch, vol)
 	s:Play()
 end
 
+---------------------------------------------------------------- dynamic lights (muzzle flashes, explosions, impacts)
+local lights = {}
+local lightFree = {}
+local lightFolder = Gfx.folder("Lights")
+function Fx.light(x, y, range, col, life, bright)
+	if #lights > 24 then
+		return
+	end
+	local L = table.remove(lightFree)
+	if not L then
+		local a = Instance.new("Part")
+		a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch = true, false, false, false
+		a.Transparency = 1
+		a.Size = Vector3.new(0.1, 0.1, 0.1)
+		a.Parent = lightFolder
+		local pl = Instance.new("PointLight")
+		pl.Shadows = false
+		pl.Parent = a
+		L = { a = a, pl = pl }
+	end
+	L.a.CFrame = CFrame.new(x * Gfx.S, -y * Gfx.S, 2)
+	L.pl.Color = Gfx.col(col or "#ffd27a")
+	L.pl.Range = range
+	L.b0 = bright or 3
+	L.pl.Brightness = L.b0
+	L.pl.Enabled = true
+	L.t, L.life = life or 0.15, life or 0.15
+	table.insert(lights, L)
+end
+local function updateLights(dt)
+	for i = #lights, 1, -1 do
+		local L = lights[i]
+		L.t -= dt
+		if L.t <= 0 then
+			L.pl.Enabled = false
+			table.remove(lights, i)
+			table.insert(lightFree, L)
+		else
+			L.pl.Brightness = L.b0 * (L.t / L.life)
+		end
+	end
+end
+
 ---------------------------------------------------------------- explosions
 function Fx.boom(x, y, R)
+	Fx.light(x, y, math.clamp(R / 6, 14, 40), "#ffb347", 0.45, 6)
 	Fx.ring(x, y, R * 1.3, "#ffe3a0", 0.32, 10)
 	Fx.ring(x, y, R * 0.8, "#ffffff", 0.18, 4)
 	for _ = 1, 22 do
 		local a, s = rand(0, TAU), rand(50, 520)
-		Fx.part(x, y, math.cos(a) * s, math.sin(a) * s, rand(0.3, 0.7), rand(14, 30), pick({ "#ffef9a", "#ffb347", "#ff6a1a", "#ff3d1a" }), { kind = "nball", dr = 4, grow = -10 })
+		Fx.part(
+			x,
+			y,
+			math.cos(a) * s,
+			math.sin(a) * s,
+			rand(0.3, 0.7),
+			rand(14, 30),
+			pick({ "#ffef9a", "#ffb347", "#ff6a1a", "#ff3d1a" }),
+			{ kind = "nball", dr = 4, grow = -10 }
+		)
 	end
 	for _ = 1, 14 do
 		local a, s = rand(0, TAU), rand(30, 260)
-		local q = Fx.part(x + math.cos(a) * 20, y + math.sin(a) * 20, math.cos(a) * s, math.sin(a) * s - 60, rand(1, 2.2), rand(18, 34), pick({ "#3a3a3a", "#555555", "#2a2525" }), { kind = "ball", dr = 2.2, grow = 30, z = -0.3 })
+		local q = Fx.part(
+			x + math.cos(a) * 20,
+			y + math.sin(a) * 20,
+			math.cos(a) * s,
+			math.sin(a) * s - 60,
+			rand(1, 2.2),
+			rand(18, 34),
+			pick({ "#3a3a3a", "#555555", "#2a2525" }),
+			{ kind = "ball", dr = 2.2, grow = 30, z = -0.3 }
+		)
 		q.p.Transparency = 0.3
 	end
 	Fx.sparks(x, y, 0, math.pi, 24, "#ffd27a", 300, 1300, 0.6)
@@ -381,7 +479,16 @@ local function burst(x, y, n, sp, cols, o)
 		local a = rand(0, TAU)
 		local s = sp * rand(0.4, 1)
 		local col = type(cols) == "table" and pick(cols) or cols
-		Fx.part(x, y, math.cos(a) * s, math.sin(a) * s + (o.up or 0), rand(o.l0 or 0.8, o.l1 or 1.6), rand(o.s0 or 4, o.s1 or 9), col, { kind = o.kind or "nball", g = o.g or 600, dr = o.dr or 1, vr = rand(-12, 12), grow = o.grow })
+		Fx.part(
+			x,
+			y,
+			math.cos(a) * s,
+			math.sin(a) * s + (o.up or 0),
+			rand(o.l0 or 0.8, o.l1 or 1.6),
+			rand(o.s0 or 4, o.s1 or 9),
+			col,
+			{ kind = o.kind or "nball", g = o.g or 600, dr = o.dr or 1, vr = rand(-12, 12), grow = o.grow }
+		)
 	end
 end
 
@@ -409,18 +516,35 @@ end
 FIN["Black Hole"] = function(x, y)
 	for _ = 1, 120 do
 		local a, r = rand(0, TAU), rand(80, 260)
-		Fx.part(x + math.cos(a) * r, y + math.sin(a) * r, 0, 0, rand(1, 1.8), rand(3, 6), pick({ "#b56bff", "#ff5ad8", "#6a4dff" }), { kind = "nball", pull = 4, cx = x, cy = y, orbit = 5 })
+		Fx.part(
+			x + math.cos(a) * r,
+			y + math.sin(a) * r,
+			0,
+			0,
+			rand(1, 1.8),
+			rand(3, 6),
+			pick({ "#b56bff", "#ff5ad8", "#6a4dff" }),
+			{ kind = "nball", pull = 4, cx = x, cy = y, orbit = 5 }
+		)
 	end
 	local core = Fx.part(x, y, 0, 0, 1.8, 40, "#05020a", { kind = "ball", grow = -10, fade = false })
 	core.z = 1
 	Fx.snd("hole", 0.5, 1)
 end
 FIN["Confetti Storm"] = function(x, y)
-	burst(x, y - 40, 160, 620, { "#ff4b4b", "#4dd0ff", "#ffd23a", "#7dff6a", "#ffffff" }, { kind = "block", g = 420, dr = 0.6, l0 = 1.6, l1 = 2.6, s0 = 5, s1 = 9, up = -200 })
+	burst(
+		x,
+		y - 40,
+		160,
+		620,
+		{ "#ff4b4b", "#4dd0ff", "#ffd23a", "#7dff6a", "#ffffff" },
+		{ kind = "block", g = 420, dr = 0.6, l0 = 1.6, l1 = 2.6, s0 = 5, s1 = 9, up = -200 }
+	)
 end
 FIN["Spirit Rise"] = function(x, y, col)
 	for _ = 1, 70 do
-		local q = Fx.part(x + rand(-30, 30), y + rand(-60, 20), rand(-20, 20), rand(-260, -120), rand(1.4, 2.4), rand(4, 8), "#e8f4ff", { kind = "nball", dr = 0.3 })
+		local q =
+			Fx.part(x + rand(-30, 30), y + rand(-60, 20), rand(-20, 20), rand(-260, -120), rand(1.4, 2.4), rand(4, 8), "#e8f4ff", { kind = "nball", dr = 0.3 })
 		q.p.Transparency = 0.3
 	end
 	Fx.ghost = { x = x, y = y, col = col, t = 2.2 }
@@ -432,7 +556,16 @@ FIN["Ice Shatter"] = function(x, y)
 end
 FIN["Inferno Pillar"] = function(x, y)
 	for i = 1, 140 do
-		Fx.part(x + math.cos(i) * 30, y + 20, rand(-30, 30), rand(-800, -300), rand(0.8, 1.6), rand(8, 16), pick({ "#ffef9a", "#ffb347", "#ff6a1a" }), { kind = "nball", grow = -6, dr = 0.5 })
+		Fx.part(
+			x + math.cos(i) * 30,
+			y + 20,
+			rand(-30, 30),
+			rand(-800, -300),
+			rand(0.8, 1.6),
+			rand(8, 16),
+			pick({ "#ffef9a", "#ffb347", "#ff6a1a" }),
+			{ kind = "nball", grow = -6, dr = 0.5 }
+		)
 	end
 	Fx.smoke(x, y - 200, 12, "#2a2020", 30, 2)
 end
@@ -450,14 +583,32 @@ FIN["Orbital Strike"] = function(x, y)
 end
 FIN["Pixel Delete"] = function(x, y, col)
 	for _ = 1, 140 do
-		Fx.part(x + rand(-20, 20), y + rand(-50, 50), rand(-80, 80), rand(-200, -40), rand(1, 2), 7, pick({ col, Color3.new(1, 1, 1), Color3.fromRGB(0, 255, 120) }), { kind = "block", dr = 0.5 })
+		Fx.part(
+			x + rand(-20, 20),
+			y + rand(-50, 50),
+			rand(-80, 80),
+			rand(-200, -40),
+			rand(1, 2),
+			7,
+			pick({ col, Color3.new(1, 1, 1), Color3.fromRGB(0, 255, 120) }),
+			{ kind = "block", dr = 0.5 }
+		)
 	end
 end
 FIN["Galaxy Swirl"] = function(x, y)
 	for arm = 0, 2 do
 		for i = 0, 49 do
 			local a, R = arm * TAU / 3 + i * 0.12, 20 + i * 5
-			Fx.part(x + math.cos(a) * R, y - 50 + math.sin(a) * R * 0.4, 0, 0, rand(1.5, 2.2), rand(3, 6), pick({ "#b56bff", "#4dd0ff", "#ffffff", "#ff6bd0" }), { kind = "nball", orbit = 3, cx = x, cy = y - 50 })
+			Fx.part(
+				x + math.cos(a) * R,
+				y - 50 + math.sin(a) * R * 0.4,
+				0,
+				0,
+				rand(1.5, 2.2),
+				rand(3, 6),
+				pick({ "#b56bff", "#4dd0ff", "#ffffff", "#ff6bd0" }),
+				{ kind = "nball", orbit = 3, cx = x, cy = y - 50 }
+			)
 		end
 	end
 end
@@ -465,7 +616,16 @@ FIN["Meteor"] = function(x, y)
 	local sx, sy = x - 500, y - 900
 	for i = 0, 19 do
 		task.delay(i * 0.02, function()
-			local q = Fx.part(sx + (x - sx) * i / 20, sy + (y - sy) * i / 20, 0, 0, 0.6, 26 - i * 0.6, pick({ "#ffb347", "#ff6a1a", "#ffef9a" }), { kind = "nball", grow = -20 })
+			local q = Fx.part(
+				sx + (x - sx) * i / 20,
+				sy + (y - sy) * i / 20,
+				0,
+				0,
+				0.6,
+				26 - i * 0.6,
+				pick({ "#ffb347", "#ff6a1a", "#ffef9a" }),
+				{ kind = "nball", grow = -20 }
+			)
 			q.z = 1
 		end)
 	end
@@ -509,7 +669,16 @@ FIN["Disco Fever"] = function(x, y)
 end
 FIN["Heartbreak"] = function(x, y)
 	for _ = 1, 40 do
-		local q = Fx.part(x + rand(-40, 40), y - 40 + rand(-20, 20), rand(-200, 200), rand(-400, -100), rand(1.2, 2), rand(6, 11), pick({ "#ff4b8a", "#ff2e6a", "#ffb3d0" }), { kind = "nball", g = 250, dr = 0.5 })
+		local q = Fx.part(
+			x + rand(-40, 40),
+			y - 40 + rand(-20, 20),
+			rand(-200, 200),
+			rand(-400, -100),
+			rand(1.2, 2),
+			rand(6, 11),
+			pick({ "#ff4b8a", "#ff2e6a", "#ffb3d0" }),
+			{ kind = "nball", g = 250, dr = 0.5 }
+		)
 		q.rot = 0.785
 	end
 	Fx.pop(x, y - 140, "</3", "#ff4b8a", 40)
@@ -517,7 +686,16 @@ end
 FIN["Tornado"] = function(x, y)
 	for i = 0, 140 do
 		local h = i * 4
-		Fx.part(x + math.cos(i * 0.7) * (10 + h * 0.25), y - h * 0.8, 0, -60, rand(1.2, 2), rand(4, 8), pick({ "#c8c8c8", "#9a9a9a", "#e8e8e8" }), { kind = "ball", orbit = 6, cx = x, cy = y - h * 0.8 })
+		Fx.part(
+			x + math.cos(i * 0.7) * (10 + h * 0.25),
+			y - h * 0.8,
+			0,
+			-60,
+			rand(1.2, 2),
+			rand(4, 8),
+			pick({ "#c8c8c8", "#9a9a9a", "#e8e8e8" }),
+			{ kind = "ball", orbit = 6, cx = x, cy = y - h * 0.8 }
+		)
 	end
 	Fx.snd("hole", 1.2, 0.8)
 end
@@ -545,7 +723,16 @@ FIN["Shockwave"] = function(x, y)
 end
 FIN["Royal Decree"] = function(x, y)
 	for _ = 1, 60 do
-		Fx.part(x + rand(-300, 300), y - rand(400, 700), rand(-30, 30), rand(80, 200), rand(2, 3), rand(5, 8), pick({ "#ffd23a", "#ffffff", "#c8303a" }), { kind = "block", vr = rand(-8, 8), dr = 0.3 })
+		Fx.part(
+			x + rand(-300, 300),
+			y - rand(400, 700),
+			rand(-30, 30),
+			rand(80, 200),
+			rand(2, 3),
+			rand(5, 8),
+			pick({ "#ffd23a", "#ffffff", "#c8303a" }),
+			{ kind = "block", vr = rand(-8, 8), dr = 0.3 }
+		)
 	end
 	Fx.pop(x, y - 160, "BY ROYAL DECREE", "#ffd23a", 34)
 	Fx.ring(x, y - 40, 180, "#ffd23a", 0.6, 8)
@@ -563,6 +750,7 @@ end
 
 ---------------------------------------------------------------- per-frame update
 function Fx.update(dt, camZoom)
+	updateLights(dt)
 	for i = #live, 1, -1 do
 		local q = live[i]
 		if q.delay > 0 then

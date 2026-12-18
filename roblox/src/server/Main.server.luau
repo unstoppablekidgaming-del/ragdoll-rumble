@@ -13,9 +13,10 @@ local Player = require(Sim.Player)
 local Net = require(Shared.Net)
 local Cos = require(Shared.Data.Cosmetics)
 local Profiles = require(script.Parent.Profiles)
+local Rooms = require(script.Parent.Rooms)
 
 local G, F = Core.G, Core.F
-G.settings = { hp = 100, cpu = 1, crate = 1, mode = "mix", minFighters = 4 }
+G.settings = { hp = 100, cpu = 1, crate = 1, mode = "mix", minFighters = 4, winTarget = 7 }
 
 ---------------------------------------------------------------- remotes
 local folder = Instance.new("Folder")
@@ -34,6 +35,7 @@ local Prof = remote("RemoteEvent", "Prof")
 local Roster = remote("RemoteEvent", "Roster")
 local Toast = remote("RemoteEvent", "Toast")
 local Ping = remote("RemoteFunction", "Ping")
+local RoomR = remote("RemoteEvent", "Room")
 folder.Parent = RS
 
 local wIndex = {}
@@ -63,7 +65,8 @@ local function look(pl)
 	}
 end
 
-local BOT_NAMES = { "Sticky", "Noodle", "Twig", "Bonk", "Wobbles", "Scrap", "Flail", "Ziggy", "Pogo", "Biscuit", "Rumble", "Doodle", "Kebab", "Pixel", "Nugget", "Spud" }
+local BOT_NAMES =
+	{ "Sticky", "Noodle", "Twig", "Bonk", "Wobbles", "Scrap", "Flail", "Ziggy", "Pogo", "Biscuit", "Rumble", "Doodle", "Kebab", "Pixel", "Nugget", "Spud" }
 
 local function sendRoster()
 	local list = {}
@@ -179,7 +182,14 @@ end
 
 local function balanceBots()
 	local h = humans()
-	local want = h == 0 and 0 or math.max(0, G.settings.minFighters - h)
+	local want
+	if #Players:GetPlayers() == 0 then
+		want = 0
+	elseif G.settings.bots then
+		want = math.min(G.settings.bots, 8 - h)
+	else
+		want = math.max(0, (G.settings.minFighters or 4) - h)
+	end
 	local bots = {}
 	for _, p in G.players do
 		if p.cpu then
@@ -191,6 +201,15 @@ local function balanceBots()
 	end
 	while #bots < want and #G.players < 8 do
 		table.insert(bots, addBot())
+	end
+	local sbx = G.settings.mode == "sandbox"
+	for i, b in bots do
+		b.dummy = sbx or nil
+		if sbx then
+			b.name = "DUMMY " .. i
+		elseif string.sub(b.name, 1, 6) == "DUMMY " then
+			b.name = BOT_NAMES[math.random(1, #BOT_NAMES)]
+		end
 	end
 end
 
@@ -204,6 +223,9 @@ end
 ---------------------------------------------------------------- rewards
 local winStreak = {}
 F.onKill = function(victim, killer, how, o)
+	if G.mode == "sandbox" then
+		return -- practice: no coins, no stats
+	end
 	local kp = killer and killer.owner
 	local vp = victim.owner
 	if vp then
@@ -235,7 +257,7 @@ F.onKill = function(victim, killer, how, o)
 		end
 	end
 	-- finisher on the last kill of the round
-	if killer and killer ~= victim and G.mode ~= "tag" then
+	if killer and killer ~= victim and G.mode ~= "tag" and G.mode ~= "boss" and killer.isPlayer then
 		local left = 0
 		for _, q in G.players do
 			if q.alive and q ~= killer then
@@ -254,7 +276,50 @@ F.onCombo = function(p)
 	end
 end
 
-F.onRoundEnd = function(w)
+F.onBossKill = function(src)
+	for _, p in G.players do
+		local pl = p.owner
+		if pl and not p.waiting then
+			Profiles.addCoins(pl, p == src and 60 or 40, p == src and "WARDEN DOWN · FINAL BLOW" or "WARDEN DOWN")
+			Profiles.addXp(pl, 40)
+			pushProfile(pl)
+		end
+	end
+end
+
+F.onMatchEnd = function(w)
+	local pl = w and w.owner
+	if pl then
+		Profiles.addCoins(pl, 100, "MATCH WIN")
+		Profiles.addXp(pl, 80)
+		pushProfile(pl)
+	end
+end
+
+F.onRoundEnd = function(w, info)
+	if G.mode == "sandbox" then
+		return
+	end
+	if info and info.boss ~= nil then
+		for _, p in G.players do
+			local pl = p.owner
+			if pl and not p.waiting then
+				local d = Profiles.data[pl]
+				if d then
+					d.stats.rounds += 1
+					Profiles.bump(pl, "played")
+					Profiles.addXp(pl, 10)
+					if info.boss then
+						d.stats.wins += 1
+						Profiles.bump(pl, "rounds")
+						Profiles.addCoins(pl, 25 + 10 * (info.level or 1), "LEVEL " .. tostring(info.level or 1) .. " CLEARED")
+					end
+					pushProfile(pl)
+				end
+			end
+		end
+		return
+	end
 	for _, p in G.players do
 		local pl = p.owner
 		if pl and not p.waiting then
@@ -286,6 +351,101 @@ F.onRoundEnd = function(w)
 	end
 end
 
+---------------------------------------------------------------- room state, joining and leaving the fight
+local function sendRoom(pl)
+	local st = Rooms.state()
+	if pl then
+		RoomR:FireClient(pl, st)
+	else
+		RoomR:FireAllClients(st)
+	end
+end
+
+-- QUICK JOIN / PLAY: take a seat in this server's fight
+local function playFight(pl)
+	if fighterOf[pl] then
+		return true
+	end
+	local d = Profiles.data[pl]
+	if not d then
+		return false, "Still loading your profile..."
+	end
+	if #G.players >= 8 then
+		for _, q in G.players do
+			if q.cpu then
+				Game.removePlayer(q)
+				break
+			end
+		end
+	end
+	if #G.players >= 8 then
+		return false, "This arena is full (8 fighters). Try ONLINE ROOMS."
+	end
+	local lk = look(pl)
+	local p = Game.addPlayer({ cpu = false, name = pl.DisplayName, userId = pl.UserId, colorHex = lk.colorHex })
+	p.owner = pl
+	p.look = lk
+	p.vip = d.passes.VIP == true
+	p.level = Profiles.level(d.xp)
+	fighterOf[pl] = p
+	pushProfile(pl)
+	sendRoster()
+	if not G.map then
+		Game.startRound()
+	elseif G.mode == "sandbox" then
+		local s = Game.sandboxSpot(math.random(1, 9), {})
+		p.waiting = false
+		p:spawn(s[1], s[2])
+	elseif G.state == "play" or G.state == "countdown" then
+		local fighting = 0
+		for _, q in G.players do
+			if q.alive and not q.cpu then
+				fighting += 1
+			end
+		end
+		if fighting == 0 then
+			Game.startRound() -- only bots were playing: restart so the newcomer gets in now
+		end
+	end
+	return true
+end
+
+local function leaveFight(pl)
+	local p = fighterOf[pl]
+	if p then
+		if p.alive then
+			Core.ev("left", p.idx)
+		end
+		inputs[p] = nil
+		Game.removePlayer(p)
+		fighterOf[pl] = nil
+		balanceBots()
+		sendRoster()
+	end
+	return true
+end
+
+Rooms.G, Rooms.Game, Rooms.World = G, Game, World
+Rooms.onChange = function()
+	sendRoom()
+end
+Rooms.toast = function(pl, text)
+	Toast:FireClient(pl, text)
+end
+Rooms.play = function(pl)
+	playFight(pl)
+end
+Rooms.leaveFight = leaveFight
+Rooms.balance = function()
+	balanceBots()
+	sendRoster()
+end
+Rooms.restart = function()
+	if #Players:GetPlayers() > 0 then
+		Game.startRound()
+	end
+end
+
 ---------------------------------------------------------------- players
 local function onJoin(pl)
 	local ls = Instance.new("Folder")
@@ -302,40 +462,16 @@ local function onJoin(pl)
 		Profiles.release(pl)
 		return
 	end
-	local lk = look(pl)
-	local p = nil
-	if #G.players >= 8 then
-		-- table full: drop a bot, or watch until a seat opens
-		for _, q in G.players do
-			if q.cpu then
-				Game.removePlayer(q)
-				break
-			end
-		end
-	end
-	if #G.players < 8 then
-		p = Game.addPlayer({ cpu = false, name = pl.DisplayName, userId = pl.UserId, colorHex = lk.colorHex })
-		p.owner = pl
-		p.look = lk
-		p.vip = d.passes.VIP == true
-		p.level = Profiles.level(d.xp)
-		fighterOf[pl] = p
-	end
+	local autoPlay = Rooms.onJoin(pl)
 	pushProfile(pl)
 	sendRoster()
-	-- the first human in an empty server starts a round straight away
+	sendRoom()
+	-- the first person in an empty server starts the background fight (bots) behind the main menu
 	if not G.map then
 		Game.startRound()
-	elseif G.state == "play" then
-		local fighting = 0
-		for _, q in G.players do
-			if q.alive and not q.cpu then
-				fighting += 1
-			end
-		end
-		if fighting == 0 then
-			Game.startRound() -- only bots were playing: restart so the newcomer gets in now
-		end
+	end
+	if autoPlay then
+		playFight(pl)
 	end
 end
 
@@ -345,6 +481,7 @@ for _, pl in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(pl)
+	task.defer(Rooms.onLeave, pl)
 	local p = fighterOf[pl]
 	if p then
 		if p.alive then
@@ -389,6 +526,26 @@ In.OnServerEvent:Connect(function(pl, b)
 end)
 
 Req.OnServerInvoke = function(pl, what, a, b)
+	if what == "play" then
+		return playFight(pl)
+	elseif what == "leave" then
+		return leaveFight(pl)
+	elseif what == "create" then
+		return Rooms.create(pl, a, b == "pub", b == "solo")
+	elseif what == "join" then
+		return Rooms.joinCode(pl, a)
+	elseif what == "rooms" then
+		return true, Rooms.list()
+	elseif what == "leaveRoom" then
+		return Rooms.leaveRoom(pl)
+	elseif what == "host" then
+		return Rooms.host(pl, a, b)
+	elseif what == "sbx" then
+		return Rooms.sandbox(pl, a, b, fighterOf[pl])
+	elseif what == "room" then
+		sendRoom(pl)
+		return true
+	end
 	local ok, err = Profiles.request(pl, what, a, b)
 	pushProfile(pl)
 	return ok, err

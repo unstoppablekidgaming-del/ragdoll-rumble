@@ -29,6 +29,8 @@ local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local Hud = require(script.Parent.Hud)
 local Menu = require(script.Parent.Menu)
+local MainMenu = require(script.Parent.MainMenu)
+local BossView = require(script.Parent.BossView)
 
 local rand, pick, lerp, hypot, angDiff, STEP = Core.rand, Core.pick, Core.lerp, Core.hypot, Core.angDiff, Core.STEP
 
@@ -53,8 +55,16 @@ F.onCombo = nil
 
 local NetF = RS:WaitForChild("Net")
 local SnapR, EvR, InR, ReqR, ProfR, RosterR, ToastR, PingR =
-	NetF:WaitForChild("Snap"), NetF:WaitForChild("Ev"), NetF:WaitForChild("In"), NetF:WaitForChild("Req"), NetF:WaitForChild("Prof"), NetF:WaitForChild("Roster"), NetF:WaitForChild("Toast"), NetF:WaitForChild("Ping")
+	NetF:WaitForChild("Snap"),
+	NetF:WaitForChild("Ev"),
+	NetF:WaitForChild("In"),
+	NetF:WaitForChild("Req"),
+	NetF:WaitForChild("Prof"),
+	NetF:WaitForChild("Roster"),
+	NetF:WaitForChild("Toast"),
+	NetF:WaitForChild("Ping")
 
+local RoomR = NetF:WaitForChild("Room")
 local DELAY = 0.1 -- how far behind the server the other fighters are shown (smooth even with jitter)
 local corpseFolder = Gfx.folder("Corpses")
 local fighterFolder = Gfx.folder("Fighters")
@@ -93,6 +103,7 @@ local function viewFor(idx)
 	local sig = table.concat({ r.paint, r.colorHex, r.hat, r.top, r.shoe }, ",")
 	if not v then
 		v = Fighters.new(fighterFolder, lookOf(r))
+		v:setOutline(true)
 		views[idx] = v
 		lookSig[idx] = sig
 	elseif lookSig[idx] ~= sig then
@@ -184,7 +195,7 @@ SnapR.OnClientEvent:Connect(function(b)
 		return
 	end
 	local now = os.clock()
-	local off = s.t - now
+	local off = s.rt - now
 	if not clockOff or math.abs(off - clockOff) > 0.4 then
 		clockOff = off
 	else
@@ -223,7 +234,7 @@ local function sampleWorld()
 	local rt = os.clock() + clockOff - DELAY
 	local a, b = nil, nil
 	for i = #snaps, 1, -1 do
-		if snaps[i].t <= rt then
+		if snaps[i].rt <= rt then
 			a = snaps[i]
 			b = snaps[i + 1]
 			break
@@ -235,8 +246,28 @@ local function sampleWorld()
 	if not b then
 		b = a
 	end
-	local k = (b.t > a.t) and math.clamp((rt - a.t) / (b.t - a.t), 0, 1) or 0
-	local W = { t = lerp(a.t, b.t, k), mt = lerp(a.mt, b.mt, k), ht = lerp(a.ht, b.ht, k), state = a.state, cd = lerp(a.cd, b.cd, k), tagIt = a.tagIt, tagT = lerp(a.tagT, b.tagT, k), windF = a.windF }
+	local k = (b.rt > a.rt) and math.clamp((rt - a.rt) / (b.rt - a.rt), 0, 1) or 0
+	local W = {
+		t = lerp(a.t, b.t, k),
+		mt = lerp(a.mt, b.mt, k),
+		ht = lerp(a.ht, b.ht, k),
+		state = a.state,
+		cd = lerp(a.cd, b.cd, k),
+		tagIt = a.tagIt,
+		tagT = lerp(a.tagT, b.tagT, k),
+		windF = a.windF,
+	}
+	W.mode, W.ts, W.grav, W.bossLevel, W.winTarget = a.mode, a.ts, a.grav, a.bossLevel, a.winTarget
+	if a.boss then
+		local B = table.clone(a.boss)
+		local q = b.boss
+		if q then
+			B.x, B.y = lerp(a.boss.x, q.x, k), lerp(a.boss.y, q.y, k)
+			B.rot = lerpAng(a.boss.rot, q.rot, k)
+			B.hp = lerp(a.boss.hp, q.hp, k)
+		end
+		W.boss = B
+	end
 	local bp = byId(b.players, "idx")
 	W.players = {}
 	for _, p in a.players do
@@ -421,6 +452,7 @@ end
 ---------------------------------------------------------------- effects from server events
 local function flashMuzzle(x, y, a, w)
 	Fx.part(x, y, 0, 0, 0.06, 18, "#fff3b0", { kind = "nball", grow = -100 })
+	Fx.light(x, y, 14, "#ffd27a", 0.07, 4)
 	Fx.sparks(x, y, a, 0.4, 4, "#ffd27a", 200, 600, 0.12)
 	local big = w and (w.snd or 1) >= 1.4
 	Fx.snd(big and "shotBig" or "shot", rand(0.9, 1.1))
@@ -434,6 +466,7 @@ local function corpseFrom(idx, kx, ky, flags)
 	local r = rosterBy[idx]
 	local rag = Ragdoll.new(s, kx, ky, flags)
 	local v = Fighters.new(corpseFolder, r and lookOf(r) or {})
+	v:setOutline(true)
 	local old = views[idx]
 	if old then
 		for _, w in old.wounds do
@@ -441,11 +474,25 @@ local function corpseFrom(idx, kx, ky, flags)
 		end
 		old:clearWounds()
 	end
-	local c = { rag = rag, view = v, idx = idx, col = s.color, t = 0, pooled = false, face = s.face, burnt = bit32.band(flags, 2) ~= 0, frozen = bit32.band(flags, 4) ~= 0 }
+	local c = {
+		rag = rag,
+		view = v,
+		idx = idx,
+		col = s.color,
+		t = 0,
+		pooled = false,
+		face = s.face,
+		burnt = bit32.band(flags, 2) ~= 0,
+		frozen = bit32.band(flags, 4) ~= 0,
+	}
 	table.insert(corpses, c)
 	if #corpses > 14 then
 		local o = table.remove(corpses, 1)
 		o.view:destroy()
+	end
+	-- keep within Roblox's outline budget: only the newest corpses get one
+	for i = 1, #corpses - 10 do
+		corpses[i].view:setOutline(false)
 	end
 	return c
 end
@@ -523,6 +570,9 @@ E.muzzle = function(idx, mx, my, a, snd, bullet)
 	flashMuzzle(mx, my, a, s and s.weapon)
 end
 E.punch = function(hx, hy, a, heavy)
+	if heavy == 1 then
+		Fx.light(hx, hy, 10, "#ffffff", 0.08, 3)
+	end
 	Fx.ring(hx, hy, heavy == 1 and 46 or 28, "#ffffff", 0.18, heavy == 1 and 6 or 4)
 	Fx.sparks(hx, hy, a, 0.7, heavy == 1 and 10 or 5, "#ffffff", 200, 700, 0.15)
 	Fx.snd("punch", heavy == 1 and 0.8 or 1.1)
@@ -560,7 +610,22 @@ E.hit = function(idx, dmg, kx, ky, hx, hy, kind, ang)
 		v.flash = 0.08
 	end
 end
-E.impact = function(idx, kind) end
+E.impact = function(idx, kind)
+	if kind == 3 then
+		Hud.flash(Color3.new(1, 1, 1), 0.6)
+	elseif kind == 2 then
+		Hud.flash(Color3.fromRGB(255, 230, 200), 0.3)
+	end
+end
+E.flash = function(col, a)
+	Hud.flash(Gfx.col(col), a)
+end
+E.match = function(idx, name, col)
+	if MainMenu.inFight then
+		MainMenu.matchOver(name, col, idx == myIdx and myIdx > 0)
+		Fx.snd("win", 0.8)
+	end
+end
 E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy)
 	local s = (idx == myIdx and me) or sims[idx]
 	if s then
@@ -617,6 +682,7 @@ E.finisher = function(victimIdx, killerIdx, finIdx)
 	end
 end
 E.killcam = function(x, y)
+	Hud.flash(Color3.new(1, 1, 1), 0.22)
 	View.cam.focus = { x = x, y = y }
 	View.cam.focusT = 1.2
 end
@@ -704,6 +770,17 @@ RosterR.OnClientEvent:Connect(function(list)
 			sims[idx] = nil
 		end
 	end
+	local inFight = myIdx > 0
+	MainMenu.setInFight(inFight)
+	Hud.setMenuMode(not inFight)
+	View.menuMode = not inFight
+	if not inFight and me then
+		me.alive = false
+		meState.alive = false
+	end
+end)
+RoomR.OnClientEvent:Connect(function(st)
+	MainMenu.setRoom(st)
 end)
 
 local function applySettings(st)
@@ -747,6 +824,34 @@ end
 Hud.onButton = function(name)
 	Menu.toggle(name)
 end
+MainMenu.invoke = function(what, a, b)
+	local ok, res, err = pcall(function()
+		return ReqR:InvokeServer(what, a, b)
+	end)
+	if not ok then
+		return false, "Try again in a moment"
+	end
+	if res then
+		return true, err
+	end
+	return false, err
+end
+MainMenu.toast = function(text)
+	Hud.toast(text, Color3.fromRGB(255, 200, 140))
+end
+MainMenu.openTab = function(tab)
+	Menu.show(tab)
+end
+MainMenu.sfx = function(name)
+	Fx.snd(name)
+end
+Hud.setMenuMode(true)
+View.menuMode = true
+task.defer(function()
+	pcall(function()
+		ReqR:InvokeServer("room")
+	end)
+end)
 
 task.spawn(function()
 	while true do
@@ -869,7 +974,16 @@ local function drawFighter(idx, s, v, t, dt)
 		local w = v.wounds[math.random(1, #v.wounds)]
 		local bn = Core.BONES[w.bone]
 		local A, B = s.joints[bn[1] + 1], s.joints[bn[2] + 1]
-		Fx.part(A.x + (B.x - A.x) * w.t, A.y + (B.y - A.y) * w.t, s.vx * 0.2, 20, 1, 2.5, Gfx.darken(s.color, 0.25), { kind = "ball", g = 1500, blood = Gfx.darken(s.color, 0.25) })
+		Fx.part(
+			A.x + (B.x - A.x) * w.t,
+			A.y + (B.y - A.y) * w.t,
+			s.vx * 0.2,
+			20,
+			1,
+			2.5,
+			Gfx.darken(s.color, 0.25),
+			{ kind = "ball", g = 1500, blood = Gfx.darken(s.color, 0.25) }
+		)
 	end
 	-- a beam weapon draws its ray straight out of the muzzle
 	if s.beamOn and s.weapon then
@@ -893,7 +1007,13 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		local t = W.t
 		G.t = t
 		G.state = W.state
+		G.mode = W.mode
+		MainMenu.setMode(W.mode)
 		local m = G.map
+		if m._g0 == nil then
+			m._g0 = m.grav
+		end
+		m.grav = m._g0 * (W.mode == "sandbox" and (W.grav or 1) or 1)
 		-- hazards keep running here between snapshots, kept in step with the server clock
 		m.windF = W.windF
 		m.t = W.mt - dt
@@ -927,12 +1047,12 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		live = W.players
 		local plist = {}
 		local inp = Input.read(me, View.worldToScreen, me and me.weapon ~= nil)
-		if Menu.open then
+		if Menu.open or MainMenu.blocking() then
 			inp = Player.emptyIn()
 		end
 		for idx, p in W.players do
 			if idx == myIdx then
-				predictMe(p, dt, inp)
+				predictMe(p, dt * (W.mode == "sandbox" and (W.ts or 1) or 1), inp)
 				sims[idx] = me
 				if me.alive then
 					table.insert(plist, me)
@@ -963,8 +1083,28 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			end
 			InR:FireServer(Net.encodeInput(inp, me and me.alive and me or nil, seq))
 		end
+		-- the Warden
+		local B = W.boss
+		local camList = plist
+		if B then
+			local tx, ty = nil, nil
+			local best = 1e9
+			for _, q in plist do
+				local d = hypot(q.x - B.x, q.y - B.y)
+				if d < best then
+					best, tx, ty = d, q.x, q.y - 50
+				end
+			end
+			Items.bossCol = BossView.draw(B, tx, ty, t)
+			camList = table.clone(plist)
+			table.insert(camList, { x = B.x, y = B.y + 60 })
+			Hud.boss(B, Items.bossCol, dt)
+		else
+			BossView.draw(nil)
+			Hud.boss(nil)
+		end
 		-- draw
-		View.updateCamera(dt, plist)
+		View.updateCamera(dt, camList)
 		View.update(dt)
 		dripT -= dt
 		for idx, s in sims do
@@ -984,7 +1124,10 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			for k = 1, 11 do
 				J[k] = c.rag.pts[k]
 			end
-			c.view:draw(J, { face = c.face, t = t, z = -0.05, tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil) })
+			c.view:draw(
+				J,
+				{ face = c.face, t = t, z = -0.05, tint = c.frozen and Color3.fromRGB(170, 225, 255) or (c.burnt and Color3.fromRGB(40, 34, 30) or nil) }
+			)
 			if not c.pooled and c.t > 0.8 and c.rag.asleep ~= false then
 				local hip = c.rag.pts[3]
 				local s = World.solidAt(hip.x, hip.y + 14, true)
@@ -1008,7 +1151,8 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		end
 		lastCount = cdN
 		lastState = W.state
-		local wepName = me and me.alive and me.weapon and (me.weapon.name .. (me.weapon.kind ~= "melee" and (" · " .. math.max(0, math.floor(me.ammo))) or "")) or nil
+		local wepName = me and me.alive and me.weapon and (me.weapon.name .. (me.weapon.kind ~= "melee" and (" · " .. math.max(0, math.floor(me.ammo))) or ""))
+			or nil
 		Hud.updateCards(roster, live, myIdx, wepName)
 		if W.tagIt > 0 and rosterBy[W.tagIt] then
 			Hud.tag(W.tagT, rosterBy[W.tagIt].name)
@@ -1016,12 +1160,12 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			Hud.tag(nil)
 		end
 		local r = rosterBy[myIdx]
-		if myIdx == 0 and #roster > 0 then
-			Hud.waiting("The arena is full. You'll get a seat when one opens.")
+		if myIdx == 0 then
+			Hud.waiting(nil)
 		elseif r and r.waiting then
 			Hud.waiting("You'll jump in next round!")
 		elseif me and not me.alive and W.state == "play" then
-			Hud.waiting("Knocked out. Next round soon...")
+			Hud.waiting(W.mode == "sandbox" and "Respawning..." or "Knocked out. Next round soon...")
 		else
 			Hud.waiting(nil)
 		end
@@ -1029,5 +1173,10 @@ RunService.RenderStepped:Connect(function(dtRaw)
 	Fighters.flush()
 	Menu.drawPreview(dt)
 	Hud.update(dt)
+	MainMenu.update(dt)
+	if Input.touchFrame then
+		Input.touchFrame.Visible = not MainMenu.blocking() and not Menu.open
+	end
+	MainMenu.setChallengeDot(Hud.dailyDot == true)
 	lastT = os.clock()
 end)

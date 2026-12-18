@@ -11,6 +11,7 @@ gui.Name = "RagdollRumbleHud"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 6
 gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 Hud.gui = gui
 
@@ -69,8 +70,25 @@ local function makeCard(idx)
 	sw.BorderSizePixel = 0
 	corner(sw, 4)
 	sw.Parent = f
-	local name = label(f, "", 14, nil, { Position = UDim2.fromOffset(16, 3), Size = UDim2.new(1, -46, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
-	local score = label(f, "0", 20, Color3.fromRGB(255, 210, 58), { Position = UDim2.new(1, -32, 0, 2), Size = UDim2.fromOffset(28, 22), TextXAlignment = Enum.TextXAlignment.Right })
+	local name = label(
+		f,
+		"",
+		14,
+		nil,
+		{
+			Position = UDim2.fromOffset(16, 3),
+			Size = UDim2.new(1, -46, 0, 18),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}
+	)
+	local score = label(
+		f,
+		"0",
+		20,
+		Color3.fromRGB(255, 210, 58),
+		{ Position = UDim2.new(1, -32, 0, 2), Size = UDim2.fromOffset(28, 22), TextXAlignment = Enum.TextXAlignment.Right }
+	)
 	local bar = Instance.new("Frame")
 	bar.Position = UDim2.fromOffset(16, 26)
 	bar.Size = UDim2.new(1, -22, 0, 9)
@@ -83,7 +101,13 @@ local function makeCard(idx)
 	fill.BorderSizePixel = 0
 	corner(fill, 4)
 	fill.Parent = bar
-	local sub = label(f, "", 10, Color3.fromRGB(200, 200, 210), { Position = UDim2.fromOffset(16, 35), Size = UDim2.new(1, -22, 0, 12), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 1 })
+	local sub = label(
+		f,
+		"",
+		10,
+		Color3.fromRGB(200, 200, 210),
+		{ Position = UDim2.fromOffset(16, 35), Size = UDim2.new(1, -22, 0, 12), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 1 }
+	)
 	f.Parent = cardsF
 	return { f = f, st = st, sw = sw, name = name, score = score, fill = fill, sub = sub }
 end
@@ -125,12 +149,27 @@ function Hud.updateCards(roster, live, myIdx, wepName)
 end
 
 ---------------------------------------------------------------- big centre text
-local big = label(gui, "", 64, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.new(1, 0, 0, 80), TextStrokeTransparency = 0 })
-local bigSub = label(gui, "", 24, Color3.fromRGB(230, 230, 240), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36 + 0.07), Size = UDim2.new(1, 0, 0, 32) })
+local big = label(
+	gui,
+	"",
+	64,
+	nil,
+	{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.new(1, 0, 0, 80), TextStrokeTransparency = 0 }
+)
+local bigSub = label(
+	gui,
+	"",
+	24,
+	Color3.fromRGB(230, 230, 240),
+	{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36 + 0.07), Size = UDim2.new(1, 0, 0, 32) }
+)
 local bigT = 0
 local bigScale = Instance.new("UIScale")
 bigScale.Parent = big
 function Hud.big(text, sub, col, dur)
+	if Hud.menuMode then
+		return
+	end
 	big.Text = text or ""
 	bigSub.Text = sub or ""
 	big.TextColor3 = col and Core.hex(col) or Color3.new(1, 1, 1)
@@ -144,13 +183,22 @@ end
 local banner = label(gui, "", 28, nil, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 104), Size = UDim2.new(1, 0, 0, 34) })
 local bannerT = 0
 function Hud.banner(text, col)
+	if Hud.menuMode then
+		return
+	end
 	banner.Text = text
 	banner.TextColor3 = col and Core.hex(col) or Color3.new(1, 1, 1)
 	bannerT = 2.2
 end
 
 ---------------------------------------------------------------- tag timer / waiting note
-local tagL = label(gui, "", 30, Color3.fromRGB(255, 90, 90), { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 140), Size = UDim2.fromOffset(300, 34), Visible = false })
+local tagL = label(
+	gui,
+	"",
+	30,
+	Color3.fromRGB(255, 90, 90),
+	{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 140), Size = UDim2.fromOffset(300, 34), Visible = false }
+)
 function Hud.tag(t, itName)
 	if not t then
 		tagL.Visible = false
@@ -159,9 +207,15 @@ function Hud.tag(t, itName)
 	tagL.Visible = true
 	tagL.Text = string.format("💣 %s · %d", itName or "?", math.ceil(t))
 end
-local waitL = label(gui, "", 22, Color3.fromRGB(220, 220, 230), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(600, 30), Visible = false })
+local waitL = label(
+	gui,
+	"",
+	22,
+	Color3.fromRGB(220, 220, 230),
+	{ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(600, 30), Visible = false }
+)
 function Hud.waiting(text)
-	waitL.Visible = text ~= nil
+	waitL.Visible = text ~= nil and not Hud.menuMode
 	waitL.Text = text or ""
 end
 
@@ -186,7 +240,13 @@ function Hud.feed(killer, victim, how)
 	f.BackgroundTransparency = 0.35
 	f.LayoutOrder = feedN
 	corner(f, 6)
-	local rt = label(f, "", 15, nil, { Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(6, 0), TextXAlignment = Enum.TextXAlignment.Right, RichText = true })
+	local rt = label(
+		f,
+		"",
+		15,
+		nil,
+		{ Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(6, 0), TextXAlignment = Enum.TextXAlignment.Right, RichText = true }
+	)
 	local function nm(p)
 		if not p then
 			return ""
@@ -268,7 +328,13 @@ xpFill.BorderSizePixel = 0
 xpFill.Size = UDim2.fromScale(0, 1)
 corner(xpFill, 4)
 xpFill.Parent = xpBar
-local streakL = label(topL, "", 13, Color3.fromRGB(255, 150, 90), { Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(240, 16), TextXAlignment = Enum.TextXAlignment.Left })
+local streakL = label(
+	topL,
+	"",
+	13,
+	Color3.fromRGB(255, 150, 90),
+	{ Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(240, 16), TextXAlignment = Enum.TextXAlignment.Left }
+)
 
 local btnF = Instance.new("Frame")
 btnF.BackgroundTransparency = 1
@@ -332,10 +398,110 @@ function Hud.profile(v)
 		end
 	end
 	dots.daily.Visible = (not v.claimedToday) or doneCh
+	Hud.dailyDot = dots.daily.Visible
+end
+
+---------------------------------------------------------------- main-menu mode: the menu has its own buttons
+Hud.menuMode = false
+function Hud.setMenuMode(on)
+	Hud.menuMode = on
+	cardsF.Visible = not on
+	btnF.Visible = not on
+	if on then
+		topL.AnchorPoint = Vector2.new(1, 0)
+		topL.Position = UDim2.new(1, -12, 0, 60)
+		for _, c in topL:GetChildren() do
+			if c:IsA("TextLabel") then
+				c.TextXAlignment = Enum.TextXAlignment.Right
+			end
+		end
+		xpBar.Position = UDim2.new(1, -130, 0, 32)
+	else
+		topL.AnchorPoint = Vector2.new(0, 0)
+		topL.Position = UDim2.fromOffset(12, 104)
+		for _, c in topL:GetChildren() do
+			if c:IsA("TextLabel") then
+				c.TextXAlignment = Enum.TextXAlignment.Left
+			end
+		end
+		xpBar.Position = UDim2.fromOffset(50, 32)
+	end
+	if on then
+		waitL.Visible = false
+	end
+end
+
+---------------------------------------------------------------- boss health bar
+local bossF = Instance.new("Frame")
+bossF.AnchorPoint = Vector2.new(0.5, 0)
+bossF.Position = UDim2.new(0.5, 0, 0, 100)
+bossF.Size = UDim2.fromOffset(560, 40)
+bossF.BackgroundTransparency = 1
+bossF.Visible = false
+bossF.Parent = gui
+local bossName = label(bossF, "THE WARDEN", 18, Color3.fromRGB(255, 90, 120), { Size = UDim2.new(1, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Left })
+local bossPhase = label(bossF, "", 15, Color3.new(1, 1, 1), { Size = UDim2.new(1, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Right })
+local bossBar = Instance.new("Frame")
+bossBar.Position = UDim2.fromOffset(0, 22)
+bossBar.Size = UDim2.new(1, 0, 0, 14)
+bossBar.BackgroundColor3 = Color3.fromRGB(30, 10, 16)
+bossBar.BorderSizePixel = 0
+corner(bossBar, 5)
+local bbs = Instance.new("UIStroke")
+bbs.Color = Color3.new(0, 0, 0)
+bbs.Thickness = 2
+bbs.Parent = bossBar
+bossBar.Parent = bossF
+local bossLag = Instance.new("Frame")
+bossLag.BackgroundColor3 = Color3.fromRGB(255, 240, 200)
+bossLag.BorderSizePixel = 0
+bossLag.Size = UDim2.fromScale(1, 1)
+corner(bossLag, 5)
+bossLag.Parent = bossBar
+local bossFill = Instance.new("Frame")
+bossFill.BorderSizePixel = 0
+bossFill.Size = UDim2.fromScale(1, 1)
+corner(bossFill, 5)
+bossFill.Parent = bossBar
+local lagK = 1
+local PH = { "VOLLEY", "SWEEP", "BARRAGE", "HUNT" }
+function Hud.boss(B, coreHex, dt)
+	if not B or Hud.menuMode then
+		bossF.Visible = false
+		return
+	end
+	bossF.Visible = true
+	local k = math.clamp(B.hp / math.max(1, B.maxhp), 0, 1)
+	lagK = k > lagK and k or lagK + (k - lagK) * math.min(1, (dt or 0.016) * 3)
+	bossFill.Size = UDim2.fromScale(k, 1)
+	bossLag.Size = UDim2.fromScale(lagK, 1)
+	local c = Core.hex(coreHex or "#ff3d6a")
+	bossFill.BackgroundColor3 = c
+	bossName.Text = "THE WARDEN · LEVEL " .. tostring(B.level)
+	bossName.TextColor3 = c
+	bossPhase.Text = B.phase > 0 and ("PHASE " .. B.phase .. " · " .. PH[B.phase]) or "INCOMING"
+end
+
+---------------------------------------------------------------- full-screen flash (kills, explosions, the Warden going down)
+local flashF = Instance.new("Frame")
+flashF.Size = UDim2.fromScale(1, 1)
+flashF.BackgroundColor3 = Color3.new(1, 1, 1)
+flashF.BackgroundTransparency = 1
+flashF.BorderSizePixel = 0
+flashF.ZIndex = 0
+flashF.Parent = gui
+local flashA = 0
+function Hud.flash(col, a)
+	flashF.BackgroundColor3 = col or Color3.new(1, 1, 1)
+	flashA = math.max(flashA, a or 0.4)
 end
 
 ---------------------------------------------------------------- per-frame fades
 function Hud.update(dt)
+	if flashA > 0 then
+		flashA = math.max(0, flashA - dt * 2.2)
+		flashF.BackgroundTransparency = 1 - flashA
+	end
 	if bigT > 0 then
 		bigT -= dt
 		if bigT < 0.4 then

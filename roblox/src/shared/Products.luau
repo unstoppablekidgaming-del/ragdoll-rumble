@@ -3,7 +3,12 @@
 -- An ID of 0 hides that button in the shop, so the game works before you set them up.
 return {
 	-- Game passes (bought once, kept forever)
-	VIP = { id = 2129467033, robux = 199, name = "VIP", desc = "2x coins forever, a gold VIP tag, and VIP-only hat, colours, outfit, shoes, trail and finisher." },
+	VIP = {
+		id = 2129467033,
+		robux = 199,
+		name = "VIP",
+		desc = "2x coins forever, a gold VIP tag, and VIP-only hat, colours, outfit, shoes, trail and finisher.",
+	},
 	FINISHERS = { id = 2132450814, robux = 249, name = "All Finishers", desc = "Unlocks every finisher, including future ones." },
 	COLOURS = { id = 2128831007, robux = 149, name = "All Colours", desc = "Unlocks every colour you can buy with coins." },
 	-- Developer products (can be bought again)

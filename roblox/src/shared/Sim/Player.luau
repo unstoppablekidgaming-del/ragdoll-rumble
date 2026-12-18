@@ -12,9 +12,22 @@ local GRAV, JUMP, PGRAV, STEP, TAU = Core.GRAV, Core.JUMP, Core.PGRAV, Core.STEP
 local rand, clamp, lerp, sgn, approach, hypot, angDiff, easeOut, segRect, ptSegDist, ik2 =
 	Core.rand, Core.clamp, Core.lerp, Core.sgn, Core.approach, Core.hypot, Core.angDiff, Core.easeOut, Core.segRect, Core.ptSegDist, Core.ik2
 local PI = math.pi
+local segCircle = Core.segCircle
 
 local BODYK = { 0.075, 0.14, 0.42, 0.045, 0.075, 0.045, 0.09, 0.085, 0.2, 0.085, 0.2 }
-local BODYC = { { 1, 2, 13, 1 }, { 2, 3, 25, 1 }, { 2, 4, 13, 1 }, { 4, 5, 13, 1 }, { 2, 6, 13, 1 }, { 6, 7, 13, 1 }, { 3, 8, 19, 1 }, { 8, 9, 19, 1 }, { 3, 10, 19, 1 }, { 10, 11, 19, 1 }, { 1, 3, 37.5, 0.12 } }
+local BODYC = {
+	{ 1, 2, 13, 1 },
+	{ 2, 3, 25, 1 },
+	{ 2, 4, 13, 1 },
+	{ 4, 5, 13, 1 },
+	{ 2, 6, 13, 1 },
+	{ 6, 7, 13, 1 },
+	{ 3, 8, 19, 1 },
+	{ 8, 9, 19, 1 },
+	{ 3, 10, 19, 1 },
+	{ 10, 11, 19, 1 },
+	{ 1, 3, 37.5, 0.12 },
+}
 
 local function emptyIn()
 	return { left = 0, right = 0, up = 0, down = 0, jump = 0, attack = 0, block = 0, throw = 0, kick = 0, upper = 0, aim = false, ax = 0, ay = 0 }
@@ -237,7 +250,15 @@ function Player:update(dt)
 	end
 	-- guard
 	local wantBlock = ctl and b(inp.block) and self.guardBroken <= 0 and self.swingT <= 0
-	if wantBlock and not self.blocking and not self.grounded and not self.pbUsed and self.mv and (self.mv.k == "jab" or self.mv.k == "cross" or self.mv.k == "fly" or self.mv.k == "upper") and self.mv.t < 0.22 then
+	if
+		wantBlock
+		and not self.blocking
+		and not self.grounded
+		and not self.pbUsed
+		and self.mv
+		and (self.mv.k == "jab" or self.mv.k == "cross" or self.mv.k == "fly" or self.mv.k == "upper")
+		and self.mv.t < 0.22
+	then
 		self.pbUsed = true
 		self.vy = math.min(self.vy, -640)
 		self.vx += self.face * 170
@@ -751,7 +772,17 @@ function Player:startMove(k)
 		-- follow-up: leap into a rising kick at someone I just uppercut
 		local tg = nil
 		for _, q in G.players do
-			if q ~= self and q.alive and q.hitBy and q.hitBy.by == self and q.hitBy.k == "upper" and G.t - q.hitBy.t < 1 and not q.grounded and math.abs(q.x - self.x) < 170 and self.y - q.y < 260 then
+			if
+				q ~= self
+				and q.alive
+				and q.hitBy
+				and q.hitBy.by == self
+				and q.hitBy.k == "upper"
+				and G.t - q.hitBy.t < 1
+				and not q.grounded
+				and math.abs(q.x - self.x) < 170
+				and self.y - q.y < 260
+			then
 				tg = q
 				break
 			end
@@ -866,6 +897,16 @@ function Player:mvHit()
 				end
 			end
 		end
+	end
+	local BB = G.boss
+	if BB and BB.alive and not mv.hit[BB] and hypot(hx - BB.x, hy - BB.y) < BB.r + d.r then
+		mv.hit[BB] = true
+		if F.hurtBoss then
+			F.hurtBoss(d.dmg * mv.mult, self)
+		end
+		ev("spark", hx, hy, math.atan2(hy - BB.y, hx - BB.x), 0.8, 8, "#ffd0dc")
+		ev("snd", "punch", hx, hy)
+		ev("hitstop", 0.05)
 	end
 	for _, pr in G.props do
 		if pr.alive and not mv.hit[pr] and math.abs(pr.x - hx) < pr.w / 2 + d.r * 0.6 and math.abs(pr.y - pr.h / 2 - hy) < pr.h / 2 + d.r * 0.6 then
@@ -1004,7 +1045,14 @@ function Player:swingCheck()
 			if segRect(hx, hy, tx, ty, p.x - p.w / 2 - 6, p.y - p.h - 6, p.w + 12, p.h + 6) then
 				self.swingHits[p] = true
 				local kx, ky = math.cos(self.aim) * w.kb, math.sin(self.aim) * w.kb * 0.5 - w.kb * 0.35
-				p:hurt(w.dmg, kx, ky, self, w.name, { melee = true, blade = true, fx = self.x, attacker = self, hx = (hx + tx) / 2, hy = (hy + ty) / 2, ang = ba + self.face * PI / 2 })
+				p:hurt(
+					w.dmg,
+					kx,
+					ky,
+					self,
+					w.name,
+					{ melee = true, blade = true, fx = self.x, attacker = self, hx = (hx + tx) / 2, hy = (hy + ty) / 2, ang = ba + self.face * PI / 2 }
+				)
 				ev("snd", "punch", p.x, p.y)
 				ev("hitstop", 0.06)
 				ev("shake", w.shake or 5)
@@ -1020,6 +1068,16 @@ function Player:swingCheck()
 				F.reflectProj(q, self)
 			end
 		end
+	end
+	local BB = G.boss
+	if BB and BB.alive and not self.swingHits[BB] and segCircle(hx, hy, tx, ty, BB.x, BB.y, BB.r + 6) then
+		self.swingHits[BB] = true
+		if F.hurtBoss then
+			F.hurtBoss(w.dmg, self)
+		end
+		ev("spark", tx, ty, math.atan2(ty - BB.y, tx - BB.x), 0.8, 10, "#ffd0dc")
+		ev("snd", "clang", tx, ty)
+		ev("hitstop", 0.05)
 	end
 	for _, pr2 in G.props do
 		if pr2.alive and not self.swingHits[pr2] and segRect(hx, hy, tx, ty, pr2.x - pr2.w / 2, pr2.y - pr2.h, pr2.w, pr2.h) then
@@ -1052,7 +1110,17 @@ function Player:throwWeapon()
 	end
 	local gx, gy = self:gripPos()
 	local a = self.aim
-	table.insert(G.items, World.makeItem("gun", gx, gy, w, self.ammo, { vx = math.cos(a) * 1350 + self.vx * 0.3, vy = math.sin(a) * 1350 - 220, vr = self.face * 22, thrown = true, owner = self }))
+	table.insert(
+		G.items,
+		World.makeItem(
+			"gun",
+			gx,
+			gy,
+			w,
+			self.ammo,
+			{ vx = math.cos(a) * 1350 + self.vx * 0.3, vy = math.sin(a) * 1350 - 220, vr = self.face * 22, thrown = true, owner = self }
+		)
+	)
 	self.weapon, self.ammo, self.cool, self.throwT, self.charge, self.spin = nil, 0, 0.18, 0.2, 0, 0
 	ev("snd", "whoosh", self.x, self.y)
 	if not self.grounded then
@@ -1073,6 +1141,9 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 	o = o or {}
 	if G.isClient or not self.alive or self.spawnInv > 0 then
 		return
+	end
+	if G.mode == "boss" and src and src.isPlayer and src ~= self then
+		return -- co-op: no friendly fire against the Warden
 	end
 	if G.mode == "tag" then
 		if src and src.isPlayer and src ~= self then
