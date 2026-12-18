@@ -1,0 +1,59 @@
+# Builds the Roblox game with Rojo and publishes it to your live Roblox place on every push that changes it.
+# One-time setup (GitHub repo → Settings → Secrets and variables → Actions):
+#   Secret   ROBLOX_API_KEY   an Open Cloud API key with "universe-places: write" for this game
+#   Variable ROBLOX_UNIVERSE_ID  the game's Universe ID
+#   Variable ROBLOX_PLACE_ID     the start place's Place ID
+# Until those exist, the workflow only builds and skips publishing.
+name: Publish Roblox game
+
+on:
+  push:
+    branches: [main]
+    paths: ["roblox/**", ".github/workflows/roblox-publish.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: roblox-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rojo
+        run: |
+          curl -fsSL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.6.1/rojo-7.6.1-linux-x86_64.zip
+          unzip -q rojo.zip -d rojo-bin
+          chmod +x rojo-bin/rojo
+          echo "$PWD/rojo-bin" >> "$GITHUB_PATH"
+
+      - name: Build place file
+        working-directory: roblox
+        run: |
+          rojo build default.project.json -o RagdollRumble.rbxlx
+          ls -l RagdollRumble.rbxlx
+
+      - name: Publish to Roblox
+        env:
+          API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
+          PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+        working-directory: roblox
+        run: |
+          if [ -z "$API_KEY" ] || [ -z "$UNIVERSE_ID" ] || [ -z "$PLACE_ID" ]; then
+            echo "::warning::Publishing skipped: add the ROBLOX_API_KEY secret and the ROBLOX_UNIVERSE_ID / ROBLOX_PLACE_ID variables."
+            exit 0
+          fi
+          code=$(curl -sS -o resp.json -w '%{http_code}' -X POST \
+            "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/${PLACE_ID}/versions?versionType=Published" \
+            -H "x-api-key: ${API_KEY}" \
+            -H "Content-Type: application/xml" \
+            --data-binary @RagdollRumble.rbxlx)
+          cat resp.json; echo
+          if [ "$code" != "200" ]; then
+            echo "::error::Roblox refused the publish (HTTP $code). Check the key's permissions, its IP restrictions and the IDs."
+            exit 1
+          fi
+          echo "Published version $(grep -o '[0-9]*' resp.json | head -1)"

@@ -49,20 +49,31 @@ G / Shift / right click block (well-timed blocks parry) · X / middle click kick
 Aim guns with the mouse. Gamepad: left stick move, right stick aim, A jump, X/RT hit, B/LT block, RB kick, LB uppercut, Y throw.
 Phones get a thumbstick and buttons. **Tab or M** opens the shop.
 
-## Does it update by itself?
-**No.** When I change the code, your published game stays the same until a new version is published.
-You have three ways to update it:
+## Automatic publishing (set up once)
+Every push that changes `roblox/` builds the game with Rojo and publishes it straight to your live game
+(`.github/workflows/roblox-publish.yml`). Until the three settings below exist, it only builds.
 
-1. **Simplest:** open the new `RagdollRumble.rbxlx` in Studio and **File → Publish to Roblox As… →** pick your existing game.
-   Your players' saves are kept (they live in the DataStore, not in the file). Re-paste your product IDs into
-   `Products` first if the new file still has zeros, or keep them in `src/shared/Products.luau` in the repo so every build has them.
-2. **Live sync while editing:** install **Rojo** (VS Code extension + Studio plugin), clone the repo, run
-   *Rojo: Start* in this folder and click **Connect** in the Studio plugin. Studio then follows the files; press **Publish** when happy.
-3. **Fully automatic:** a GitHub Action that builds with Rojo and publishes with Roblox's Open Cloud API on every push.
-   You would create an Open Cloud API key (create.roblox.com → Open Cloud → API Keys, permission
-   *universe-places: write* for this game) and add it as a GitHub secret. Ask and I'll set the workflow up.
+1. **Publish the game once by hand** from Studio (File → Publish to Roblox), so it exists.
+2. **Find the two IDs:** create.roblox.com → Creations → your game → ⋯ → **Copy Universe ID**, then open the game's
+   **Places** list → ⋯ on the start place → **Copy Place ID**.
+3. **Make an API key:** create.roblox.com → **Open Cloud → API Keys → Create API Key**.
+   Under Access Permissions add **universe-places**, pick your game, tick **write**.
+   Under Security, set Accepted IP Addresses to `0.0.0.0/0` (GitHub's servers change address). Set an expiry if you like, then copy the key.
+4. **Give them to GitHub:** github.com → this repo → **Settings → Secrets and variables → Actions**.
+   - **Secrets** tab → New repository secret: `ROBLOX_API_KEY` = the key.
+   - **Variables** tab → New repository variable: `ROBLOX_UNIVERSE_ID` = the Universe ID, and `ROBLOX_PLACE_ID` = the Place ID.
+5. Test it: repo → **Actions → Publish Roblox game → Run workflow**. A green tick means the live game was updated.
 
-The **web** game is different: it updates automatically, because every push to GitHub Pages goes live.
+Things to know:
+- Each publish **replaces the place** with what is in this repo. Edits made only in Studio are overwritten, so put your
+  product IDs in `src/shared/Products.luau` in the repo, not only in Studio.
+  Game settings (name, icon, max players, passes, prices) live outside the place file and are kept.
+- Player saves are never touched: they live in the DataStore.
+- Servers that are already running keep the old version until they empty out. To move everyone over now:
+  Creator Hub → your game → ⋯ → **Restart servers for updates**.
+- Never paste the API key into chat or a file; it only goes in the GitHub secret.
+
+The **web** game already updates on every push through GitHub Pages.
 
 ## Code layout (Rojo)
 - `src/shared/Sim`: the simulation (World, Player, Combat, Ragdoll, AI, Game), in the web game's units.
