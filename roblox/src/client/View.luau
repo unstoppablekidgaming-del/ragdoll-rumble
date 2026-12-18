@@ -32,7 +32,7 @@ local STYLE = {
 	building = { body = "#24222f", lip = "#46425a", mat = Enum.Material.Concrete },
 	toy = { body = "#3d8cff", lip = "#ffd23a", mat = Enum.Material.SmoothPlastic },
 	lim_carpet = { body = "#b9a65a", lip = "#cdbd78", mat = Enum.Material.Fabric },
-	lim_tile = { body = "#cfe6ec", lip = "#f2fbff", mat = Enum.Material.Tile },
+	lim_tile = { body = "#cfe6ec", lip = "#f2fbff", mat = Enum.Material.CeramicTiles },
 	lim_concrete = { body = "#7c7c78", lip = "#9a9a96", mat = Enum.Material.Concrete },
 	lim_metal = { body = "#5c5c60", lip = "#8a8a90", mat = Enum.Material.Metal },
 }
