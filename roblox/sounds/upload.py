@@ -28,7 +28,10 @@ def write_luau(ids):
     for n in sorted(ids):
         if ids[n].get('id'):
             lines.append('\t%s = "rbxassetid://%s",' % (n, ids[n]['id']))
-    lines.append('}')
+    if lines[-1] == 'return {':
+        lines[-1] = 'return {}'
+    else:
+        lines.append('}')
     with open(LUAU, 'w') as f:
         f.write('\n'.join(lines) + '\n')
 
@@ -45,12 +48,27 @@ def main():
         print('All %d sounds already uploaded.' % len(files)); write_luau(ids); return
     if not KEY or not UNI:
         warn('Sound upload skipped (no API key / universe id).'); write_luau(ids); return
-    code, g = req('https://games.roblox.com/v1/games?universeIds=' + UNI)
-    try:
-        cr = g['data'][0]['creator']
-    except Exception:
-        warn('Could not look up who owns the game (HTTP %s); sounds not uploaded.' % code); write_luau(ids); return
-    creator = {'groupId': str(cr['id'])} if cr.get('type') == 'Group' else {'userId': str(cr['id'])}
+    creator = None
+    if os.environ.get('CREATOR_ID'):
+        creator = {('groupId' if os.environ.get('CREATOR_TYPE', '').lower() == 'group' else 'userId'): os.environ['CREATOR_ID']}
+    if not creator:
+        code, g = req('https://develop.roblox.com/v1/universes/' + UNI)
+        print('develop.roblox.com:', code, {k: g.get(k) for k in ('creatorType', 'creatorTargetId', 'error')})
+        if code == 200 and g.get('creatorTargetId'):
+            creator = {('groupId' if g.get('creatorType') == 'Group' else 'userId'): str(g['creatorTargetId'])}
+    if not creator:
+        code, g = req('https://games.roblox.com/v1/games?universeIds=' + UNI)
+        try:
+            cr = g['data'][0]['creator']
+            print('games.roblox.com creator:', cr)
+            if int(cr.get('id') or 0) > 0:
+                creator = {'groupId': str(cr['id'])} if cr.get('type') == 'Group' else {'userId': str(cr['id'])}
+        except Exception:
+            print('games.roblox.com:', code, str(g)[:300])
+    if not creator:
+        warn('Could not find who owns the game, so the sounds were not uploaded. Add a repository variable '
+             'ROBLOX_CREATOR_ID with your Roblox user ID (the number in your profile link).')
+        write_luau(ids); return
     print('Uploading %d sound(s) as %s' % (len(todo), creator))
     for n, f, sha in todo:
         meta = {'assetType': 'Audio', 'displayName': 'RR ' + n, 'description': 'Ragdoll Rumble sound effect',
