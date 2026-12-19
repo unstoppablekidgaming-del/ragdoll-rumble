@@ -596,6 +596,12 @@ C.FINISHERS = {
 	{ n = "Cleaved", p = 500, cine = "cleave" },
 	{ n = "Heart Ripper", p = 550, cine = "heart" },
 	{ n = "Curb Stomp", p = 350, cine = "stomp" },
+	{ n = "Decapitate", p = 650, cine = "decap" },
+	{ n = "Execution", p = 700, cine = "exec" },
+	{ n = "Impale", p = 750, cine = "impale" },
+	{ n = "Arm Rip", p = 600, cine = "armrip" },
+	{ n = "Neck Snap", p = 300, cine = "snap" },
+	{ n = "Eviscerate", p = 800, cine = "gut" },
 }
 -- finishers from before the cutscenes: owners get the cutscene that replaces each one
 C.OLD_FIN = {
@@ -5002,7 +5008,7 @@ return Boss
             <string name="Name">CineMoves</string>
             <string name="Source"><![CDATA[--!nocheck
 -- Finisher cutscenes shared by the server (timing, where the killer stands) and the client (the animation).
--- The same six as the web version; the finisher the killer has equipped picks the move.
+-- The same twelve as the web version; the finisher the killer has equipped picks the move.
 local M = {}
 
 -- off: how far from the victim the killer ends up; conv: when the posed victim turns into a ragdoll
@@ -5013,6 +5019,12 @@ M.LIST = {
 	{ id = "cleave", name = "CLEAVED", dur = 4.1, off = 40, conv = 99 },
 	{ id = "heart", name = "HEART RIPPER", dur = 4.1, off = 30, conv = 2.85 },
 	{ id = "stomp", name = "CURB STOMP", dur = 3.9, off = 50, conv = 2.75 },
+	{ id = "decap", name = "DECAPITATED", dur = 4.0, off = 44, conv = 2.6 },
+	{ id = "exec", name = "EXECUTED", dur = 4.2, off = 34, conv = 3.0 },
+	{ id = "impale", name = "IMPALED", dur = 4.4, off = 40, conv = 3.1 },
+	{ id = "armrip", name = "DISARMED", dur = 4.4, off = 26, conv = 3.4 },
+	{ id = "snap", name = "NECK SNAP", dur = 3.6, off = 22, conv = 2.5 },
+	{ id = "gut", name = "EVISCERATED", dur = 4.4, off = 26, conv = 3.3 },
 }
 
 -- the move is the finisher equipped (Cosmetics.FINISHERS has the same order)
@@ -12526,7 +12538,7 @@ return BossView
             <string name="Name">Cine</string>
             <string name="Source"><![CDATA[--!nocheck
 -- Finisher cutscenes, ported move for move from the web version: Spine Rip, Halved, Jaw Breaker, Cleaved,
--- Heart Ripper and Curb Stomp. The server pins the killer; every screen plays the same timeline.
+-- Heart Ripper, Curb Stomp, Decapitated, Executed, Impaled, Disarmed, Neck Snap and Eviscerated. The server pins the killer; every screen plays the same timeline.
 -- Blood is the victim's colour and follows the blood setting; flesh, bone and organs are drawn by Gore.
 local RS = game:GetService("ReplicatedStorage")
 local Shared = RS:WaitForChild("Shared")
@@ -13501,6 +13513,791 @@ M.stomp = {
 			2.75,
 			function(c, self)
 				c.hooks.rag(self:lying(c), { noHead = true, neckStump = true })
+			end,
+		},
+	},
+}
+
+---------------------------------------------------------------- v14: six more (the web version has the same six, timed the same)
+local function onSpine(V, k)
+	return { x = V[2].x + (V[3].x - V[2].x) * k, y = V[2].y + (V[3].y - V[2].y) * k }
+end
+-- eased keyframes: {{t, value}, ...}; a value is a number or {x, y}
+local function keyAt(K, t)
+	if t <= K[1][1] then
+		return K[1][2]
+	end
+	for i = 2, #K do
+		if t <= K[i][1] then
+			local a, b = K[i - 1], K[i]
+			local s = ez((t - a[1]) / (b[1] - a[1]))
+			if type(a[2]) == "table" then
+				return { lrp(a[2][1], b[2][1], s), lrp(a[2][2], b[2][2], s) }
+			end
+			return lrp(a[2], b[2], s)
+		end
+	end
+	return K[#K][2]
+end
+-- a sagging rope from A to B (guts), never below the floor
+local function ropePts(A, B, len, n, floor)
+	local d = math.sqrt((B.x - A.x) ^ 2 + (B.y - A.y) ^ 2)
+	local sag = math.max(3, (len - d) * 0.5)
+	local out = {}
+	for i = 0, n do
+		local u = i / n
+		table.insert(out, { x = lrp(A.x, B.x, u), y = math.min(floor, lrp(A.y, B.y, u) + math.sin(u * PI) * sag) })
+	end
+	return out
+end
+local function swoosh(n, a0, a1)
+	for i = 0, 5 do
+		local A, B = lrp(a0, a1, i / 6), lrp(a0, a1, (i + 1) / 6)
+		Fx.line(n.x + math.cos(A) * 60, n.y + math.sin(A) * 60, n.x + math.cos(B) * 60, n.y + math.sin(B) * 60, "#e6ecf4", 4, 0.05, 0.6)
+	end
+end
+local function neckStumpAt(V, c)
+	local dx, dy = V[2].x - V[3].x, V[2].y - V[3].y
+	local d = math.sqrt(dx * dx + dy * dy)
+	if d < 0.01 then
+		d = 1
+	end
+	Gore.stump(V[2].x, V[2].y - 3, dx / d, dy / d, 1, c.vCol)
+end
+
+-- 7. DECAPITATED
+M.decap = {
+	conv = 2.6,
+	blade = true,
+	vPose = function(self, c, t)
+		local J = pz(vDazed(c, math.min(t, 1.0)))
+		if t > 1.0 then
+			J = rotJ(J, c.x, c.y, c.f * 1.45 * ez(sg(t, 1.9, 2.6))) -- stands a moment, then topples away
+		end
+		return J
+	end,
+	-- the head flies off, lands and rolls a little
+	headAt = function(self, c, t)
+		local V = pz(vDazed(c, 1.0))
+		local x0, y0, T = V[1].x, V[1].y, math.max(0, t - 1.0)
+		if c.hgy == nil then
+			local gb = World.groundBelow(x0 + c.f * 95, y0, 700)
+			c.hgy = gb and gb.y or c.y + 600
+		end
+		local gy, vx, vy, gr = c.hgy - 10, c.f * 70, -300, 1100
+		local tl = (-vy + math.sqrt(vy * vy + 2 * gr * math.max(0, gy - y0))) / gr
+		if T < tl then
+			return x0 + vx * T, y0 + vy * T + 0.5 * gr * T * T, c.f * T * 13
+		end
+		local r = math.min(T - tl, 0.5)
+		local roll = c.f * 70 * (r - r * r)
+		return x0 + vx * tl + roll, gy, c.f * (tl * 13 + math.abs(roll) / 10.6)
+	end,
+	kPose = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local n = neckOf(o)
+		local wind, sl, rec = ez(sg(t, 0.45, 0.9)), ez(sg(t, 0.9, 1.0)), ez(sg(t, 1.6, 2.3))
+		local hand = { lrp(n.x + 4 * f, n.x - 14 * f, wind), lrp(n.y + 22, n.y - 16, wind) }
+		local a = lrp(0.9, -2.9, wind)
+		if sl > 0 then
+			hand = { lrp(n.x - 14 * f, n.x + 24 * f, sl), lrp(n.y - 16, n.y - 2, sl) }
+			a = lrp(-2.9, -0.05, sl)
+			o.lean = 3 * sl
+		end
+		if rec > 0 then
+			hand = { lrp(n.x + 24 * f, n.x + 6 * f, rec), lrp(n.y - 2, n.y + 20, rec) }
+			a = lrp(-0.05, 1.0, rec)
+			o.lean = 3 * (1 - rec)
+		end
+		o.hF = hand
+		o.hB = { n.x - 4 * f, n.y + 22 }
+		return pz(o), aW(f, a)
+	end,
+	draw = function(self, c, t, out)
+		local K, ka = self:kPose(c, t)
+		out.K, out.kw = K, { blade = ka }
+		if t < self.conv then
+			local V = self:vPose(c, t)
+			out.V = V
+			if t >= 1.0 then
+				out.vOpt = { noHead = true }
+				neckStumpAt(V, c)
+			end
+		end
+		if t >= 1.0 then
+			local hx, hy, ha = self:headAt(c, t)
+			Gore.head("full", hx, hy, ha, c.vBody, -c.f)
+		end
+		if t > 0.9 and t < 1.06 then
+			swoosh(K[2], aW(c.f, -2.9), ka)
+		end
+	end,
+	remains = function(self, c)
+		local hx, hy, ha = self:headAt(c, 9)
+		Gore.head("full", hx, hy, ha, c.vBody, -c.f)
+	end,
+	fx = function(self, c, t, dt)
+		if t > 1.0 and t < self.conv then
+			local V = self:vPose(c, t)
+			local a = math.atan2(V[2].y - V[3].y, V[2].x - V[3].x)
+			local p = (0.5 + 0.5 * math.sin(t * 12)) ^ 2
+			stream(c, V[2].x, V[2].y - 3, a, 0.3, 150 * p * (1 - sg(t, 1.0, 2.6)) + 12, 250, 650, dt)
+		end
+		if t > 1.0 and t < 3.2 then
+			local hx, hy = self:headAt(c, t)
+			stream(c, hx, hy + 8, PI / 2, 0.6, 25, 20, 90, dt)
+		end
+	end,
+	ev = {
+		{
+			0.95,
+			function(c, self)
+				local V = pz(vDazed(c, 0.95))
+				gush(c, V[2].x, V[2].y - 4, c.f > 0 and 0 or PI, 0.3, 26, 300, 800)
+				Fx.snd("slash")
+				View.addShake(16)
+				c.hooks.flash("#ffffff", 0.25)
+			end,
+		},
+		{
+			1.05,
+			function(c, self)
+				local V = pz(vDazed(c, 1.0))
+				gush(c, V[2].x, V[2].y - 4, -PI / 2, 0.8, 40, 250, 700)
+				mistAt(c, V[2].x, V[2].y - 6, 3, 8)
+				Fx.snd("die")
+				c.hooks.banner("DECAPITATED")
+			end,
+		},
+		{
+			2.06,
+			function(c, self)
+				local hx = self:headAt(c, 2.06)
+				Fx.snd("hurt")
+				View.addShake(6)
+				decal(c, hx, c.hgy + 1, 12)
+			end,
+		},
+		{
+			2.6,
+			function(c, self)
+				c.hooks.rag(self:vPose(c, 2.6), { noHead = true, neckStump = true })
+			end,
+		},
+	},
+}
+
+-- 8. EXECUTED
+M.exec = {
+	conv = 3.0,
+	gun = true,
+	vPose = function(self, c, t)
+		local o = vKneel(c, t, ez(sg(t, 0.4, 0.85)))
+		local bow = ez(sg(t, 1.0, 1.5))
+		o.head = { 3 * bow, -12.6 + bow }
+		o.lean = (o.lean or 0) + 2 * bow
+		if t > 2.2 then
+			o.lean -= 6 * (1 - sg(t, 2.2, 2.32)) -- snapped back by the shot
+		end
+		local J = pz(o)
+		if t > 2.25 then
+			J = rotJ(J, J[10].x, c.y - 1, c.f * 1.35 * ez(sg(t, 2.3, 2.95)))
+		end
+		return J
+	end,
+	kPose = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local n = neckOf(o)
+		local rest = { n.x + 6 * f, n.y + 20 }
+		local V0 = self:vPose(c, math.min(t, 2.19))
+		local tgt = { V0[1].x - f * 15, V0[1].y + 1 }
+		local up = ez(sg(t, 0.9, 1.5))
+		local hand = { lrp(rest[1], tgt[1], up), lrp(rest[2], tgt[2], up) }
+		local a = lrp(0.5, math.atan2(V0[1].y - hand[2], (V0[1].x - hand[1]) * f), up)
+		if t > 1.5 and t < 2.2 then
+			hand[2] += math.sin(t * 23) * 0.6
+		end
+		if t > 2.2 then
+			local kick, away = math.max(0, 1 - (t - 2.2) * 6), ez(sg(t, 2.8, 3.4))
+			a -= kick * 0.7
+			hand = { hand[1] - f * kick * 3, hand[2] - kick * 4 }
+			hand = { lrp(hand[1], rest[1], away), lrp(hand[2], rest[2], away) }
+			a = lrp(a, 0.5, away)
+		end
+		o.hF = hand
+		o.hB = { n.x - 4 * f, n.y + 22 }
+		return pz(o), aW(f, a)
+	end,
+	draw = function(self, c, t, out)
+		local K, ga = self:kPose(c, t)
+		out.K, out.kw = K, { aim = ga }
+		if t < self.conv then
+			local V = self:vPose(c, t)
+			out.V = V
+			if t >= 2.2 then
+				out.vOpt = { noHead = true }
+				Gore.head("top", V[1].x, V[1].y, headFrame(V[1].x, V[1].y, V[2].x, V[2].y), c.vBody, -c.f, c.vCol, t)
+			end
+		end
+	end,
+	fx = function(self, c, t, dt)
+		if t > 2.2 and t < self.conv then
+			local V = self:vPose(c, t)
+			local a = math.atan2(V[1].y - V[2].y, V[1].x - V[2].x)
+			stream(c, V[1].x, V[1].y, a, 0.4, 90 * (1 - sg(t, 2.2, 3.0)) + 10, 120, 420, dt)
+		end
+	end,
+	ev = {
+		{
+			1.55,
+			function(c)
+				Fx.snd("button")
+			end,
+		},
+		{
+			2.2,
+			function(c, self)
+				local V = self:vPose(c, 2.19)
+				local x, y, back = V[1].x, V[1].y, c.f > 0 and 0 or PI
+				local K, ga = self:kPose(c, 2.2)
+				Fx.light(K[7].x + math.cos(ga) * 22, K[7].y + math.sin(ga) * 22, 16, "#ffd080", 0.06, 5)
+				gush(c, x, y, back, 0.45, 60, 300, 900)
+				chunks(c, x, y, 18, BRAIN)
+				mistAt(c, x + c.f * 10, y, 4, 9)
+				Fx.snd("shot", 1.4)
+				Fx.snd("boom", 0.5)
+				View.addShake(28)
+				c.hooks.flash("#ffe0b0", 0.5)
+				c.hooks.banner("EXECUTED")
+				decal(c, c.x + c.f * 40, c.y + 1, 18)
+			end,
+		},
+		{
+			3.0,
+			function(c, self)
+				c.hooks.rag(self:vPose(c, 3.0), { noHead = true, neckStump = true })
+			end,
+		},
+	},
+}
+
+-- 9. IMPALED
+M.impale = {
+	conv = 3.1,
+	blade = true,
+	kPose = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local n = neckOf(o)
+		local back, th, lift = ez(sg(t, 0.45, 0.85)), ez(sg(t, 0.85, 0.95)), ez(sg(t, 1.4, 2.3))
+		local fl, rec = ez(sg(t, 2.85, 3.1)), ez(sg(t, 3.4, 4.0))
+		local hand, a = { n.x + 4 * f, n.y + 22 }, 0.9
+		if back > 0 then
+			hand = { lrp(hand[1], n.x - 10 * f, back), lrp(hand[2], n.y + 16, back) }
+			a = lrp(0.9, 0, back)
+		end
+		if th > 0 then
+			hand = { lrp(n.x - 10 * f, n.x + 18 * f, th), n.y + 16 }
+			a = 0
+			o.lean = 5 * th
+		end
+		if lift > 0 then
+			hand = { lrp(n.x + 18 * f, n.x + 12 * f, lift), lrp(n.y + 16, n.y - 8, lift) }
+			a = lrp(0, -0.9, lift)
+			o.lean = 5 - 8 * lift
+		end
+		if t > 2.3 and t < 2.85 then
+			hand[2] += math.sin(t * 9) * 1.2
+		end
+		if fl > 0 then
+			hand = { lrp(n.x + 12 * f, n.x + 22 * f, fl), lrp(n.y - 8, n.y + 6, fl) }
+			a = lrp(-0.9, 0.5, fl)
+			o.lean = -3 + 6 * fl
+		end
+		if rec > 0 then
+			hand = { lrp(n.x + 22 * f, n.x + 6 * f, rec), lrp(n.y + 6, n.y + 20, rec) }
+			a = lrp(0.5, 1.0, rec)
+			o.lean = 3 * (1 - rec)
+		end
+		o.hF = hand
+		o.hB = { n.x - 4 * f, n.y + 22 }
+		return pz(o), aW(f, a)
+	end,
+	vPose = function(self, c, t)
+		local o = vDazed(c, t)
+		local hit = sg(t, 0.9, 1.0)
+		o.lean = (o.lean or 0) + 4 * hit
+		o.head = { 2 * hit, -12.4 + hit }
+		local S = pz(o)
+		if t < 1.4 then
+			return S
+		end
+		-- carried on the blade: the body hangs from the chest, which sits on the blade
+		local vf, hy = o.f, o.y - 37
+		local h = merge(merge({}, o), {
+			lean = 2,
+			head = { 4, -11 },
+			hB = { o.x - vf * 2, hy + 4 },
+			hF = { o.x + vf * 3, hy + 6 },
+			fB = { o.x - vf * 3, o.y + 2 },
+			fF = { o.x + vf * 4, o.y + 1 },
+		})
+		local J = pz(h)
+		local ch = onSpine(J, 0.33)
+		local K, ka = self:kPose(c, t)
+		local Px, Py = K[7].x + math.cos(ka) * 30, K[7].y + math.sin(ka) * 30
+		local sway = math.sin(t * 4) * 0.12 + c.f * 0.6 * ez(sg(t, 2.85, 3.1))
+		local moved = {}
+		for i, q in J do
+			moved[i] = { x = q.x - ch.x + Px, y = q.y - ch.y + Py }
+		end
+		return lerpJ(S, rotJ(moved, Px, Py, sway), ez(sg(t, 1.4, 1.7)))
+	end,
+	draw = function(self, c, t, out)
+		local K, ka = self:kPose(c, t)
+		out.K, out.kw = K, { blade = ka }
+		if t < self.conv then
+			local V = self:vPose(c, t)
+			out.V = V
+			if t > 0.93 then
+				local h = onSpine(V, 0.33)
+				Gore.hole(h.x, h.y, c.vCol)
+			end
+		end
+	end,
+	fx = function(self, c, t, dt)
+		if t > 0.95 and t < self.conv then
+			local h = onSpine(self:vPose(c, t), 0.33)
+			stream(c, h.x, h.y, PI / 2, 0.5, 45, 20, 90, dt)
+			if t > 1.5 then
+				local K, ka = self:kPose(c, t)
+				stream(c, K[7].x + math.cos(ka) * 50, K[7].y + math.sin(ka) * 50, PI / 2, 0.3, 20, 10, 50, dt)
+			end
+		end
+	end,
+	ev = {
+		{
+			0.93,
+			function(c, self)
+				local h = onSpine(self:vPose(c, 0.93), 0.33)
+				gush(c, h.x + c.f * 10, h.y, c.f > 0 and 0 or PI, 0.35, 40, 300, 800)
+				mistAt(c, h.x + c.f * 14, h.y, 3, 8)
+				Fx.snd("slash")
+				Fx.snd("punch")
+				View.addShake(18)
+				c.hooks.flash("#a0101c", 0.3)
+			end,
+		},
+		{
+			1.5,
+			function(c)
+				Fx.snd("die")
+				c.hooks.banner("IMPALED")
+			end,
+		},
+		{
+			2.3,
+			function(c, self)
+				local h = onSpine(self:vPose(c, 2.3), 0.33)
+				View.addShake(8)
+				decal(c, h.x, c.y + 1, 14)
+			end,
+		},
+		{
+			3.1,
+			function(c, self)
+				c.hooks.rag(self:vPose(c, 3.1), { hole = true, vel = { c.f * 320, -160 } })
+			end,
+		},
+	},
+}
+
+-- 10. DISARMED
+-- after the rip: the arm's angle (facing frame) and the fist's offset from the killer's neck
+local ARM_A = { { 1.3, 0 }, { 1.75, -2.4 }, { 1.95, -0.5 }, { 2.2, 0.4 }, { 2.4, -2.4 }, { 2.55, 0.25 }, { 2.9, 1.5 } }
+local ARM_H = {
+	{ 1.3, { 18, 10 } },
+	{ 1.75, { -8, -26 } },
+	{ 1.95, { 14, -2 } },
+	{ 2.2, { 10, 6 } },
+	{ 2.4, { -8, -26 } },
+	{ 2.55, { 16, 10 } },
+	{ 2.9, { 10, 18 } },
+}
+M.armrip = {
+	conv = 3.4,
+	vPose = function(self, c, t)
+		local o = vDazed(c, t)
+		local vf = -c.f
+		local n = neckOf(o)
+		local reach, pull = ez(sg(t, 0.55, 0.9)), ez(sg(t, 0.9, 1.3))
+		local h1 = sg(t, 1.9, 2.0) * (1 - sg(t, 2.0, 2.4))
+		local kneel = ez(sg(t, 2.0, 2.4))
+		if t < 1.3 then
+			o.hF = { lrp(n.x + vf * 4, n.x + vf * 20, reach) + vf * 4 * pull, lrp(n.y + 25, n.y + 10, reach) }
+			o.lean = (o.lean or 0) + 4 * pull
+		end
+		if kneel > 0 then
+			local k = vKneel(c, t, kneel)
+			o.crouch, o.fB, o.fF = k.crouch, k.fB, k.fF
+		end
+		o.head = { -4 * h1, -12.6 + 2 * h1 }
+		o.lean = (o.lean or 0) - 5 * h1
+		local J = pz(o)
+		if t >= 1.3 then
+			J[6] = { x = J[2].x, y = J[2].y + 3 }
+			J[7] = { x = J[2].x + 0.5, y = J[2].y + 3.5 }
+		end
+		if t > 2.55 then
+			J = rotJ(J, J[10].x, c.y - 1, c.f * 1.4 * ez(sg(t, 2.55, 3.2)))
+		end
+		return J
+	end,
+	kPose = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		local n = neckOf(o)
+		local hand
+		if t < 1.3 then
+			local V = self:vPose(c, t)
+			local r = ez(sg(t, 0.55, 0.9))
+			hand = { lrp(n.x + 4 * f, V[7].x, r), lrp(n.y + 22, V[7].y, r) }
+			o.lean = -5 * ez(sg(t, 0.9, 1.3))
+		elseif t < 2.9 then
+			local d = keyAt(ARM_H, t)
+			hand = { n.x + d[1] * f, n.y + d[2] }
+		else
+			local s = ez(sg(t, 2.9, 3.3))
+			hand = { n.x + lrp(10, 4, s) * f, n.y + lrp(18, 22, s) }
+		end
+		o.hF = hand
+		o.hB = { n.x - 6 * f, n.y + 20 }
+		return pz(o)
+	end,
+	-- the torn arm: wrist (in the fist until dropped), elbow, shoulder
+	armAt = function(self, c, t)
+		local f = c.f
+		if t < 2.9 then
+			local K = self:kPose(c, t)
+			local a = aW(f, keyAt(ARM_A, t))
+			local w = { x = K[7].x, y = K[7].y }
+			return w, { x = w.x + math.cos(a) * 13, y = w.y + math.sin(a) * 13 }, { x = w.x + math.cos(a) * 26, y = w.y + math.sin(a) * 26 }
+		end
+		local w0 = self:armAt(c, 2.899)
+		local s = ez(sg(t, 2.9, 3.25))
+		local a = lrp(aW(f, 1.5), aW(f, 0.05), s)
+		local w = { x = w0.x, y = lrp(w0.y, c.y - 3, s) }
+		return w,
+			{ x = w.x + math.cos(a) * 13, y = math.min(c.y - 3, w.y + math.sin(a) * 13) },
+			{ x = w.x + math.cos(a) * 26, y = math.min(c.y - 3, w.y + math.sin(a) * 26) }
+	end,
+	draw = function(self, c, t, out)
+		out.K = self:kPose(c, t)
+		if t < self.conv then
+			local V = self:vPose(c, t)
+			out.V = V
+			if t >= 1.3 then
+				Gore.stump(V[2].x, V[2].y + 3, -c.f, 0, 0.9, c.vCol)
+				local w, e, s = self:armAt(c, t)
+				Gore.seg(w.x, w.y, e.x, e.y, 5.5, c.vBody, 0.2)
+				Gore.seg(e.x, e.y, s.x, s.y, 5.5, c.vBody, 0.2)
+				Gore.ball(e.x, e.y, 2.9, c.vBody, 0.2)
+				Gore.stump(s.x, s.y, s.x - e.x, s.y - e.y, 0.8, c.vCol)
+			end
+		end
+	end,
+	fx = function(self, c, t, dt)
+		if t > 1.3 and t < self.conv then
+			local V = self:vPose(c, t)
+			stream(c, V[2].x, V[2].y + 3, c.f > 0 and PI or 0, 0.6, 70 * (1 - sg(t, 1.3, 3.4)) + 8, 80, 300, dt)
+			local _, _, s = self:armAt(c, t)
+			stream(c, s.x, s.y, PI / 2, 0.5, 22, 20, 80, dt)
+		end
+	end,
+	ev = {
+		{
+			0.9,
+			function(c)
+				Fx.snd("punch")
+				View.addShake(6)
+			end,
+		},
+		{
+			1.3,
+			function(c, self)
+				local V = self:vPose(c, 1.3)
+				local x, y = V[2].x, V[2].y + 3
+				gush(c, x, y, c.f > 0 and PI or 0, 0.6, 40, 200, 700)
+				mistAt(c, x, y, 3, 8)
+				smash(c, 22, "#a0101c", 0.35)
+				Fx.snd("die")
+				c.hooks.banner("DISARMED")
+				decal(c, c.x - c.f * 10, c.y + 1, 14)
+			end,
+		},
+		{
+			1.95,
+			function(c, self)
+				local V = self:vPose(c, 1.95)
+				gush(c, V[1].x, V[1].y, c.f > 0 and 0 or PI, 0.6, 20, 200, 500)
+				Fx.snd("punch")
+				View.addShake(14)
+			end,
+		},
+		{
+			2.55,
+			function(c, self)
+				local V = self:vPose(c, 2.55)
+				gush(c, V[1].x, V[1].y, -PI / 2, 0.9, 26, 200, 600)
+				chunks(c, V[1].x, V[1].y, 6, { "#8a0d18", "#5e0a12", "#c8323e" })
+				smash(c, 20)
+			end,
+		},
+		{
+			3.25,
+			function(c)
+				Fx.snd("hurt")
+			end,
+		},
+		{
+			3.4,
+			function(c, self)
+				local w, e, s = self:armAt(c, 3.4)
+				-- the torn arm on the floor becomes the rag's loose piece
+				c.hooks.rag(self:vPose(c, 3.4), {
+					cut = 5,
+					tweak = function(rag)
+						local P = rag.pts
+						for i, q in { [#P] = s, [6] = e, [7] = w } do
+							P[i].x, P[i].y, P[i].px, P[i].py = q.x, q.y, q.x, q.y
+						end
+					end,
+				})
+			end,
+		},
+	},
+}
+
+-- 11. NECK SNAP
+M.snap = {
+	conv = 2.5,
+	vPose = function(self, c, t)
+		local o = vDazed(c, t)
+		local lift = ez(sg(t, 0.6, 1.0))
+		local limp = ez(sg(t, 1.5, 2.1)) * (1 - ez(sg(t, 2.0, 2.4)))
+		o.head = { 1 - 2 * lift, -12.6 - 1.5 * lift }
+		o.lean = (o.lean or 0) + 2 * lift
+		if t > 1.32 then
+			o.head = { -1, -12 + 2 * ez(sg(t, 1.32, 1.6)) }
+		end
+		if limp > 0 then
+			local k = vKneel(c, t, limp)
+			o.crouch, o.fB, o.fF = k.crouch, k.fB, k.fF
+			local hy = o.y - 37 + k.crouch
+			o.hB, o.hF = { o.x - o.f * 2, hy + 8 }, { o.x + o.f * 2, hy + 10 }
+		end
+		local J = pz(o)
+		if t > 2.0 then
+			J = rotJ(J, c.x, c.y - 1, c.f * 1.4 * ez(sg(t, 2.0, 2.5))) -- crumples away
+		end
+		return J
+	end,
+	headAng = function(self, c, t, V)
+		return headFrame(V[1].x, V[1].y, V[2].x, V[2].y) - c.f * ez(sg(t, 1.2, 1.32)) * 0.9
+	end,
+	kPose = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		o.x -= f * 10 * ez(sg(t, 1.8, 2.3))
+		local n = neckOf(o)
+		local H = self:vPose(c, math.min(t, 1.7))[1]
+		local grab, tw, let = ez(sg(t, 0.5, 0.85)), ez(sg(t, 1.2, 1.32)), ez(sg(t, 1.7, 2.2))
+		local hB = { lrp(n.x - 4 * f, H.x - f * 9, grab), lrp(n.y + 22, H.y + 3, grab) }
+		local hF = { lrp(n.x + 4 * f, H.x + f * 2, grab), lrp(n.y + 22, H.y - 9, grab) }
+		if tw > 0 then
+			hF[2] += 10 * tw
+			hB[2] -= 8 * tw
+		end
+		if let > 0 then
+			hB = { lrp(hB[1], n.x - 4 * f, let), lrp(hB[2], n.y + 22, let) }
+			hF = { lrp(hF[1], n.x + 4 * f, let), lrp(hF[2], n.y + 22, let) }
+		end
+		o.hB, o.hF = hB, hF
+		o.lean = 2 * grab - 2 * let
+		return pz(o)
+	end,
+	draw = function(self, c, t, out)
+		out.K = self:kPose(c, t)
+		if t < self.conv then
+			local V = self:vPose(c, t)
+			out.V, out.vOpt = V, { noHead = true }
+			Gore.head("full", V[1].x, V[1].y, self:headAng(c, t, V), c.vBody, t >= 1.26 and c.f or -c.f)
+		end
+	end,
+	fx = function(self, c, t, dt)
+		if t > 1.3 and t < self.conv then
+			local V = self:vPose(c, t)
+			stream(c, V[1].x, V[1].y + 6, PI / 2, 0.3, 10, 10, 40, dt)
+		end
+	end,
+	ev = {
+		{
+			0.85,
+			function(c)
+				Fx.snd("hurt")
+			end,
+		},
+		{
+			1.26,
+			function(c, self)
+				local V = self:vPose(c, 1.26)
+				gush(c, V[1].x, V[1].y + 8, PI / 2, 0.5, 6, 40, 120)
+				smash(c, 20, "#ffffff", 0.2)
+				Fx.snd("punch")
+				c.hooks.banner("NECK SNAP")
+			end,
+		},
+		{
+			2.5,
+			function(c, self)
+				c.hooks.rag(self:vPose(c, 2.5), {})
+			end,
+		},
+	},
+}
+
+-- 12. EVISCERATED
+M.gut = {
+	conv = 3.3,
+	vPose = function(self, c, t)
+		local o = vDazed(c, t)
+		local hit = ez(sg(t, 0.85, 1.0))
+		local knees = ez(sg(t, 2.0, 2.5)) * (1 - ez(sg(t, 2.6, 3.0)))
+		o.lean = (o.lean or 0) + 7 * hit
+		o.head = { 3 * hit, -12 + hit }
+		if knees > 0 then
+			local k = vKneel(c, t, knees)
+			o.crouch, o.fB, o.fF = k.crouch, k.fB, k.fF
+		end
+		local n = neckOf(o)
+		local hy = o.y - 37 + (o.crouch or 0)
+		-- clutching the belly
+		o.hB = { lrp(n.x - 3 * o.f, o.x + o.f * 6, hit), lrp(n.y + 25, hy - 4, hit) }
+		o.hF = { lrp(n.x + 4 * o.f, o.x + o.f * 8, hit), lrp(n.y + 25, hy - 2, hit) }
+		local J = pz(o)
+		if t > 2.6 then
+			J = rotJ(J, c.x, c.y - 1, c.f * 1.45 * ez(sg(t, 2.6, 3.25))) -- topples back
+		end
+		return J
+	end,
+	kPose = function(self, c, t)
+		local f = c.f
+		local o = kBase(c, t)
+		o.x -= f * 18 * ez(sg(t, 2.0, 2.6))
+		local n = neckOf(o)
+		local B = onSpine(self:vPose(c, math.min(t, 1.4)), 0.72)
+		local back, pun = ez(sg(t, 0.55, 0.85)), ez(sg(t, 0.85, 0.95))
+		local out, drop = ez(sg(t, 1.4, 2.6)), ez(sg(t, 2.9, 3.2))
+		local hand = { n.x + 4 * f, n.y + 22 }
+		if back > 0 then
+			hand = { lrp(hand[1], n.x - 10 * f, back), lrp(hand[2], n.y + 18, back) }
+		end
+		if pun > 0 then
+			hand = { lrp(n.x - 10 * f, B.x + 2 * f, pun), lrp(n.y + 18, B.y, pun) }
+			o.lean = 4 * pun
+		end
+		if t > 0.95 and t < 1.4 then
+			hand = { B.x + 2 * f + math.sin(t * 30) * 1.5, B.y }
+		end
+		if out > 0 then
+			hand = { lrp(B.x, n.x + 6 * f, out), lrp(B.y, n.y + 6, out) - math.sin(out * PI) * 14 }
+			o.lean = 4 - 9 * out
+		end
+		if drop > 0 then
+			hand = { lrp(hand[1], n.x + 4 * f, drop), lrp(hand[2], n.y + 22, drop) }
+		end
+		o.hF = hand
+		o.hB = { n.x - 4 * f, n.y + 22 }
+		return pz(o)
+	end,
+	rope = function(self, c, t)
+		local A = onSpine(self:vPose(c, math.min(t, self.conv)), 0.72)
+		local B
+		if t < 2.9 then
+			local K = self:kPose(c, t)
+			B = { x = K[7].x, y = K[7].y + 2 }
+		else
+			local K0 = self:kPose(c, 2.9)
+			B = { x = K0[7].x, y = lrp(K0[7].y + 2, c.y - 3, ez(sg(t, 2.9, 3.2))) }
+		end
+		return ropePts(A, B, 80, 12, c.y - 3)
+	end,
+	draw = function(self, c, t, out)
+		out.K = self:kPose(c, t)
+		if t < self.conv then
+			local V = self:vPose(c, t)
+			out.V = V
+			if t > 0.93 then
+				local b = onSpine(V, 0.72)
+				Gore.hole(b.x, b.y, c.vCol)
+			end
+		end
+		if t > 1.4 and Fx.gore > 0 then
+			Gore.drawGuts(self:rope(c, t), 0)
+		end
+	end,
+	remains = function(self, c)
+		if Fx.gore > 0 then
+			Gore.drawGuts(self:rope(c, 9), 0)
+		end
+	end,
+	fx = function(self, c, t, dt)
+		if t > 0.95 and t < self.conv then
+			local b = onSpine(self:vPose(c, t), 0.72)
+			stream(c, b.x, b.y, PI / 2, 0.5, 50 * (1 - sg(t, 0.95, 3.3)) + 8, 30, 150, dt)
+		end
+		if t > 1.4 and t < 3.6 and math.random() < dt * 25 then
+			local P = self:rope(c, t)
+			local q = P[math.random(1, #P)]
+			Fx.blood(q.x, q.y, rand(-0.3, 0.3), 1, c.vCol, 1, rand(10, 40))
+		end
+	end,
+	ev = {
+		{
+			0.93,
+			function(c, self)
+				local b = onSpine(self:vPose(c, 0.93), 0.72)
+				gush(c, b.x, b.y, c.f > 0 and 0 or PI, 0.5, 30, 200, 600)
+				Fx.snd("punch")
+				View.addShake(16)
+				c.hooks.flash("#a0101c", 0.25)
+			end,
+		},
+		{
+			1.45,
+			function(c, self)
+				local b = onSpine(self:vPose(c, 1.45), 0.72)
+				gush(c, b.x, b.y, c.f > 0 and PI or 0, 0.6, 30, 150, 450)
+				mistAt(c, b.x, b.y, 3, 8)
+				Fx.snd("die")
+				View.addShake(10)
+				c.hooks.banner("EVISCERATED")
+			end,
+		},
+		{
+			3.2,
+			function(c, self)
+				local K0 = self:kPose(c, 2.9)
+				Fx.snd("hurt")
+				decal(c, K0[7].x, c.y + 1, 14)
+			end,
+		},
+		{
+			3.3,
+			function(c, self)
+				c.hooks.rag(self:vPose(c, 3.3), { hole = true })
 			end,
 		},
 	},
@@ -18038,6 +18835,9 @@ startCine = function(a)
 				if opt.cut and Fx.gore > 0 then
 					pcall(function()
 						cp.rag:sever(opt.cut, 0, 0)
+						if opt.tweak then
+							opt.tweak(cp.rag)
+						end
 					end)
 					cp.pump = 3.4
 				end
@@ -18051,6 +18851,12 @@ startCine = function(a)
 					if sg then
 						local n = cp.rag.pts[sg[2]]
 						n.x, n.y, n.px, n.py = h.x, h.y + 10, h.px, h.py + 10
+					end
+				end
+				if opt.vel then
+					-- thrown: every point starts with the same velocity
+					for _, q in cp.rag.pts do
+						q.px, q.py = q.x - opt.vel[1] * Core.STEP, q.y - opt.vel[2] * Core.STEP
 					end
 				end
 				cp.spine = opt.spine and Fx.gore > 0

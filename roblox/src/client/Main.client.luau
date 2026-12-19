@@ -933,6 +933,9 @@ startCine = function(a)
 				if opt.cut and Fx.gore > 0 then
 					pcall(function()
 						cp.rag:sever(opt.cut, 0, 0)
+						if opt.tweak then
+							opt.tweak(cp.rag)
+						end
 					end)
 					cp.pump = 3.4
 				end
@@ -946,6 +949,12 @@ startCine = function(a)
 					if sg then
 						local n = cp.rag.pts[sg[2]]
 						n.x, n.y, n.px, n.py = h.x, h.y + 10, h.px, h.py + 10
+					end
+				end
+				if opt.vel then
+					-- thrown: every point starts with the same velocity
+					for _, q in cp.rag.pts do
+						q.px, q.py = q.x - opt.vel[1] * Core.STEP, q.y - opt.vel[2] * Core.STEP
 					end
 				end
 				cp.spine = opt.spine and Fx.gore > 0

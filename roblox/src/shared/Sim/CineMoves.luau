@@ -1,6 +1,6 @@
 --!nocheck
 -- Finisher cutscenes shared by the server (timing, where the killer stands) and the client (the animation).
--- The same six as the web version; the finisher the killer has equipped picks the move.
+-- The same twelve as the web version; the finisher the killer has equipped picks the move.
 local M = {}
 
 -- off: how far from the victim the killer ends up; conv: when the posed victim turns into a ragdoll
@@ -11,6 +11,12 @@ M.LIST = {
 	{ id = "cleave", name = "CLEAVED", dur = 4.1, off = 40, conv = 99 },
 	{ id = "heart", name = "HEART RIPPER", dur = 4.1, off = 30, conv = 2.85 },
 	{ id = "stomp", name = "CURB STOMP", dur = 3.9, off = 50, conv = 2.75 },
+	{ id = "decap", name = "DECAPITATED", dur = 4.0, off = 44, conv = 2.6 },
+	{ id = "exec", name = "EXECUTED", dur = 4.2, off = 34, conv = 3.0 },
+	{ id = "impale", name = "IMPALED", dur = 4.4, off = 40, conv = 3.1 },
+	{ id = "armrip", name = "DISARMED", dur = 4.4, off = 26, conv = 3.4 },
+	{ id = "snap", name = "NECK SNAP", dur = 3.6, off = 22, conv = 2.5 },
+	{ id = "gut", name = "EVISCERATED", dur = 4.4, off = 26, conv = 3.3 },
 }
 
 -- the move is the finisher equipped (Cosmetics.FINISHERS has the same order)

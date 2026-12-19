@@ -236,6 +236,12 @@ C.FINISHERS = {
 	{ n = "Cleaved", p = 500, cine = "cleave" },
 	{ n = "Heart Ripper", p = 550, cine = "heart" },
 	{ n = "Curb Stomp", p = 350, cine = "stomp" },
+	{ n = "Decapitate", p = 650, cine = "decap" },
+	{ n = "Execution", p = 700, cine = "exec" },
+	{ n = "Impale", p = 750, cine = "impale" },
+	{ n = "Arm Rip", p = 600, cine = "armrip" },
+	{ n = "Neck Snap", p = 300, cine = "snap" },
+	{ n = "Eviscerate", p = 800, cine = "gut" },
 }
 -- finishers from before the cutscenes: owners get the cutscene that replaces each one
 C.OLD_FIN = {
