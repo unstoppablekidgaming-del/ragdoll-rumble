@@ -1294,27 +1294,62 @@ end
 ---------------------------------------------------------------- settings and controls
 local function settingsTab()
 	local P = Menu.profile
-	local st = P and P.settings or { gore = 1, shake = 1, sound = 1, music = 1, impact = 2, perf = 0 }
+	local st = P and P.settings or {}
+	local DEF = { gore = 1, shake = 1, sound = 1, impact = 2, perf = 0, chunks = 1, killcam = 1, real = 1, fx = 2, fps = 0, tags = 1, look = 1, props = 1 }
 	local body = scroller(body)
 	local l = Instance.new("UIListLayout")
-	l.Padding = UDim.new(0, 10)
+	l.Padding = UDim.new(0, 6)
 	l.SortOrder = Enum.SortOrder.LayoutOrder
 	l.Parent = body
-	local function choice(order, name, key, opts)
+	local order = 0
+	local function heading(text)
+		order += 1
+		label(body, text, 22, Color3.fromRGB(255, 210, 58), {
+			Size = UDim2.new(1, 0, 0, 34),
+			LayoutOrder = order,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Bottom,
+		})
+	end
+	-- one setting: name, buttons, and a line saying what it does (the same settings as the web game)
+	local function choice(name, key, opts, desc)
+		order += 1
 		local f = Instance.new("Frame")
-		f.BackgroundTransparency = 1
-		f.Size = UDim2.new(1, 0, 0, 36)
+		f.BackgroundColor3 = Color3.fromRGB(30, 30, 48)
+		f.BackgroundTransparency = 0.2
+		f.Size = UDim2.new(1, -10, 0, desc and 58 or 40)
 		f.LayoutOrder = order
 		f.Parent = body
-		label(f, name, 18, nil, { Size = UDim2.fromOffset(160, 36), TextXAlignment = Enum.TextXAlignment.Left })
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 8)
+		c.Parent = f
+		label(f, name, 17, nil, { Position = UDim2.fromOffset(12, 4), Size = UDim2.fromOffset(190, 32), TextXAlignment = Enum.TextXAlignment.Left })
+		local cur = st[key]
+		if cur == nil then
+			cur = DEF[key]
+		end
+		-- the buttons share what is left of the row, so four of them still fit on a small phone
+		local area = Instance.new("Frame")
+		area.BackgroundTransparency = 1
+		area.Position = UDim2.fromOffset(206, 5)
+		area.Size = UDim2.new(1, -216, 0, 30)
+		area.Parent = f
+		local al = Instance.new("UIListLayout")
+		al.FillDirection = Enum.FillDirection.Horizontal
+		al.Padding = UDim.new(0, 6)
+		al.SortOrder = Enum.SortOrder.LayoutOrder
+		al.Parent = area
 		for i, opt in opts do
-			local on = st[key] == opt[2]
+			local on = cur == opt[2]
 			local b = button(
-				f,
+				area,
 				opt[1],
-				on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62),
-				{ Position = UDim2.fromOffset(170 + (i - 1) * 118, 2), Size = UDim2.fromOffset(110, 32) }
+				on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(46, 46, 70),
+				{ Size = UDim2.new(0.25, -6, 1, 0), TextSize = 14, LayoutOrder = i, TextScaled = false }
 			)
+			local cap = Instance.new("UISizeConstraint")
+			cap.MaxSize = Vector2.new(106, 30)
+			cap.Parent = b
 			b.Activated:Connect(function()
 				st[key] = opt[2]
 				Menu.onSetting(key, opt[2])
@@ -1322,20 +1357,53 @@ local function settingsTab()
 				render()
 			end)
 		end
+		if desc then
+			label(f, desc, 12, Color3.fromRGB(190, 192, 212), {
+				Position = UDim2.fromOffset(12, 38),
+				Size = UDim2.new(1, -24, 0, 16),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Font = Enum.Font.GothamMedium,
+			})
+		end
 	end
-	choice(1, "Blood", "gore", { { "Off", 0 }, { "Low", 1 }, { "Medium", 2 }, { "High", 3 } })
-	choice(2, "Screen shake", "shake", { { "Off", 0 }, { "Some", 0.5 }, { "Full", 1 } })
-	choice(3, "Sound", "sound", { { "Off", 0 }, { "Quiet", 0.5 }, { "On", 1 } })
-	choice(4, "Impact frames", "impact", { { "Full", 2 }, { "Soft", 1 }, { "Off", 0 } })
-	choice(5, "Performance", "perf", { { "Off", 0 }, { "On", 1 } })
+	local ONOFF = { { "On", 1 }, { "Off", 0 } }
+	heading("GAMEPLAY")
+	choice("Kill cam", "killcam", ONOFF, "Slow-motion camera that rides the bullet, fist or blade into the kill")
+	choice(
+		"Impact frames",
+		"impact",
+		{ { "Full", 2 }, { "Soft", 1 }, { "Off", 0 } },
+		"Ink-style black & white flash frames on kills and huge hits (turn off if sensitive to flashing)"
+	)
+	choice("Screen shake", "shake", { { "Full", 1 }, { "Some", 0.5 }, { "Off", 0 } })
+	choice("Health bars & tags", "tags", ONOFF, "Names and health bars over every fighter")
+	heading("GORE")
+	choice(
+		"Blood",
+		"gore",
+		{ { "High", 3 }, { "Medium", 2 }, { "Low", 1 }, { "Off", 0 } },
+		"High: dripping wounds and pools · Low: almost no blood · Off: no blood, bodies stay whole"
+	)
+	choice("Body chunks", "chunks", ONOFF, "Limbs and bits blown off on kills (blood stays either way)")
+	heading("GRAPHICS")
+	choice("Lighting", "real", { { "Realistic", 1 }, { "Flat", 0 } }, "Realistic: real shadows, glow, sun rays and depth of field · Flat: the plain look")
+	choice("Stage look", "look", { { "Detailed", 1 }, { "Minimal", 0 } }, "Detailed textured stages, or minimal flat blocks (from the next stage)")
+	choice("Background props", "props", ONOFF, "Themed scenery behind every stage (from the next stage)")
+	choice("Effects detail", "fx", { { "High", 2 }, { "Medium", 1 }, { "Low", 0 } }, "Particles, sparks, smoke and splatter")
+	choice("Performance mode", "perf", { { "Off", 0 }, { "On", 1 } }, "For slower phones and laptops: no shadows or glow, fewer effects, simpler scenery")
+	choice("FPS counter", "fps", { { "Off", 0 }, { "On", 1 } }, "Shows frames per second in the corner")
+	heading("AUDIO")
+	choice("Sound", "sound", { { "On", 1 }, { "Quiet", 0.5 }, { "Off", 0 } })
+	order += 1
 	label(
 		body,
-		"Impact frames flash the screen on big hits. Turn them OFF if flashing lights bother you. Performance mode turns off shadows, glow and extra effects for low-end devices.",
+		"Match rules (starting health, crate drops, bot skill, first-to wins) are in HOST SETTINGS when you host a room.",
 		13,
 		Color3.fromRGB(255, 200, 150),
 		{
-			Size = UDim2.new(1, 0, 0, 36),
-			LayoutOrder = 6,
+			Size = UDim2.new(1, -10, 0, 34),
+			LayoutOrder = order,
 			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Font = Enum.Font.GothamMedium,
@@ -1351,7 +1419,7 @@ Last one standing wins the round. Knock people off the map, into lava, saws and 
 Blood is always the colour of the fighter it came from.]]
 	label(body, help, 14, Color3.fromRGB(210, 210, 225), {
 		Size = UDim2.new(1, 0, 0, 200),
-		LayoutOrder = 10,
+		LayoutOrder = 100,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,

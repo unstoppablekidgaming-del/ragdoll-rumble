@@ -13399,7 +13399,22 @@ local function fresh()
 		claimedDay = 0,
 		ch = {},
 		receipts = {},
-		settings = { gore = 1, shake = 1, sound = 1, music = 1, impact = 2, perf = 0 },
+		settings = {
+			gore = 1,
+			shake = 1,
+			sound = 1,
+			music = 1,
+			impact = 2,
+			perf = 0,
+			chunks = 1,
+			killcam = 1,
+			real = 1,
+			fx = 2,
+			fps = 0,
+			tags = 1,
+			look = 1,
+			props = 1,
+		},
 		season = Cos.SEASON.id,
 		sxp = 0,
 		sclaim = { f = {}, p = {} },
@@ -17215,6 +17230,9 @@ end
 
 ---------------------------------------------------------------- drawing
 function Fighters:hide()
+	if self.tag then
+		self.tag.bb.Enabled = false
+	end
 	if not self.visible then
 		return
 	end
@@ -17478,6 +17496,10 @@ function Fighters:setOutline(on, col)
 end
 
 function Fighters:destroy()
+	if self.tag then
+		self.tag.a:Destroy()
+		self.tag = nil
+	end
 	if self.wep then
 		Weapons.destroy(self.wep)
 	end
@@ -17518,9 +17540,19 @@ local guiFolder = Gfx.folder("Pops")
 ---------------------------------------------------------------- particle pool
 local MAX = 700
 -- performance mode lowers the particle cap
+Fx.detail = 2 -- effects detail: 0 low, 1 medium, 2 high
+Fx.chunks = 1 -- body chunks on kills (limbs blown off, bits flying)
+local function capFor()
+	local c = ({ 220, 450, 700 })[(Fx.detail or 2) + 1] or 700
+	return Fx.perf and math.min(c, 260) or c
+end
 function Fx.setPerf(on)
-	MAX = on and 260 or 700
 	Fx.perf = on
+	MAX = capFor()
+end
+function Fx.setDetail(lvl)
+	Fx.detail = lvl
+	MAX = capFor()
 end
 local pool = {}
 local parts = {}
@@ -19305,7 +19337,31 @@ function Hud.flash(col, a)
 end
 
 ---------------------------------------------------------------- per-frame fades
+local fpsL = Instance.new("TextLabel")
+fpsL.Name = "FPS"
+fpsL.BackgroundTransparency = 0.4
+fpsL.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+fpsL.TextColor3 = Color3.fromRGB(140, 255, 160)
+fpsL.Font = Enum.Font.GothamBold
+fpsL.TextSize = 14
+fpsL.AnchorPoint = Vector2.new(1, 1)
+fpsL.Position = UDim2.new(1, -8, 1, -8)
+fpsL.Size = UDim2.fromOffset(74, 22)
+fpsL.Visible = false
+fpsL.Parent = gui
+local fpsAcc, fpsN = 0, 0
+function Hud.setFps(on)
+	fpsL.Visible = on
+end
 function Hud.update(dt)
+	if fpsL.Visible then
+		fpsAcc += dt
+		fpsN += 1
+		if fpsAcc >= 0.5 then
+			fpsL.Text = tostring(math.floor(fpsN / fpsAcc + 0.5)) .. " FPS"
+			fpsAcc, fpsN = 0, 0
+		end
+	end
 	if flashA > 0 then
 		flashA = math.max(0, flashA - dt * 2.2)
 		flashF.BackgroundTransparency = 1 - flashA
@@ -20697,6 +20753,7 @@ local sims = {} -- [idx] = local Player object used for posing (remote) or predi
 local views = {} -- [idx] = Fighters view
 local lookSig = {}
 local corpses = {}
+local showTags, killCamOn = true, true -- settings: health bars & name tags, kill cam
 -- impact frames re-ink every outlined fighter and corpse
 Impact.highlights = function()
 	local out = {}
@@ -21383,7 +21440,7 @@ E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy, cut)
 		Fx.blood(hip.x, hip.y - 20, kx * 0.001, -1, c.col, 34, 760)
 	end
 	-- the hit blows that part clean off (gore Off keeps bodies whole)
-	if c and clean and type(cut) == "number" and cut > 0 and Fx.gore > 0 then
+	if c and clean and type(cut) == "number" and cut > 0 and Fx.gore > 0 and Fx.chunks ~= 0 then
 		local P = c.rag.pts
 		local ok = pcall(function()
 			c.rag:sever(cut, kx, ky)
@@ -21451,6 +21508,9 @@ local function parsePath(str)
 	return P
 end
 E.kc = function(vIdx, kIdx, melee, col, dur, pathStr)
+	if not killCamOn then
+		return
+	end
 	local P = parsePath(pathStr or "")
 	if #P < 2 then
 		return
@@ -21616,6 +21676,9 @@ E.drop = function(x, gy, wid)
 	Fx.snd("drop", 1, 0.7)
 end
 E.killcam = function(x, y)
+	if not killCamOn then
+		return
+	end
 	Hud.flash(Color3.new(1, 1, 1), 0.22)
 	View.cam.focus = { x = x, y = y }
 	View.cam.focusT = 1.2
@@ -21725,18 +21788,30 @@ local function applySettings(st)
 	View.shakeMul = st.shake or 1
 	Fx.volume = st.sound or 1
 	Impact.level = st.impact or 2
+	Fx.chunks = st.chunks or 1
+	Fx.setDetail(st.fx or 2)
+	Hud.setFps((st.fps or 0) == 1)
+	showTags = (st.tags or 1) == 1
+	killCamOn = (st.killcam or 1) == 1
+	View.props = (st.props or 1) == 1
+	-- stage look and props apply from the next stage
+	View.look = st.look or 1
 	-- performance mode: no shadows, glow, sun rays or depth blur, fewer particles
 	local perf = st.perf == 1
+	local real = (st.real or 1) == 1
 	if View.perf ~= perf then
 		View.perf = perf
 		Fx.setPerf(perf)
-		local L = game:GetService("Lighting")
-		L.GlobalShadows = not perf
-		for _, n in { "RRBloom", "RRSun" } do
-			local e = L:FindFirstChild(n)
-			if e then
-				e.Enabled = not perf
-			end
+	end
+	View.real = real
+	-- REALISTIC lighting: shadows, bloom, sun rays and depth of field. FLAT (or performance mode): none
+	local rich = real and not perf
+	local L = game:GetService("Lighting")
+	L.GlobalShadows = rich
+	for _, n in { "RRBloom", "RRSun" } do
+		local e = L:FindFirstChild(n)
+		if e then
+			e.Enabled = rich
 		end
 	end
 end
@@ -21924,11 +21999,72 @@ local function doTrail(idx, s, t, dt)
 	fn(s.x, s.y, c, s, t)
 end
 
+---------------------------------------------------------------- overhead health bars & name tags
+local tagFolder = Gfx.folder("Tags")
+local function tagOf(v)
+	if v.tag then
+		return v.tag
+	end
+	local a = Instance.new("Part")
+	a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch, a.Transparency = true, false, false, false, 1
+	a.Size = Vector3.new(0.1, 0.1, 0.1)
+	a.Parent = tagFolder
+	local bb = Instance.new("BillboardGui")
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Size = UDim2.fromOffset(110, 30)
+	bb.Adornee = a
+	bb.Parent = a
+	local n = Instance.new("TextLabel")
+	n.BackgroundTransparency = 1
+	n.Font = Enum.Font.FredokaOne
+	n.TextSize = 14
+	n.TextColor3 = Color3.new(1, 1, 1)
+	n.TextStrokeTransparency = 0.3
+	n.Size = UDim2.new(1, 0, 0, 16)
+	n.TextTruncate = Enum.TextTruncate.AtEnd
+	n.Parent = bb
+	local back = Instance.new("Frame")
+	back.BorderSizePixel = 0
+	back.BackgroundColor3 = Color3.fromRGB(15, 12, 24)
+	back.Position = UDim2.new(0.5, -32, 0, 19)
+	back.Size = UDim2.fromOffset(64, 7)
+	back.Parent = bb
+	local fill = Instance.new("Frame")
+	fill.BorderSizePixel = 0
+	fill.Position = UDim2.fromOffset(1, 1)
+	fill.Size = UDim2.new(1, -2, 1, -2)
+	fill.Parent = back
+	v.tag = { a = a, bb = bb, n = n, fill = fill }
+	return v.tag
+end
+local function hideTag(v)
+	if v.tag then
+		v.tag.bb.Enabled = false
+	end
+end
+local function drawTag(idx, s, v, J)
+	if not showTags then
+		hideTag(v)
+		return
+	end
+	local T = tagOf(v)
+	local r = rosterBy[idx]
+	T.bb.Enabled = true
+	T.n.Text = r and r.name or ""
+	local col = r and Core.hex(r.colorHex) or Color3.new(1, 1, 1)
+	T.fill.BackgroundColor3 = col
+	T.fill.Size = UDim2.new(math.clamp(s.hp / math.max(1, s.maxhp or 100), 0, 1), -2, 1, -2)
+	local h = J[1]
+	T.a.CFrame = CFrame.new(h.x * Gfx.S, -(h.y - 38) * Gfx.S, 1)
+end
+
 ---------------------------------------------------------------- per-frame
 local dripT = 0
 local function drawFighter(idx, s, v, t, dt)
 	if not s.alive then
 		v:hide()
+		hideTag(v)
 		return
 	end
 	local o = { face = s.face, t = t, z = idx == myIdx and 0.06 or 0, vx = s.vx, grounded = s.grounded }
@@ -21966,6 +22102,7 @@ local function drawFighter(idx, s, v, t, dt)
 		end
 	end
 	v:draw(J, o)
+	drawTag(idx, s, v, J)
 	if s.burn > 0 and math.random() < 0.5 then
 		Fx.fire(s.x + rand(-10, 10), s.y - rand(10, 60), 1)
 	end
@@ -24917,27 +25054,62 @@ end
 ---------------------------------------------------------------- settings and controls
 local function settingsTab()
 	local P = Menu.profile
-	local st = P and P.settings or { gore = 1, shake = 1, sound = 1, music = 1, impact = 2, perf = 0 }
+	local st = P and P.settings or {}
+	local DEF = { gore = 1, shake = 1, sound = 1, impact = 2, perf = 0, chunks = 1, killcam = 1, real = 1, fx = 2, fps = 0, tags = 1, look = 1, props = 1 }
 	local body = scroller(body)
 	local l = Instance.new("UIListLayout")
-	l.Padding = UDim.new(0, 10)
+	l.Padding = UDim.new(0, 6)
 	l.SortOrder = Enum.SortOrder.LayoutOrder
 	l.Parent = body
-	local function choice(order, name, key, opts)
+	local order = 0
+	local function heading(text)
+		order += 1
+		label(body, text, 22, Color3.fromRGB(255, 210, 58), {
+			Size = UDim2.new(1, 0, 0, 34),
+			LayoutOrder = order,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Bottom,
+		})
+	end
+	-- one setting: name, buttons, and a line saying what it does (the same settings as the web game)
+	local function choice(name, key, opts, desc)
+		order += 1
 		local f = Instance.new("Frame")
-		f.BackgroundTransparency = 1
-		f.Size = UDim2.new(1, 0, 0, 36)
+		f.BackgroundColor3 = Color3.fromRGB(30, 30, 48)
+		f.BackgroundTransparency = 0.2
+		f.Size = UDim2.new(1, -10, 0, desc and 58 or 40)
 		f.LayoutOrder = order
 		f.Parent = body
-		label(f, name, 18, nil, { Size = UDim2.fromOffset(160, 36), TextXAlignment = Enum.TextXAlignment.Left })
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 8)
+		c.Parent = f
+		label(f, name, 17, nil, { Position = UDim2.fromOffset(12, 4), Size = UDim2.fromOffset(190, 32), TextXAlignment = Enum.TextXAlignment.Left })
+		local cur = st[key]
+		if cur == nil then
+			cur = DEF[key]
+		end
+		-- the buttons share what is left of the row, so four of them still fit on a small phone
+		local area = Instance.new("Frame")
+		area.BackgroundTransparency = 1
+		area.Position = UDim2.fromOffset(206, 5)
+		area.Size = UDim2.new(1, -216, 0, 30)
+		area.Parent = f
+		local al = Instance.new("UIListLayout")
+		al.FillDirection = Enum.FillDirection.Horizontal
+		al.Padding = UDim.new(0, 6)
+		al.SortOrder = Enum.SortOrder.LayoutOrder
+		al.Parent = area
 		for i, opt in opts do
-			local on = st[key] == opt[2]
+			local on = cur == opt[2]
 			local b = button(
-				f,
+				area,
 				opt[1],
-				on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62),
-				{ Position = UDim2.fromOffset(170 + (i - 1) * 118, 2), Size = UDim2.fromOffset(110, 32) }
+				on and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(46, 46, 70),
+				{ Size = UDim2.new(0.25, -6, 1, 0), TextSize = 14, LayoutOrder = i, TextScaled = false }
 			)
+			local cap = Instance.new("UISizeConstraint")
+			cap.MaxSize = Vector2.new(106, 30)
+			cap.Parent = b
 			b.Activated:Connect(function()
 				st[key] = opt[2]
 				Menu.onSetting(key, opt[2])
@@ -24945,20 +25117,53 @@ local function settingsTab()
 				render()
 			end)
 		end
+		if desc then
+			label(f, desc, 12, Color3.fromRGB(190, 192, 212), {
+				Position = UDim2.fromOffset(12, 38),
+				Size = UDim2.new(1, -24, 0, 16),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Font = Enum.Font.GothamMedium,
+			})
+		end
 	end
-	choice(1, "Blood", "gore", { { "Off", 0 }, { "Low", 1 }, { "Medium", 2 }, { "High", 3 } })
-	choice(2, "Screen shake", "shake", { { "Off", 0 }, { "Some", 0.5 }, { "Full", 1 } })
-	choice(3, "Sound", "sound", { { "Off", 0 }, { "Quiet", 0.5 }, { "On", 1 } })
-	choice(4, "Impact frames", "impact", { { "Full", 2 }, { "Soft", 1 }, { "Off", 0 } })
-	choice(5, "Performance", "perf", { { "Off", 0 }, { "On", 1 } })
+	local ONOFF = { { "On", 1 }, { "Off", 0 } }
+	heading("GAMEPLAY")
+	choice("Kill cam", "killcam", ONOFF, "Slow-motion camera that rides the bullet, fist or blade into the kill")
+	choice(
+		"Impact frames",
+		"impact",
+		{ { "Full", 2 }, { "Soft", 1 }, { "Off", 0 } },
+		"Ink-style black & white flash frames on kills and huge hits (turn off if sensitive to flashing)"
+	)
+	choice("Screen shake", "shake", { { "Full", 1 }, { "Some", 0.5 }, { "Off", 0 } })
+	choice("Health bars & tags", "tags", ONOFF, "Names and health bars over every fighter")
+	heading("GORE")
+	choice(
+		"Blood",
+		"gore",
+		{ { "High", 3 }, { "Medium", 2 }, { "Low", 1 }, { "Off", 0 } },
+		"High: dripping wounds and pools · Low: almost no blood · Off: no blood, bodies stay whole"
+	)
+	choice("Body chunks", "chunks", ONOFF, "Limbs and bits blown off on kills (blood stays either way)")
+	heading("GRAPHICS")
+	choice("Lighting", "real", { { "Realistic", 1 }, { "Flat", 0 } }, "Realistic: real shadows, glow, sun rays and depth of field · Flat: the plain look")
+	choice("Stage look", "look", { { "Detailed", 1 }, { "Minimal", 0 } }, "Detailed textured stages, or minimal flat blocks (from the next stage)")
+	choice("Background props", "props", ONOFF, "Themed scenery behind every stage (from the next stage)")
+	choice("Effects detail", "fx", { { "High", 2 }, { "Medium", 1 }, { "Low", 0 } }, "Particles, sparks, smoke and splatter")
+	choice("Performance mode", "perf", { { "Off", 0 }, { "On", 1 } }, "For slower phones and laptops: no shadows or glow, fewer effects, simpler scenery")
+	choice("FPS counter", "fps", { { "Off", 0 }, { "On", 1 } }, "Shows frames per second in the corner")
+	heading("AUDIO")
+	choice("Sound", "sound", { { "On", 1 }, { "Quiet", 0.5 }, { "Off", 0 } })
+	order += 1
 	label(
 		body,
-		"Impact frames flash the screen on big hits. Turn them OFF if flashing lights bother you. Performance mode turns off shadows, glow and extra effects for low-end devices.",
+		"Match rules (starting health, crate drops, bot skill, first-to wins) are in HOST SETTINGS when you host a room.",
 		13,
 		Color3.fromRGB(255, 200, 150),
 		{
-			Size = UDim2.new(1, 0, 0, 36),
-			LayoutOrder = 6,
+			Size = UDim2.new(1, -10, 0, 34),
+			LayoutOrder = order,
 			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Font = Enum.Font.GothamMedium,
@@ -24974,7 +25179,7 @@ Last one standing wins the round. Knock people off the map, into lava, saws and 
 Blood is always the colour of the fighter it came from.]]
 	label(body, help, 14, Color3.fromRGB(210, 210, 225), {
 		Size = UDim2.new(1, 0, 0, 200),
-		LayoutOrder = 10,
+		LayoutOrder = 100,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -25231,7 +25436,7 @@ function View.updateCamera(dt, fighters)
 		d.Parent = L
 		View.dof = d
 	end
-	View.dof.Enabled = not View.perf
+	View.dof.Enabled = not View.perf and View.real ~= false
 	View.dof.FocusDistance = dist
 	View.dof.InFocusRadius = 30
 	View.dof.FarIntensity = View.override and 0.55 or 0.28
@@ -25502,6 +25707,10 @@ local function platLook(theme, s)
 	if s.spiky then
 		body, lip = Gfx.col("#2a2a30"), Gfx.col("#4a4a52")
 	end
+	-- MINIMAL stage look: flat, untextured blocks
+	if View.look == 0 then
+		mat, lipMat = Enum.Material.SmoothPlastic, Enum.Material.SmoothPlastic
+	end
 	return body, lip, mat, lipMat
 end
 
@@ -25702,7 +25911,11 @@ function View.loadMap(def)
 	end
 	buildHazards()
 	buildSky(theme)
-	BgProps.build(def, theme, View.perf, View.cam and View.cam.dist)
+	if View.props ~= false then
+		BgProps.build(def, theme, View.perf, View.cam and View.cam.dist)
+	else
+		BgProps.clear()
+	end
 	buildWeather(theme)
 	local L = game:GetService("Lighting")
 	L.Ambient = Gfx.col(theme.light or "#ffffff"):Lerp(Color3.new(0.6, 0.6, 0.65), 0.6)

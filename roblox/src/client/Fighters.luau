@@ -275,6 +275,9 @@ end
 
 ---------------------------------------------------------------- drawing
 function Fighters:hide()
+	if self.tag then
+		self.tag.bb.Enabled = false
+	end
 	if not self.visible then
 		return
 	end
@@ -538,6 +541,10 @@ function Fighters:setOutline(on, col)
 end
 
 function Fighters:destroy()
+	if self.tag then
+		self.tag.a:Destroy()
+		self.tag = nil
+	end
 	if self.wep then
 		Weapons.destroy(self.wep)
 	end

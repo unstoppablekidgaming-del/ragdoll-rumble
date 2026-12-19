@@ -88,6 +88,7 @@ local sims = {} -- [idx] = local Player object used for posing (remote) or predi
 local views = {} -- [idx] = Fighters view
 local lookSig = {}
 local corpses = {}
+local showTags, killCamOn = true, true -- settings: health bars & name tags, kill cam
 -- impact frames re-ink every outlined fighter and corpse
 Impact.highlights = function()
 	local out = {}
@@ -774,7 +775,7 @@ E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy, cut)
 		Fx.blood(hip.x, hip.y - 20, kx * 0.001, -1, c.col, 34, 760)
 	end
 	-- the hit blows that part clean off (gore Off keeps bodies whole)
-	if c and clean and type(cut) == "number" and cut > 0 and Fx.gore > 0 then
+	if c and clean and type(cut) == "number" and cut > 0 and Fx.gore > 0 and Fx.chunks ~= 0 then
 		local P = c.rag.pts
 		local ok = pcall(function()
 			c.rag:sever(cut, kx, ky)
@@ -842,6 +843,9 @@ local function parsePath(str)
 	return P
 end
 E.kc = function(vIdx, kIdx, melee, col, dur, pathStr)
+	if not killCamOn then
+		return
+	end
 	local P = parsePath(pathStr or "")
 	if #P < 2 then
 		return
@@ -1007,6 +1011,9 @@ E.drop = function(x, gy, wid)
 	Fx.snd("drop", 1, 0.7)
 end
 E.killcam = function(x, y)
+	if not killCamOn then
+		return
+	end
 	Hud.flash(Color3.new(1, 1, 1), 0.22)
 	View.cam.focus = { x = x, y = y }
 	View.cam.focusT = 1.2
@@ -1116,18 +1123,30 @@ local function applySettings(st)
 	View.shakeMul = st.shake or 1
 	Fx.volume = st.sound or 1
 	Impact.level = st.impact or 2
+	Fx.chunks = st.chunks or 1
+	Fx.setDetail(st.fx or 2)
+	Hud.setFps((st.fps or 0) == 1)
+	showTags = (st.tags or 1) == 1
+	killCamOn = (st.killcam or 1) == 1
+	View.props = (st.props or 1) == 1
+	-- stage look and props apply from the next stage
+	View.look = st.look or 1
 	-- performance mode: no shadows, glow, sun rays or depth blur, fewer particles
 	local perf = st.perf == 1
+	local real = (st.real or 1) == 1
 	if View.perf ~= perf then
 		View.perf = perf
 		Fx.setPerf(perf)
-		local L = game:GetService("Lighting")
-		L.GlobalShadows = not perf
-		for _, n in { "RRBloom", "RRSun" } do
-			local e = L:FindFirstChild(n)
-			if e then
-				e.Enabled = not perf
-			end
+	end
+	View.real = real
+	-- REALISTIC lighting: shadows, bloom, sun rays and depth of field. FLAT (or performance mode): none
+	local rich = real and not perf
+	local L = game:GetService("Lighting")
+	L.GlobalShadows = rich
+	for _, n in { "RRBloom", "RRSun" } do
+		local e = L:FindFirstChild(n)
+		if e then
+			e.Enabled = rich
 		end
 	end
 end
@@ -1315,11 +1334,72 @@ local function doTrail(idx, s, t, dt)
 	fn(s.x, s.y, c, s, t)
 end
 
+---------------------------------------------------------------- overhead health bars & name tags
+local tagFolder = Gfx.folder("Tags")
+local function tagOf(v)
+	if v.tag then
+		return v.tag
+	end
+	local a = Instance.new("Part")
+	a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch, a.Transparency = true, false, false, false, 1
+	a.Size = Vector3.new(0.1, 0.1, 0.1)
+	a.Parent = tagFolder
+	local bb = Instance.new("BillboardGui")
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Size = UDim2.fromOffset(110, 30)
+	bb.Adornee = a
+	bb.Parent = a
+	local n = Instance.new("TextLabel")
+	n.BackgroundTransparency = 1
+	n.Font = Enum.Font.FredokaOne
+	n.TextSize = 14
+	n.TextColor3 = Color3.new(1, 1, 1)
+	n.TextStrokeTransparency = 0.3
+	n.Size = UDim2.new(1, 0, 0, 16)
+	n.TextTruncate = Enum.TextTruncate.AtEnd
+	n.Parent = bb
+	local back = Instance.new("Frame")
+	back.BorderSizePixel = 0
+	back.BackgroundColor3 = Color3.fromRGB(15, 12, 24)
+	back.Position = UDim2.new(0.5, -32, 0, 19)
+	back.Size = UDim2.fromOffset(64, 7)
+	back.Parent = bb
+	local fill = Instance.new("Frame")
+	fill.BorderSizePixel = 0
+	fill.Position = UDim2.fromOffset(1, 1)
+	fill.Size = UDim2.new(1, -2, 1, -2)
+	fill.Parent = back
+	v.tag = { a = a, bb = bb, n = n, fill = fill }
+	return v.tag
+end
+local function hideTag(v)
+	if v.tag then
+		v.tag.bb.Enabled = false
+	end
+end
+local function drawTag(idx, s, v, J)
+	if not showTags then
+		hideTag(v)
+		return
+	end
+	local T = tagOf(v)
+	local r = rosterBy[idx]
+	T.bb.Enabled = true
+	T.n.Text = r and r.name or ""
+	local col = r and Core.hex(r.colorHex) or Color3.new(1, 1, 1)
+	T.fill.BackgroundColor3 = col
+	T.fill.Size = UDim2.new(math.clamp(s.hp / math.max(1, s.maxhp or 100), 0, 1), -2, 1, -2)
+	local h = J[1]
+	T.a.CFrame = CFrame.new(h.x * Gfx.S, -(h.y - 38) * Gfx.S, 1)
+end
+
 ---------------------------------------------------------------- per-frame
 local dripT = 0
 local function drawFighter(idx, s, v, t, dt)
 	if not s.alive then
 		v:hide()
+		hideTag(v)
 		return
 	end
 	local o = { face = s.face, t = t, z = idx == myIdx and 0.06 or 0, vx = s.vx, grounded = s.grounded }
@@ -1357,6 +1437,7 @@ local function drawFighter(idx, s, v, t, dt)
 		end
 	end
 	v:draw(J, o)
+	drawTag(idx, s, v, J)
 	if s.burn > 0 and math.random() < 0.5 then
 		Fx.fire(s.x + rand(-10, 10), s.y - rand(10, 60), 1)
 	end

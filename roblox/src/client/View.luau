@@ -142,7 +142,7 @@ function View.updateCamera(dt, fighters)
 		d.Parent = L
 		View.dof = d
 	end
-	View.dof.Enabled = not View.perf
+	View.dof.Enabled = not View.perf and View.real ~= false
 	View.dof.FocusDistance = dist
 	View.dof.InFocusRadius = 30
 	View.dof.FarIntensity = View.override and 0.55 or 0.28
@@ -413,6 +413,10 @@ local function platLook(theme, s)
 	if s.spiky then
 		body, lip = Gfx.col("#2a2a30"), Gfx.col("#4a4a52")
 	end
+	-- MINIMAL stage look: flat, untextured blocks
+	if View.look == 0 then
+		mat, lipMat = Enum.Material.SmoothPlastic, Enum.Material.SmoothPlastic
+	end
 	return body, lip, mat, lipMat
 end
 
@@ -613,7 +617,11 @@ function View.loadMap(def)
 	end
 	buildHazards()
 	buildSky(theme)
-	BgProps.build(def, theme, View.perf, View.cam and View.cam.dist)
+	if View.props ~= false then
+		BgProps.build(def, theme, View.perf, View.cam and View.cam.dist)
+	else
+		BgProps.clear()
+	end
 	buildWeather(theme)
 	local L = game:GetService("Lighting")
 	L.Ambient = Gfx.col(theme.light or "#ffffff"):Lerp(Color3.new(0.6, 0.6, 0.65), 0.6)

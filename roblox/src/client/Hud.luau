@@ -493,7 +493,31 @@ function Hud.flash(col, a)
 end
 
 ---------------------------------------------------------------- per-frame fades
+local fpsL = Instance.new("TextLabel")
+fpsL.Name = "FPS"
+fpsL.BackgroundTransparency = 0.4
+fpsL.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+fpsL.TextColor3 = Color3.fromRGB(140, 255, 160)
+fpsL.Font = Enum.Font.GothamBold
+fpsL.TextSize = 14
+fpsL.AnchorPoint = Vector2.new(1, 1)
+fpsL.Position = UDim2.new(1, -8, 1, -8)
+fpsL.Size = UDim2.fromOffset(74, 22)
+fpsL.Visible = false
+fpsL.Parent = gui
+local fpsAcc, fpsN = 0, 0
+function Hud.setFps(on)
+	fpsL.Visible = on
+end
 function Hud.update(dt)
+	if fpsL.Visible then
+		fpsAcc += dt
+		fpsN += 1
+		if fpsAcc >= 0.5 then
+			fpsL.Text = tostring(math.floor(fpsN / fpsAcc + 0.5)) .. " FPS"
+			fpsAcc, fpsN = 0, 0
+		end
+	end
 	if flashA > 0 then
 		flashA = math.max(0, flashA - dt * 2.2)
 		flashF.BackgroundTransparency = 1 - flashA

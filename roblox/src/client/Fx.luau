@@ -25,9 +25,19 @@ local guiFolder = Gfx.folder("Pops")
 ---------------------------------------------------------------- particle pool
 local MAX = 700
 -- performance mode lowers the particle cap
+Fx.detail = 2 -- effects detail: 0 low, 1 medium, 2 high
+Fx.chunks = 1 -- body chunks on kills (limbs blown off, bits flying)
+local function capFor()
+	local c = ({ 220, 450, 700 })[(Fx.detail or 2) + 1] or 700
+	return Fx.perf and math.min(c, 260) or c
+end
 function Fx.setPerf(on)
-	MAX = on and 260 or 700
 	Fx.perf = on
+	MAX = capFor()
+end
+function Fx.setDetail(lvl)
+	Fx.detail = lvl
+	MAX = capFor()
 end
 local pool = {}
 local parts = {}
