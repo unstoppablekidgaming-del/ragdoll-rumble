@@ -210,10 +210,23 @@ function AI.think(p, dt)
 		s.jump = 1
 		A.jumpCd = 0.45
 	end
-	if p.wallT > 0 and not p.grounded and (goal.y < p.y - 20 or (sgn(goal.x - p.x) == p.wallDir and math.abs(goal.x - p.x) > 40)) then
-		s.jump = (A.t % 0.26) < 0.13 and 1 or 0
-		dir = p.wallDir
-		A.wallClimb = 0.2
+	-- wall climbing: hold toward the wall, hold jump while rising for full height, and press it
+	-- again the moment the wall is touched near the top of each hop, so bots climb all the way up
+	-- instead of sliding back down
+	local wantUp = goal.y < p.y - 20 or (p.wallT > 0 and sgn(goal.x - p.x) == p.wallDir and math.abs(goal.x - p.x) > 40)
+	if not p.grounded and not p.ledge and wantUp and (p.wallT > 0 or (A.wallClimb or 0) > 0) then
+		if p.wallT > 0 then
+			A.wallSide = p.wallDir
+		end
+		dir = A.wallSide or dir
+		if p.vy < -60 then
+			s.jump = 1
+		elseif p.wallT > 0 then
+			s.jump = A.wjPrev == 1 and 0 or 1
+		else
+			s.jump = 0
+		end
+		A.wallClimb = math.max(A.wallClimb or 0, p.wallT > 0 and 0.7 or 0)
 	end
 	if p.ledge then
 		if goal.y < p.y + 40 or math.random() < 0.02 then
@@ -234,6 +247,9 @@ function AI.think(p, dt)
 		s.jump = 1
 	end
 	A.wallClimb = (A.wallClimb or 0) - dt
+	if p.grounded then
+		A.wallClimb, A.wallSide = 0, nil
+	end
 	-- recovery
 	if not p.grounded and not World.groundBelow(p.x, p.y, 900) then
 		local best, bd = nil, 1e9
@@ -401,6 +417,7 @@ function AI.think(p, dt)
 	if s.down == 1 and p.grounded and p.weapon then
 		s.attack = 0
 	end
+	A.wjPrev = s.jump
 	return s
 end
 

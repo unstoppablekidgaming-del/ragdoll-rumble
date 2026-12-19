@@ -175,7 +175,30 @@ function World.moveBody(a, dt, isPlayer)
 	for _, s in solids do
 		if s.alive and not s.oneway then
 			if a.x + hw > s.x and a.x - hw < s.x + s.w and a.y > s.y + 0.5 and a.y - a.h < s.y + s.h then
-				if prevX <= s.x + s.w / 2 then
+				-- already overlapping before this sideways move (sunk into a floor by a network correction,
+				-- a moving platform, a spawn): get out the shortest way instead of being thrown to the far edge
+				local wasIn = prevX + hw > s.x and prevX - hw < s.x + s.w
+				local up, down = a.y - s.y, (s.y + s.h) - (a.y - a.h)
+				local left, right = (a.x + hw) - s.x, (s.x + s.w) - (a.x - hw)
+				if wasIn and up <= math.min(down, left, right) + 1 then
+					a.y = s.y
+					if a.vy > 0 then
+						a.vy = 0
+					end
+					prevB = math.min(prevB, s.y)
+				elseif wasIn and down <= math.min(left, right) then
+					a.y = s.y + s.h + a.h
+					if a.vy < 0 then
+						a.vy = 0
+					end
+					prevB = math.max(prevB, a.y)
+				elseif wasIn and left <= right then
+					a.x = s.x - hw
+					a.wall = 1
+				elseif wasIn then
+					a.x = s.x + s.w + hw
+					a.wall = -1
+				elseif prevX <= s.x + s.w / 2 then
 					a.x = s.x - hw
 					a.wall = 1
 				else

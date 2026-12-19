@@ -332,6 +332,7 @@ end
 function Game.pickMode()
 	local n = #G.players
 	local fixed = G.settings.mode
+	-- every mode keeps its own maps and rules: nothing is mixed in (an old "mix" setting means versus)
 	if fixed and fixed ~= "mix" then
 		if fixed == "tag" and n < 2 then
 			return "versus"
@@ -340,11 +341,6 @@ function Game.pickMode()
 			return "versus"
 		end
 		return fixed
-	end
-	-- mixed playlist: mostly versus, with a cage fight or a game of tag every few rounds
-	local r = (G.round or 0) + 1
-	if r % 6 == 0 then
-		return (n >= 3 and r % 12 == 0) and "tag" or "cage"
 	end
 	return "versus"
 end
@@ -657,7 +653,7 @@ function Game.applyNetPos(p)
 	end
 	-- after a spawn or a knock, wait until the player's screen has caught up with where the server put them
 	if p.syncKb ~= p.kb then
-		if hypot(n.x - p.x, n.y - p.y) < 120 then
+		if hypot(n.x - p.x, n.y - p.y) < 170 then
 			p.syncKb = p.kb
 		else
 			return
@@ -665,11 +661,20 @@ function Game.applyNetPos(p)
 	end
 	local lead = math.min(0.15, (n.ping or 0) / 2)
 	local tx, ty = n.x + n.vx * lead, n.y + n.vy * lead
+	-- never lead into a floor or wall (that used to sink players into the ground and the collision
+	-- then threw them to the platform's edge)
+	if World.solidAt(tx, ty - 2) or World.solidAt(tx, ty - p.h * 0.5) then
+		tx, ty = n.x, n.y
+		if World.solidAt(tx, ty - 2) then
+			return
+		end
+	end
+	-- the player's own screen leads: follow it, however far (only a position inside a wall is refused)
 	local d = hypot(tx - p.x, ty - p.y)
-	if d > 260 then
+	if d > 900 then
 		return
 	end
-	local k = d > 60 and 0.5 or 0.25
+	local k = d > 160 and 1 or d > 60 and 0.5 or 0.25
 	p.x = lerp(p.x, tx, k)
 	p.y = lerp(p.y, ty, k)
 	p.vx = lerp(p.vx, n.vx, 0.5)

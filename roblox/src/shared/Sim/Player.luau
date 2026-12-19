@@ -311,7 +311,8 @@ function Player:update(dt)
 		local fr = self.grounded and (ice and 240 or (self.limp > 0 and 1100 or 2400)) or 300
 		self.vx = approach(self.vx, 0, fr * dt)
 	end
-	if m.windF ~= 0 then
+	-- (no gusts during the countdown: nobody can move yet, so it only blew people off their spawn)
+	if m.windF ~= 0 and G.state ~= "countdown" then
 		self.vx += m.windF * dt * (self.grounded and (ice and 1 or 0.55) or 1.1)
 	end
 	-- jumping

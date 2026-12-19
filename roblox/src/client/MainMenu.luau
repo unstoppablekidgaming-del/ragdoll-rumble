@@ -10,7 +10,7 @@ local World = require(RS.Shared.Sim.World)
 
 local MM = {}
 MM.inFight = false
-MM.room = { room = false, code = "", mode = "mix", online = 0, wOff = {}, mOff = {} }
+MM.room = { room = false, code = "", mode = "versus", online = 0, wOff = {}, mOff = {} }
 MM.mode = "versus" -- the mode the fight is in right now (from snapshots)
 MM.paused = false
 MM.invoke = function(...)
@@ -175,7 +175,7 @@ local function isHost()
 	return MM.room.room and MM.room.host == LP.UserId
 end
 
-local MODE_NAMES = { mix = "MIXED", versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+local MODE_NAMES = { versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
 
 ---------------------------------------------------------------- MAIN SCREEN
 local main = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 6, 14), BackgroundTransparency = 0.25, ZIndex = 1 })
@@ -365,7 +365,7 @@ local function roomsPanel()
 	list(top, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left)
 	button(top, "CREATE PUBLIC ROOM", "quick", UDim2.fromOffset(240, 40), { TextSize = 16, ZIndex = 23 }, function()
 		closePanel()
-		ask("create", "mix", "pub")
+		ask("create", "versus", "pub")
 	end)
 	button(top, "REFRESH", "plain", UDim2.fromOffset(140, 40), { TextSize = 16, ZIndex = 23 }, function()
 		roomsPanel()
@@ -658,7 +658,7 @@ local function hostPanel()
 		end)
 	end
 	local m = line("MODE")
-	for _, k in { "mix", "versus", "cage", "tag", "boss", "sandbox" } do
+	for _, k in { "versus", "cage", "tag", "boss", "sandbox" } do
 		opt(m, MODE_NAMES[k], R.mode == k, 112, function()
 			ask("host", "mode", k)
 		end)
@@ -732,7 +732,7 @@ soloBtn.Activated:Connect(function()
 	if MM.room.room and MM.room.code == "SOLO" then
 		ask("play")
 	else
-		ask("create", "mix", "solo")
+		ask("create", "versus", "solo")
 	end
 end)
 quickBtn.Activated:Connect(function()
@@ -740,7 +740,7 @@ quickBtn.Activated:Connect(function()
 end)
 roomsBtn.Activated:Connect(roomsPanel)
 privBtn.Activated:Connect(function()
-	ask("create", "mix", "priv")
+	ask("create", "versus", "priv")
 end)
 codeBtn.Activated:Connect(codePanel)
 sandBtn.Activated:Connect(function()
@@ -956,7 +956,7 @@ local function refresh()
 		roomCodeL.Text = R.code == "SOLO" and "SOLO MATCH" or ("ROOM " .. R.code)
 		roomInfoL.Text = (R.pub and "PUBLIC" or "PRIVATE")
 			.. " · "
-			.. (MODE_NAMES[R.mode] or "MIXED")
+			.. (MODE_NAMES[R.mode] or "VERSUS")
 			.. " · HOST "
 			.. string.upper(tostring(R.hostName or ""))
 		quickBtn.Text = "JUMP IN"
@@ -1035,7 +1035,7 @@ UIS.InputBegan:Connect(function(io, gp)
 		if MM.room.room then
 			ask("play")
 		else
-			ask("create", "mix", "solo")
+			ask("create", "versus", "solo")
 		end
 	end
 end)

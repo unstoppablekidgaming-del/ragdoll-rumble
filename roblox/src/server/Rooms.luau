@@ -14,7 +14,7 @@ local STUDIO = RunService:IsStudio()
 local CODE_TTL = 12 * 3600
 local LIST_TTL = 40
 local LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-local MODES = { mix = "MIXED", versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+local MODES = { versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
 Rooms.MODES = MODES
 
 local codeMap, listMap, serverMap
@@ -81,7 +81,7 @@ function Rooms.state()
 		pub = R and R.pub or false,
 		host = R and R.host or 0,
 		hostName = R and R.hostName or "",
-		mode = G.settings.mode or "mix",
+		mode = G.settings.mode or "versus",
 		bots = G.settings.bots or G.settings.minFighters or 4,
 		hp = G.settings.hp or 100,
 		win = G.settings.winTarget or 0,
@@ -113,7 +113,7 @@ local function becomeRoom(info, hostPl)
 		host = info.host or (hostPl and hostPl.UserId) or 0,
 		hostName = info.hostName or (hostPl and hostPl.DisplayName) or "",
 	}
-	applyMode(info.mode or "mix")
+	applyMode(MODES[info.mode] and info.mode or "versus")
 	G.settings.bots = info.bots or (info.mode == "sandbox" and 3 or info.solo and 3 or 3)
 	G.settings.winTarget = info.mode == "sandbox" and 0 or (info.win or 5)
 	G.settings.minFighters = nil
@@ -167,7 +167,7 @@ end
 -- make a room and send its maker there
 function Rooms.create(pl, mode, pub, solo)
 	if not MODES[mode] then
-		mode = "mix"
+		mode = "versus"
 	end
 	pub = pub == true and not solo
 	local info = { mode = mode, pub = pub, host = pl.UserId, hostName = pl.DisplayName, solo = solo }
@@ -264,7 +264,7 @@ function Rooms.leaveRoom(pl)
 	if STUDIO or not Rooms.reserved then
 		local G = Rooms.G
 		Rooms.room = nil
-		G.settings.mode = "mix"
+		G.settings.mode = "versus"
 		G.settings.bots = nil
 		G.settings.minFighters = 4
 		G.settings.winTarget = 7

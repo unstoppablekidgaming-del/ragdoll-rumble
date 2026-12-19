@@ -3843,10 +3843,23 @@ function AI.think(p, dt)
 		s.jump = 1
 		A.jumpCd = 0.45
 	end
-	if p.wallT > 0 and not p.grounded and (goal.y < p.y - 20 or (sgn(goal.x - p.x) == p.wallDir and math.abs(goal.x - p.x) > 40)) then
-		s.jump = (A.t % 0.26) < 0.13 and 1 or 0
-		dir = p.wallDir
-		A.wallClimb = 0.2
+	-- wall climbing: hold toward the wall, hold jump while rising for full height, and press it
+	-- again the moment the wall is touched near the top of each hop, so bots climb all the way up
+	-- instead of sliding back down
+	local wantUp = goal.y < p.y - 20 or (p.wallT > 0 and sgn(goal.x - p.x) == p.wallDir and math.abs(goal.x - p.x) > 40)
+	if not p.grounded and not p.ledge and wantUp and (p.wallT > 0 or (A.wallClimb or 0) > 0) then
+		if p.wallT > 0 then
+			A.wallSide = p.wallDir
+		end
+		dir = A.wallSide or dir
+		if p.vy < -60 then
+			s.jump = 1
+		elseif p.wallT > 0 then
+			s.jump = A.wjPrev == 1 and 0 or 1
+		else
+			s.jump = 0
+		end
+		A.wallClimb = math.max(A.wallClimb or 0, p.wallT > 0 and 0.7 or 0)
 	end
 	if p.ledge then
 		if goal.y < p.y + 40 or math.random() < 0.02 then
@@ -3867,6 +3880,9 @@ function AI.think(p, dt)
 		s.jump = 1
 	end
 	A.wallClimb = (A.wallClimb or 0) - dt
+	if p.grounded then
+		A.wallClimb, A.wallSide = 0, nil
+	end
 	-- recovery
 	if not p.grounded and not World.groundBelow(p.x, p.y, 900) then
 		local best, bd = nil, 1e9
@@ -4034,6 +4050,7 @@ function AI.think(p, dt)
 	if s.down == 1 and p.grounded and p.weapon then
 		s.attack = 0
 	end
+	A.wjPrev = s.jump
 	return s
 end
 
@@ -5798,6 +5815,7 @@ end
 function Game.pickMode()
 	local n = #G.players
 	local fixed = G.settings.mode
+	-- every mode keeps its own maps and rules: nothing is mixed in (an old "mix" setting means versus)
 	if fixed and fixed ~= "mix" then
 		if fixed == "tag" and n < 2 then
 			return "versus"
@@ -5806,11 +5824,6 @@ function Game.pickMode()
 			return "versus"
 		end
 		return fixed
-	end
-	-- mixed playlist: mostly versus, with a cage fight or a game of tag every few rounds
-	local r = (G.round or 0) + 1
-	if r % 6 == 0 then
-		return (n >= 3 and r % 12 == 0) and "tag" or "cage"
 	end
 	return "versus"
 end
@@ -6123,7 +6136,7 @@ function Game.applyNetPos(p)
 	end
 	-- after a spawn or a knock, wait until the player's screen has caught up with where the server put them
 	if p.syncKb ~= p.kb then
-		if hypot(n.x - p.x, n.y - p.y) < 120 then
+		if hypot(n.x - p.x, n.y - p.y) < 170 then
 			p.syncKb = p.kb
 		else
 			return
@@ -6131,11 +6144,20 @@ function Game.applyNetPos(p)
 	end
 	local lead = math.min(0.15, (n.ping or 0) / 2)
 	local tx, ty = n.x + n.vx * lead, n.y + n.vy * lead
+	-- never lead into a floor or wall (that used to sink players into the ground and the collision
+	-- then threw them to the platform's edge)
+	if World.solidAt(tx, ty - 2) or World.solidAt(tx, ty - p.h * 0.5) then
+		tx, ty = n.x, n.y
+		if World.solidAt(tx, ty - 2) then
+			return
+		end
+	end
+	-- the player's own screen leads: follow it, however far (only a position inside a wall is refused)
 	local d = hypot(tx - p.x, ty - p.y)
-	if d > 260 then
+	if d > 900 then
 		return
 	end
-	local k = d > 60 and 0.5 or 0.25
+	local k = d > 160 and 1 or d > 60 and 0.5 or 0.25
 	p.x = lerp(p.x, tx, k)
 	p.y = lerp(p.y, ty, k)
 	p.vx = lerp(p.vx, n.vx, 0.5)
@@ -6829,7 +6851,8 @@ function Player:update(dt)
 		local fr = self.grounded and (ice and 240 or (self.limp > 0 and 1100 or 2400)) or 300
 		self.vx = approach(self.vx, 0, fr * dt)
 	end
-	if m.windF ~= 0 then
+	-- (no gusts during the countdown: nobody can move yet, so it only blew people off their spawn)
+	if m.windF ~= 0 and G.state ~= "countdown" then
 		self.vx += m.windF * dt * (self.grounded and (ice and 1 or 0.55) or 1.1)
 	end
 	-- jumping
@@ -8750,7 +8773,30 @@ function World.moveBody(a, dt, isPlayer)
 	for _, s in solids do
 		if s.alive and not s.oneway then
 			if a.x + hw > s.x and a.x - hw < s.x + s.w and a.y > s.y + 0.5 and a.y - a.h < s.y + s.h then
-				if prevX <= s.x + s.w / 2 then
+				-- already overlapping before this sideways move (sunk into a floor by a network correction,
+				-- a moving platform, a spawn): get out the shortest way instead of being thrown to the far edge
+				local wasIn = prevX + hw > s.x and prevX - hw < s.x + s.w
+				local up, down = a.y - s.y, (s.y + s.h) - (a.y - a.h)
+				local left, right = (a.x + hw) - s.x, (s.x + s.w) - (a.x - hw)
+				if wasIn and up <= math.min(down, left, right) + 1 then
+					a.y = s.y
+					if a.vy > 0 then
+						a.vy = 0
+					end
+					prevB = math.min(prevB, s.y)
+				elseif wasIn and down <= math.min(left, right) then
+					a.y = s.y + s.h + a.h
+					if a.vy < 0 then
+						a.vy = 0
+					end
+					prevB = math.max(prevB, a.y)
+				elseif wasIn and left <= right then
+					a.x = s.x - hw
+					a.wall = 1
+				elseif wasIn then
+					a.x = s.x + s.w + hw
+					a.wall = -1
+				elseif prevX <= s.x + s.w / 2 then
 					a.x = s.x - hw
 					a.wall = 1
 				else
@@ -9923,7 +9969,7 @@ local Profiles = require(script.Parent.Profiles)
 local Rooms = require(script.Parent.Rooms)
 
 local G, F = Core.G, Core.F
-G.settings = { hp = 100, cpu = 1, crate = 1, mode = "mix", minFighters = 4, winTarget = 7 }
+G.settings = { hp = 100, cpu = 1, crate = 1, mode = "versus", minFighters = 4, winTarget = 7 }
 
 ---------------------------------------------------------------- remotes
 local folder = Instance.new("Folder")
@@ -10986,7 +11032,7 @@ local STUDIO = RunService:IsStudio()
 local CODE_TTL = 12 * 3600
 local LIST_TTL = 40
 local LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-local MODES = { mix = "MIXED", versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+local MODES = { versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
 Rooms.MODES = MODES
 
 local codeMap, listMap, serverMap
@@ -11053,7 +11099,7 @@ function Rooms.state()
 		pub = R and R.pub or false,
 		host = R and R.host or 0,
 		hostName = R and R.hostName or "",
-		mode = G.settings.mode or "mix",
+		mode = G.settings.mode or "versus",
 		bots = G.settings.bots or G.settings.minFighters or 4,
 		hp = G.settings.hp or 100,
 		win = G.settings.winTarget or 0,
@@ -11085,7 +11131,7 @@ local function becomeRoom(info, hostPl)
 		host = info.host or (hostPl and hostPl.UserId) or 0,
 		hostName = info.hostName or (hostPl and hostPl.DisplayName) or "",
 	}
-	applyMode(info.mode or "mix")
+	applyMode(MODES[info.mode] and info.mode or "versus")
 	G.settings.bots = info.bots or (info.mode == "sandbox" and 3 or info.solo and 3 or 3)
 	G.settings.winTarget = info.mode == "sandbox" and 0 or (info.win or 5)
 	G.settings.minFighters = nil
@@ -11139,7 +11185,7 @@ end
 -- make a room and send its maker there
 function Rooms.create(pl, mode, pub, solo)
 	if not MODES[mode] then
-		mode = "mix"
+		mode = "versus"
 	end
 	pub = pub == true and not solo
 	local info = { mode = mode, pub = pub, host = pl.UserId, hostName = pl.DisplayName, solo = solo }
@@ -11236,7 +11282,7 @@ function Rooms.leaveRoom(pl)
 	if STUDIO or not Rooms.reserved then
 		local G = Rooms.G
 		Rooms.room = nil
-		G.settings.mode = "mix"
+		G.settings.mode = "versus"
 		G.settings.bots = nil
 		G.settings.minFighters = 4
 		G.settings.winTarget = 7
@@ -16383,6 +16429,7 @@ local function predictMe(p, dt, inp)
 			me.joints[i].x, me.joints[i].y = me.T[i].x, me.T[i].y
 		end
 		meState.alive = true
+		meState.vox, meState.voy = 0, 0
 		meState.kb = src.kb
 		meState.snapWep = -1
 	end
@@ -16400,8 +16447,20 @@ local function predictMe(p, dt, inp)
 		if World.solidAt(src.x + lx, src.y + ly - 30) then
 			lx, ly = 0, 0
 		end
-		me.x, me.y = src.x + lx, src.y + ly
-		me.vx, me.vy = src.vx, src.vy
+		-- glide into the server's spot over a few frames instead of jumping there (small corrections only)
+		local cx, cy = src.x + lx - me.x, src.y + ly - me.y
+		local cd = math.abs(cx) + math.abs(cy)
+		if cd < 160 then
+			-- the knock landed about where we are: keep our spot and just take the knock's speed
+			me.vx, me.vy = src.vx, src.vy
+		else
+			if cd < 600 then
+				meState.vox = (meState.vox or 0) - cx
+				meState.voy = (meState.voy or 0) - cy
+			end
+			me.x, me.y = src.x + lx, src.y + ly
+			me.vx, me.vy = src.vx, src.vy
+		end
 		me.limp, me.muscle, me.stun = src.limp, src.muscle, src.stun
 		me.ledge, me.cling = nil, 0
 	end
@@ -16415,7 +16474,13 @@ local function predictMe(p, dt, inp)
 		me.weapon = World.WEAPONS[src.weapon]
 		me.ammo = src.ammo
 	end
-	if math.abs(src.x - me.x) + math.abs(src.y - me.y) > 420 then
+	if math.abs(src.x - me.x) + math.abs(src.y - me.y) > 700 then
+		-- badly out of step (a respawn we missed): go where the server has us, gliding if not too far
+		local cx, cy = src.x - me.x, src.y - me.y
+		if math.abs(cx) + math.abs(cy) < 1200 then
+			meState.vox = (meState.vox or 0) - cx
+			meState.voy = (meState.voy or 0) - cy
+		end
 		me.x, me.y, me.vx, me.vy = src.x, src.y, src.vx, src.vy
 	end
 	me.colorHex = rosterBy[myIdx] and rosterBy[myIdx].colorHex or me.colorHex
@@ -16459,7 +16524,12 @@ local function predictMe(p, dt, inp)
 	if math.abs(dx) + math.abs(dy) > 60 then
 		dx, dy = 0, 0
 	end
-	me.rdx, me.rdy = dx * (a - 1), dy * (a - 1)
+	local fade = math.exp(-dt * 13)
+	meState.vox, meState.voy = (meState.vox or 0) * fade, (meState.voy or 0) * fade
+	if math.abs(meState.vox) + math.abs(meState.voy) < 0.5 then
+		meState.vox, meState.voy = 0, 0
+	end
+	me.rdx, me.rdy = dx * (a - 1) + meState.vox, dy * (a - 1) + meState.voy
 end
 
 ---------------------------------------------------------------- effects from server events
@@ -17595,7 +17665,7 @@ local World = require(RS.Shared.Sim.World)
 
 local MM = {}
 MM.inFight = false
-MM.room = { room = false, code = "", mode = "mix", online = 0, wOff = {}, mOff = {} }
+MM.room = { room = false, code = "", mode = "versus", online = 0, wOff = {}, mOff = {} }
 MM.mode = "versus" -- the mode the fight is in right now (from snapshots)
 MM.paused = false
 MM.invoke = function(...)
@@ -17760,7 +17830,7 @@ local function isHost()
 	return MM.room.room and MM.room.host == LP.UserId
 end
 
-local MODE_NAMES = { mix = "MIXED", versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+local MODE_NAMES = { versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
 
 ---------------------------------------------------------------- MAIN SCREEN
 local main = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 6, 14), BackgroundTransparency = 0.25, ZIndex = 1 })
@@ -17950,7 +18020,7 @@ local function roomsPanel()
 	list(top, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left)
 	button(top, "CREATE PUBLIC ROOM", "quick", UDim2.fromOffset(240, 40), { TextSize = 16, ZIndex = 23 }, function()
 		closePanel()
-		ask("create", "mix", "pub")
+		ask("create", "versus", "pub")
 	end)
 	button(top, "REFRESH", "plain", UDim2.fromOffset(140, 40), { TextSize = 16, ZIndex = 23 }, function()
 		roomsPanel()
@@ -18243,7 +18313,7 @@ local function hostPanel()
 		end)
 	end
 	local m = line("MODE")
-	for _, k in { "mix", "versus", "cage", "tag", "boss", "sandbox" } do
+	for _, k in { "versus", "cage", "tag", "boss", "sandbox" } do
 		opt(m, MODE_NAMES[k], R.mode == k, 112, function()
 			ask("host", "mode", k)
 		end)
@@ -18317,7 +18387,7 @@ soloBtn.Activated:Connect(function()
 	if MM.room.room and MM.room.code == "SOLO" then
 		ask("play")
 	else
-		ask("create", "mix", "solo")
+		ask("create", "versus", "solo")
 	end
 end)
 quickBtn.Activated:Connect(function()
@@ -18325,7 +18395,7 @@ quickBtn.Activated:Connect(function()
 end)
 roomsBtn.Activated:Connect(roomsPanel)
 privBtn.Activated:Connect(function()
-	ask("create", "mix", "priv")
+	ask("create", "versus", "priv")
 end)
 codeBtn.Activated:Connect(codePanel)
 sandBtn.Activated:Connect(function()
@@ -18541,7 +18611,7 @@ local function refresh()
 		roomCodeL.Text = R.code == "SOLO" and "SOLO MATCH" or ("ROOM " .. R.code)
 		roomInfoL.Text = (R.pub and "PUBLIC" or "PRIVATE")
 			.. " · "
-			.. (MODE_NAMES[R.mode] or "MIXED")
+			.. (MODE_NAMES[R.mode] or "VERSUS")
 			.. " · HOST "
 			.. string.upper(tostring(R.hostName or ""))
 		quickBtn.Text = "JUMP IN"
@@ -18620,7 +18690,7 @@ UIS.InputBegan:Connect(function(io, gp)
 		if MM.room.room then
 			ask("play")
 		else
-			ask("create", "mix", "solo")
+			ask("create", "versus", "solo")
 		end
 	end
 end)

@@ -426,6 +426,7 @@ local function predictMe(p, dt, inp)
 			me.joints[i].x, me.joints[i].y = me.T[i].x, me.T[i].y
 		end
 		meState.alive = true
+		meState.vox, meState.voy = 0, 0
 		meState.kb = src.kb
 		meState.snapWep = -1
 	end
@@ -443,8 +444,20 @@ local function predictMe(p, dt, inp)
 		if World.solidAt(src.x + lx, src.y + ly - 30) then
 			lx, ly = 0, 0
 		end
-		me.x, me.y = src.x + lx, src.y + ly
-		me.vx, me.vy = src.vx, src.vy
+		-- glide into the server's spot over a few frames instead of jumping there (small corrections only)
+		local cx, cy = src.x + lx - me.x, src.y + ly - me.y
+		local cd = math.abs(cx) + math.abs(cy)
+		if cd < 160 then
+			-- the knock landed about where we are: keep our spot and just take the knock's speed
+			me.vx, me.vy = src.vx, src.vy
+		else
+			if cd < 600 then
+				meState.vox = (meState.vox or 0) - cx
+				meState.voy = (meState.voy or 0) - cy
+			end
+			me.x, me.y = src.x + lx, src.y + ly
+			me.vx, me.vy = src.vx, src.vy
+		end
 		me.limp, me.muscle, me.stun = src.limp, src.muscle, src.stun
 		me.ledge, me.cling = nil, 0
 	end
@@ -458,7 +471,13 @@ local function predictMe(p, dt, inp)
 		me.weapon = World.WEAPONS[src.weapon]
 		me.ammo = src.ammo
 	end
-	if math.abs(src.x - me.x) + math.abs(src.y - me.y) > 420 then
+	if math.abs(src.x - me.x) + math.abs(src.y - me.y) > 700 then
+		-- badly out of step (a respawn we missed): go where the server has us, gliding if not too far
+		local cx, cy = src.x - me.x, src.y - me.y
+		if math.abs(cx) + math.abs(cy) < 1200 then
+			meState.vox = (meState.vox or 0) - cx
+			meState.voy = (meState.voy or 0) - cy
+		end
 		me.x, me.y, me.vx, me.vy = src.x, src.y, src.vx, src.vy
 	end
 	me.colorHex = rosterBy[myIdx] and rosterBy[myIdx].colorHex or me.colorHex
@@ -502,7 +521,12 @@ local function predictMe(p, dt, inp)
 	if math.abs(dx) + math.abs(dy) > 60 then
 		dx, dy = 0, 0
 	end
-	me.rdx, me.rdy = dx * (a - 1), dy * (a - 1)
+	local fade = math.exp(-dt * 13)
+	meState.vox, meState.voy = (meState.vox or 0) * fade, (meState.voy or 0) * fade
+	if math.abs(meState.vox) + math.abs(meState.voy) < 0.5 then
+		meState.vox, meState.voy = 0, 0
+	end
+	me.rdx, me.rdy = dx * (a - 1) + meState.vox, dy * (a - 1) + meState.voy
 end
 
 ---------------------------------------------------------------- effects from server events

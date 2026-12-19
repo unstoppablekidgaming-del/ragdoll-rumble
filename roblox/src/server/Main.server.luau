@@ -16,7 +16,7 @@ local Profiles = require(script.Parent.Profiles)
 local Rooms = require(script.Parent.Rooms)
 
 local G, F = Core.G, Core.F
-G.settings = { hp = 100, cpu = 1, crate = 1, mode = "mix", minFighters = 4, winTarget = 7 }
+G.settings = { hp = 100, cpu = 1, crate = 1, mode = "versus", minFighters = 4, winTarget = 7 }
 
 ---------------------------------------------------------------- remotes
 local folder = Instance.new("Folder")
