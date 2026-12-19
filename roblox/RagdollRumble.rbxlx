@@ -9,14 +9,15 @@
       </Color3>
       <float name="Brightness">2</float>
       <float name="ClockTime">14</float>
-      <float name="EnvironmentDiffuseScale">0</float>
-      <float name="EnvironmentSpecularScale">0</float>
-      <bool name="GlobalShadows">false</bool>
+      <float name="EnvironmentDiffuseScale">0.5</float>
+      <float name="EnvironmentSpecularScale">0.6</float>
+      <bool name="GlobalShadows">true</bool>
       <Color3 name="OutdoorAmbient">
         <R>0.6</R>
         <G>0.6</G>
         <B>0.65</B>
       </Color3>
+      <float name="ShadowSoftness">0.25</float>
       <token name="Technology">4</token>
     </Properties>
     <Item class="BloomEffect" referent="1">
@@ -35,26 +36,308 @@
         <float name="Saturation">0.18</float>
       </Properties>
     </Item>
+    <Item class="SunRaysEffect" referent="3">
+      <Properties>
+        <string name="Name">RRSun</string>
+        <float name="Intensity">0.05</float>
+        <float name="Spread">0.6</float>
+      </Properties>
+    </Item>
   </Item>
-  <Item class="Players" referent="3">
+  <Item class="Players" referent="4">
     <Properties>
       <string name="Name">Players</string>
       <bool name="CharacterAutoLoads">false</bool>
     </Properties>
   </Item>
-  <Item class="ReplicatedStorage" referent="4">
+  <Item class="ReplicatedFirst" referent="5">
+    <Properties>
+      <string name="Name">ReplicatedFirst</string>
+    </Properties>
+    <Item class="Folder" referent="6">
+      <Properties>
+        <string name="Name">Loading</string>
+      </Properties>
+      <Item class="LocalScript" referent="7">
+        <Properties>
+          <string name="Name">Loading</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Loading screen: preloads the game's art and sounds, shows the flashing-lights warning for impact frames,
+-- and lets the player switch impact frames and performance mode before the game starts.
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local Players = game:GetService("Players")
+local ContentProvider = game:GetService("ContentProvider")
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+
+pcall(function()
+	ReplicatedFirst:RemoveDefaultLoadingScreen()
+end)
+
+local lp = Players.LocalPlayer
+local FONT = Enum.Font.FredokaOne
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "RRLoading"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
+gui.Parent = lp:WaitForChild("PlayerGui")
+
+local function make(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in props do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+local function round(o, r)
+	make("UICorner", { CornerRadius = UDim.new(0, r or 10) }, o)
+end
+local function text(parent, t, size, col, props)
+	local l = make("TextLabel", {
+		BackgroundTransparency = 1,
+		Font = FONT,
+		Text = t,
+		TextSize = size,
+		TextColor3 = col or Color3.new(1, 1, 1),
+		TextWrapped = true,
+	}, parent)
+	for k, v in props or {} do
+		l[k] = v
+	end
+	return l
+end
+
+local bg = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 6, 14), BorderSizePixel = 0 }, gui)
+make("UIGradient", {
+	Rotation = 90,
+	Color = ColorSequence.new(Color3.fromRGB(40, 10, 20), Color3.fromRGB(6, 6, 12)),
+}, bg)
+local col = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(720, 560),
+	BackgroundTransparency = 1,
+}, bg)
+make("UIScale", { Scale = 1 }, col)
+local scale = col:FindFirstChildWhichIsA("UIScale")
+local function fit()
+	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	scale.Scale = math.min(1, vp.X / 760, vp.Y / 600)
+end
+fit()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+end
+
+-- title: solid letters with a thick outline and a drop shadow
+text(col, "RAGDOLL RUMBLE", 64, Color3.fromRGB(10, 4, 8), { Position = UDim2.fromOffset(4, 6), Size = UDim2.new(1, 0, 0, 80) })
+local title = text(col, "RAGDOLL RUMBLE", 64, Color3.fromRGB(255, 214, 70), { Size = UDim2.new(1, 0, 0, 80) })
+make("UIStroke", { Thickness = 4, Color = Color3.fromRGB(120, 20, 30) }, title)
+
+-- warning box
+local warn = make("Frame", {
+	Position = UDim2.fromOffset(20, 100),
+	Size = UDim2.new(1, -40, 0, 210),
+	BackgroundColor3 = Color3.fromRGB(30, 10, 14),
+}, col)
+round(warn, 14)
+make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 70, 80) }, warn)
+text(warn, "⚠ PHOTOSENSITIVITY WARNING", 26, Color3.fromRGB(255, 110, 110), { Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -32, 0, 32) })
+text(
+	warn,
+	"This game has IMPACT FRAMES: quick black-and-white flashes on big hits and kills, plus screen shake. "
+		.. "Some people can have seizures from flashing lights.\n\n"
+		.. "You can turn impact frames OFF right here, or any time in SETTINGS. If you feel dizzy or unwell, stop playing.",
+	17,
+	Color3.fromRGB(235, 225, 230),
+	{
+		Position = UDim2.fromOffset(20, 46),
+		Size = UDim2.new(1, -40, 1, -56),
+		Font = Enum.Font.GothamMedium,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	}
+)
+
+-- choices
+local choice = { impact = 2, perf = 0 }
+local function optRow(y, name, key, opts)
+	local row = make("Frame", { Position = UDim2.fromOffset(20, y), Size = UDim2.new(1, -40, 0, 40), BackgroundTransparency = 1 }, col)
+	text(row, name, 20, nil, { Size = UDim2.fromOffset(210, 40), TextXAlignment = Enum.TextXAlignment.Left })
+	local btns = {}
+	local function paint()
+		for _, b in btns do
+			local on = choice[key] == b:GetAttribute("v")
+			b.BackgroundColor3 = on and Color3.fromRGB(255, 200, 60) or Color3.fromRGB(44, 40, 60)
+			b.TextColor3 = on and Color3.fromRGB(30, 20, 10) or Color3.new(1, 1, 1)
+		end
+	end
+	for i, o in opts do
+		local b = make("TextButton", {
+			Position = UDim2.fromOffset(220 + (i - 1) * 132, 2),
+			Size = UDim2.fromOffset(124, 36),
+			Font = FONT,
+			TextSize = 18,
+			Text = o[1],
+			AutoButtonColor = true,
+		}, row)
+		round(b, 8)
+		b:SetAttribute("v", o[2])
+		b.Activated:Connect(function()
+			choice[key] = o[2]
+			lp:SetAttribute(key == "impact" and "RRImpact" or "RRPerf", o[2])
+			paint()
+		end)
+		table.insert(btns, b)
+	end
+	paint()
+end
+optRow(326, "Impact frames", "impact", { { "Full", 2 }, { "Soft", 1 }, { "Off", 0 } })
+-- low-end phones and tablets start in performance mode
+if UIS.TouchEnabled and not UIS.KeyboardEnabled then
+	choice.perf = 1
+	lp:SetAttribute("RRPerf", 1)
+end
+optRow(372, "Performance mode", "perf", { { "Off", 0 }, { "On", 1 } })
+
+-- progress
+local barBg = make("Frame", { Position = UDim2.fromOffset(20, 438), Size = UDim2.new(1, -40, 0, 16), BackgroundColor3 = Color3.fromRGB(30, 28, 44) }, col)
+round(barBg, 8)
+local bar = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(255, 70, 90) }, barBg)
+round(bar, 8)
+local status = text(col, "Loading...", 16, Color3.fromRGB(200, 200, 215), { Position = UDim2.fromOffset(20, 458), Size = UDim2.new(1, -40, 0, 22) })
+local go = make("TextButton", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 492),
+	Size = UDim2.fromOffset(300, 56),
+	Font = FONT,
+	TextSize = 26,
+	Text = "LOADING...",
+	AutoButtonColor = false,
+	BackgroundColor3 = Color3.fromRGB(60, 56, 80),
+	TextColor3 = Color3.fromRGB(180, 180, 195),
+}, col)
+round(go, 12)
+
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
+-- preload everything the game shows: UI art, sounds, decals and meshes
+local list = {}
+for _, root in { game:GetService("ReplicatedStorage"), lp:WaitForChild("PlayerScripts", 10), game:GetService("Lighting") } do
+	if root then
+		for _, d in root:GetDescendants() do
+			if d:IsA("Sound") or d:IsA("ImageLabel") or d:IsA("ImageButton") or d:IsA("Decal") or d:IsA("Texture") or d:IsA("MeshPart") then
+				table.insert(list, d)
+			end
+		end
+	end
+end
+-- the art and sound ids kept in tables (menu icons, sound effects)
+local ids = {
+	"rbxassetid://114314990844114",
+	"rbxassetid://120626253576363",
+	"rbxassetid://89551707958993",
+	"rbxassetid://78666886648909",
+	"rbxassetid://132039502513294",
+	"rbxassetid://72712419474456",
+	"rbxassetid://80078869653371",
+	"rbxassetid://112484290706454",
+	"rbxassetid://79375303783769",
+}
+pcall(function()
+	local SoundIds = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundIds"))
+	for _, v in SoundIds do
+		if type(v) == "string" and string.find(v, "rbxasset") then
+			table.insert(ids, v)
+		elseif type(v) == "number" and v > 0 then
+			table.insert(ids, "rbxassetid://" .. v)
+		elseif type(v) == "table" then
+			for _, w in v do
+				if type(w) == "number" and w > 0 then
+					table.insert(ids, "rbxassetid://" .. w)
+				elseif type(w) == "string" and string.find(w, "rbxasset") then
+					table.insert(ids, w)
+				end
+			end
+		end
+	end
+end)
+for _, id in ids do
+	table.insert(list, id)
+end
+
+local total = math.max(1, #list)
+local done = 0
+local BATCH = 8
+for i = 1, #list, BATCH do
+	local chunk = {}
+	for j = i, math.min(#list, i + BATCH - 1) do
+		table.insert(chunk, list[j])
+	end
+	pcall(function()
+		ContentProvider:PreloadAsync(chunk)
+	end)
+	done += #chunk
+	bar.Size = UDim2.fromScale(done / total, 1)
+	status.Text = string.format("Loading fighters, maps and sounds... %d%%", math.floor(done / total * 100))
+end
+-- wait for the game's own scripts to build the menu
+local t0 = os.clock()
+while not lp.PlayerGui:FindFirstChild("RagdollRumbleShop") and os.clock() - t0 < 12 do
+	task.wait(0.1)
+end
+bar.Size = UDim2.fromScale(1, 1)
+status.Text = "Ready!"
+go.Text = "CONTINUE"
+go.AutoButtonColor = true
+go.BackgroundColor3 = Color3.fromRGB(255, 200, 60)
+go.TextColor3 = Color3.fromRGB(30, 20, 10)
+
+local closed = false
+local function close()
+	if closed then
+		return
+	end
+	closed = true
+	lp:SetAttribute("RRImpact", choice.impact)
+	lp:SetAttribute("RRPerf", choice.perf)
+	local ti = TweenInfo.new(0.4)
+	TweenService:Create(bg, ti, { BackgroundTransparency = 1 }):Play()
+	for _, d in bg:GetDescendants() do
+		if d:IsA("TextLabel") or d:IsA("TextButton") then
+			TweenService:Create(d, ti, { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+		elseif d:IsA("Frame") then
+			TweenService:Create(d, ti, { BackgroundTransparency = 1 }):Play()
+		elseif d:IsA("UIStroke") then
+			TweenService:Create(d, ti, { Transparency = 1 }):Play()
+		end
+	end
+	task.wait(0.45)
+	gui:Destroy()
+end
+go.Activated:Connect(close)
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ReplicatedStorage" referent="8">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="5">
+    <Item class="Folder" referent="9">
       <Properties>
         <string name="Name">Shared</string>
       </Properties>
-      <Item class="Folder" referent="6">
+      <Item class="Folder" referent="10">
         <Properties>
           <string name="Name">Data</string>
         </Properties>
-        <Item class="ModuleScript" referent="7">
+        <Item class="ModuleScript" referent="11">
           <Properties>
             <string name="Name">Colors</string>
             <string name="Source"><![CDATA[-- Fighter colours
@@ -72,7 +355,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="8">
+        <Item class="ModuleScript" referent="12">
           <Properties>
             <string name="Name">Cosmetics</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -618,7 +901,7 @@ return C
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="9">
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">Maps</string>
             <string name="Source"><![CDATA[-- All stages
@@ -2018,7 +2301,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="10">
+        <Item class="ModuleScript" referent="14">
           <Properties>
             <string name="Name">Misc</string>
             <string name="Source"><![CDATA[-- Bot levels, hat names, quips, categories
@@ -2081,7 +2364,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="11">
+        <Item class="ModuleScript" referent="15">
           <Properties>
             <string name="Name">Moves</string>
             <string name="Source"><![CDATA[-- Unarmed moves
@@ -2126,7 +2409,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="12">
+        <Item class="ModuleScript" referent="16">
           <Properties>
             <string name="Name">Ranks</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -2179,7 +2462,7 @@ return R
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="17">
           <Properties>
             <string name="Name">Themes</string>
             <string name="Source"><![CDATA[-- Stage colour themes
@@ -2325,7 +2608,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="14">
+        <Item class="ModuleScript" referent="18">
           <Properties>
             <string name="Name">Weapons</string>
             <string name="Source"><![CDATA[-- All weapons
@@ -3434,7 +3717,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3899,7 +4182,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">Products</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3941,11 +4224,11 @@ return {
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="17">
+      <Item class="Folder" referent="21">
         <Properties>
           <string name="Name">Sim</string>
         </Properties>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="22">
           <Properties>
             <string name="Name">AI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4375,7 +4658,7 @@ return AI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="19">
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">Boss</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4714,7 +4997,7 @@ return Boss
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="20">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">CineMoves</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4760,7 +5043,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="21">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">Combat</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5564,7 +5847,7 @@ return Combat
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">Core</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5795,7 +6078,7 @@ return Core
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -6852,7 +7135,7 @@ return Game
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">Player</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -8490,7 +8773,7 @@ return Player
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="25">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">Ragdoll</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -8910,7 +9193,7 @@ return Ragdoll
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -10244,7 +10527,7 @@ return World
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="27">
+      <Item class="ModuleScript" referent="31">
         <Properties>
           <string name="Name">SoundIds</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -10256,15 +10539,15 @@ return {}
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="28">
+  <Item class="ServerScriptService" referent="32">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="29">
+    <Item class="Folder" referent="33">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="Script" referent="30">
+      <Item class="Script" referent="34">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -10915,7 +11198,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="31">
+      <Item class="ModuleScript" referent="35">
         <Properties>
           <string name="Name">Profiles</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -11564,7 +11847,7 @@ return Profiles
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="32">
+      <Item class="ModuleScript" referent="36">
         <Properties>
           <string name="Name">Rooms</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -12060,31 +12343,31 @@ return Rooms
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="33">
+  <Item class="SoundService" referent="37">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="34">
+  <Item class="StarterGui" referent="38">
     <Properties>
       <string name="Name">StarterGui</string>
       <bool name="ResetPlayerGuiOnSpawn">false</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="35">
+  <Item class="StarterPlayer" referent="39">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="36">
+    <Item class="StarterPlayerScripts" referent="40">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="37">
+      <Item class="Folder" referent="41">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">BossView</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12238,7 +12521,7 @@ return BossView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Cine</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13307,7 +13590,7 @@ return Cine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Fighters</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13860,7 +14143,7 @@ return Fighters
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Fx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13889,6 +14172,11 @@ local guiFolder = Gfx.folder("Pops")
 
 ---------------------------------------------------------------- particle pool
 local MAX = 700
+-- performance mode lowers the particle cap
+function Fx.setPerf(on)
+	MAX = on and 260 or 700
+	Fx.perf = on
+end
 local pool = {}
 local parts = {}
 local live = {}
@@ -14757,7 +15045,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Gfx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -14881,7 +15169,7 @@ return Gfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Gore</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -15174,7 +15462,7 @@ return Gore
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -15695,7 +15983,243 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="49">
+          <Properties>
+            <string name="Name">Impact</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Impact frames: a split second of black-and-white comic ink on big hits and kills, like the web version.
+-- Each frame of the sequence is ink (dark lines on light), inverted (washed white), smear (zoom streaks)
+-- or burn (the fighter's colour bursting through). Settings: 2 = full, 1 = soft (kills only, shorter), 0 = off.
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+
+local Gfx = require(script.Parent.Gfx)
+local View = require(script.Parent.View)
+
+local Impact = {}
+Impact.level = 2
+
+local DUR = { hit = 0.12, kill = 0.3, final = 0.56, boss = 0.5 }
+local SEQ = {
+	hit = { "ink", "inv" },
+	kill = { "smear", "inv", "ink", "inv", "ink" },
+	final = { "smear", "ink", "inv", "ink", "inv", "ink", "inv", "burn", "burn" },
+	boss = { "smear", "inv", "ink", "inv", "ink", "inv", "burn", "burn" },
+	soft = { "ink", "ink", "ink" },
+}
+local INK = Color3.fromRGB(5, 5, 5)
+local PAPER = Color3.fromRGB(242, 242, 242)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "RRImpact"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 12
+gui.Enabled = false
+gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local cc = Instance.new("ColorCorrectionEffect")
+cc.Name = "RRImpact"
+cc.Enabled = false
+cc.Parent = Lighting
+
+local function frame(props)
+	local f = Instance.new("Frame")
+	f.BorderSizePixel = 0
+	for k, v in props do
+		f[k] = v
+	end
+	f.Parent = props.Parent or gui
+	return f
+end
+local function round(f)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0.5, 0)
+	c.Parent = f
+end
+
+local wash = frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = PAPER, BackgroundTransparency = 0.8, ZIndex = 1 })
+local glowOuter = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.55, ZIndex = 2 })
+local glowCore = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.1, ZIndex = 2 })
+round(glowOuter)
+round(glowCore)
+local lines, spikes, scratches = {}, {}, {}
+for i = 1, 70 do
+	lines[i] = frame({ AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = INK, ZIndex = 3 })
+end
+local burst = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = INK, ZIndex = 4 })
+round(burst)
+local burst2 = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = INK, ZIndex = 5 })
+round(burst2)
+for i = 1, 22 do
+	spikes[i] = frame({ AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = INK, ZIndex = 4 })
+end
+for i = 1, 5 do
+	scratches[i] = frame({ AnchorPoint = Vector2.new(0, 0), BackgroundColor3 = INK, BackgroundTransparency = 0.5, ZIndex = 6 })
+end
+local vig = frame({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7 })
+local vs = Instance.new("UIStroke")
+vs.Thickness = 70
+vs.Color = INK
+vs.Transparency = 0.35
+vs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+vs.Parent = vig
+
+local state = nil
+local cool = 0
+
+local function rng(seed)
+	local s = seed % 2147483646 + 1
+	return function()
+		s = (s * 16807) % 2147483647
+		return s / 2147483647
+	end
+end
+
+-- a burst of spikes around (sx, sy)
+local function spikeRing(r, sx, sy, col, rad, n)
+	for i, sp in spikes do
+		if i > n then
+			sp.Visible = false
+		else
+			local a = r() * 360
+			sp.Visible = true
+			sp.BackgroundColor3 = col
+			sp.Position = UDim2.fromOffset(sx, sy)
+			sp.Size = UDim2.fromOffset(rad * (0.7 + r() * 1.1), rad * (0.08 + r() * 0.16))
+			sp.Rotation = a
+		end
+	end
+end
+
+local function layout(st, f)
+	local cam = workspace.CurrentCamera
+	local vp = cam.ViewportSize
+	local r = rng(state.seed + f * 131)
+	local p = cam:WorldToViewportPoint(Vector3.new(state.x * Gfx.S, -state.y * Gfx.S, 0))
+	local jit = st == "burn" and 0 or 14
+	-- pull the centre toward the middle of the screen, like the web version
+	local sx = p.X + (vp.X / 2 - p.X) * 0.55 + (r() - 0.5) * jit
+	local sy = p.Y + (vp.Y * 0.52 - p.Y) * 0.55 + (r() - 0.5) * jit
+	local sc = vp.Y / 720 * (state.kind == "hit" and 1.1 or 1.35) * (1 + (f % 2) * 0.07)
+	local inv = st == "inv"
+	local ink = inv and PAPER or INK
+	-- the scene itself goes to hard black and white
+	cc.Enabled = true
+	cc.Saturation = -1
+	cc.TintColor = Color3.new(1, 1, 1)
+	if inv then
+		cc.Contrast, cc.Brightness = 2.6, 0.45
+		wash.BackgroundColor3, wash.BackgroundTransparency = INK, 0.55
+	elseif st == "burn" then
+		cc.Contrast, cc.Brightness = 3, -0.1
+		wash.BackgroundColor3, wash.BackgroundTransparency = PAPER, 0.7
+	else
+		cc.Contrast, cc.Brightness = 2.4, -0.15
+		wash.BackgroundColor3, wash.BackgroundTransparency = PAPER, 0.8
+	end
+	-- light first, so the ink cuts through it
+	local g = (inv and 170 or st == "smear" and 210 or 130) * sc
+	glowOuter.Position, glowOuter.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(g * 2.2, g * 2.2)
+	glowCore.Position, glowCore.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(g, g)
+	-- speed lines
+	local n = st == "smear" and 70 or (st == "burn" and 0 or 46)
+	local r0 = 110 * sc * 1.3
+	local far = math.sqrt(vp.X * vp.X + vp.Y * vp.Y)
+	for i, ln in lines do
+		if i > n then
+			ln.Visible = false
+		else
+			local a = r() * math.pi * 2
+			local d = r0 * (1 + r() * 0.6)
+			ln.Visible = true
+			ln.BackgroundColor3 = ink
+			ln.Position = UDim2.fromOffset(sx + math.cos(a) * d, sy + math.sin(a) * d)
+			ln.Size = UDim2.fromOffset(far, (st == "smear" and 1 or 1.5) + r() * (st == "smear" and 2 or 5) * sc)
+			ln.Rotation = math.deg(a)
+		end
+	end
+	-- ink burst (or the fighter's colour bursting through it)
+	if st == "smear" then
+		burst.Visible, burst2.Visible = false, false
+		spikeRing(r, sx, sy, ink, 0, 0)
+	elseif st == "burn" then
+		local b = 200 * sc
+		burst.Visible, burst2.Visible = true, true
+		burst.BackgroundColor3 = state.col
+		burst.Position, burst.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(b, b)
+		burst2.BackgroundColor3 = INK
+		burst2.Position, burst2.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(b * 0.55, b * 0.55)
+		spikeRing(r, sx, sy, state.col, b, 22)
+	else
+		local b = 135 * sc * (1 + (f % 3) * 0.14)
+		burst.Visible, burst2.Visible = true, false
+		burst.BackgroundColor3 = INK
+		burst.Position, burst.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(b * 0.6, b * 0.6)
+		spikeRing(r, sx, sy, INK, b, 16)
+	end
+	-- film scratches and a hard vignette
+	for _, s in scratches do
+		s.BackgroundColor3 = inv and PAPER or INK
+		s.Position = UDim2.fromOffset(r() * vp.X, 0)
+		s.Size = UDim2.new(0, 1 + r() * 2, 1, 0)
+	end
+	vs.Color = inv and PAPER or INK
+end
+
+local function stop()
+	state = nil
+	gui.Enabled = false
+	cc.Enabled = false
+end
+
+-- kind: "hit", "kill", "final" or "boss". (x, y) in game units, col = the fighter's colour.
+function Impact.fire(x, y, col, kind)
+	if Impact.level <= 0 then
+		return
+	end
+	local soft = Impact.level == 1
+	if soft and kind == "hit" then
+		return
+	end
+	local dur = DUR[kind] * (soft and 0.5 or 1)
+	if state and state.dur - state.t > dur then
+		return
+	end
+	if kind == "hit" and cool > 0 then
+		return
+	end
+	cool = 0.7
+	state = { t = 0, dur = dur, kind = soft and "soft" or kind, x = x, y = y, col = col or Color3.new(1, 0.2, 0.2), seed = math.random(1, 1e6), f = -1 }
+	View.zoomPunch(kind == "hit" and 0.03 or 0.06)
+	gui.Enabled = true
+end
+
+function Impact.update(dt)
+	cool = math.max(0, cool - dt)
+	if not state then
+		return
+	end
+	state.t += dt
+	if state.t >= state.dur or Impact.level <= 0 then
+		stop()
+		return
+	end
+	local seq = SEQ[state.kind] or SEQ.kill
+	local f = math.min(#seq - 1, math.floor(state.t / state.dur * #seq))
+	if f ~= state.f then
+		state.f = f
+		layout(seq[f + 1], f)
+	end
+end
+
+Impact.stop = stop
+
+return Impact
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Input</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16053,7 +16577,7 @@ return Input
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Items</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16328,7 +16852,7 @@ return Items
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">KillCam</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16576,7 +17100,7 @@ return KC
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="48">
+        <Item class="LocalScript" referent="53">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16615,6 +17139,7 @@ local BossView = require(script.Parent.BossView)
 local KillCam = require(script.Parent.KillCam)
 local Cine = require(script.Parent.Cine)
 local Gore = require(script.Parent.Gore)
+local Impact = require(script.Parent.Impact)
 local drawCorpseGore
 local WEAPONS = require(Shared.Data.Weapons)
 
@@ -17300,10 +17825,18 @@ E.hit = function(idx, dmg, kx, ky, hx, hy, kind, ang)
 	end
 end
 E.impact = function(idx, kind)
+	local s = (idx == myIdx and me) or sims[idx]
 	if kind == 3 then
-		Hud.flash(Color3.new(1, 1, 1), 0.6)
+		local C = View.cam
+		Impact.fire(C.x, C.y, Color3.fromRGB(255, 80, 60), "boss")
+	elseif s then
+		Impact.fire(s.x, s.y - 46, s.color, kind == 2 and "final" or "hit")
+	end
+	local calm = Impact.level <= 0 and 0.3 or 1 -- flashing turned down when impact frames are off
+	if kind == 3 then
+		Hud.flash(Color3.new(1, 1, 1), 0.6 * calm)
 	elseif kind == 2 then
-		Hud.flash(Color3.fromRGB(255, 230, 200), 0.3)
+		Hud.flash(Color3.fromRGB(255, 230, 200), 0.3 * calm)
 	end
 end
 E.flash = function(col, a)
@@ -17319,6 +17852,9 @@ E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy, cut)
 	local s = (idx == myIdx and me) or sims[idx]
 	if s then
 		s.vx, s.vy = vx, vy
+	end
+	if s and bit32.band(flags, 1) == 0 then
+		Impact.fire(s.x, s.y - 46, s.color, cut == -1 and "final" or "kill")
 	end
 	local c = corpseFrom(idx, kx, ky, flags)
 	local clean = bit32.band(flags, 2) == 0 and bit32.band(flags, 4) == 0
@@ -17659,9 +18195,52 @@ local function applySettings(st)
 	Fx.gore = st.gore or 1
 	View.shakeMul = st.shake or 1
 	Fx.volume = st.sound or 1
+	Impact.level = st.impact or 2
+	-- performance mode: no shadows, glow, sun rays or depth blur, fewer particles
+	local perf = st.perf == 1
+	if View.perf ~= perf then
+		View.perf = perf
+		Fx.setPerf(perf)
+		local L = game:GetService("Lighting")
+		L.GlobalShadows = not perf
+		for _, n in { "RRBloom", "RRSun" } do
+			local e = L:FindFirstChild(n)
+			if e then
+				e.Enabled = not perf
+			end
+		end
+	end
+end
+-- choices made on the loading screen are saved to the profile (now, or once it arrives)
+local function sendLoadChoices(v)
+	if not (v and v.settings) then
+		return
+	end
+	local lp = Players.LocalPlayer
+	for key, attr in { impact = "RRImpact", perf = "RRPerf" } do
+		local val = lp:GetAttribute(attr)
+		if type(val) == "number" and v.settings[key] ~= val then
+			v.settings[key] = val
+			task.spawn(function()
+				pcall(function()
+					ReqR:InvokeServer("setting", key, val)
+				end)
+			end)
+		end
+		lp:SetAttribute(attr, nil)
+	end
+end
+for _, attr in { "RRImpact", "RRPerf" } do
+	Players.LocalPlayer:GetAttributeChangedSignal(attr):Connect(function()
+		if Menu.profile and Players.LocalPlayer:GetAttribute(attr) ~= nil then
+			sendLoadChoices(Menu.profile)
+			applySettings(Menu.profile.settings)
+		end
+	end)
 end
 
 ProfR.OnClientEvent:Connect(function(v)
+	sendLoadChoices(v)
 	Menu.setProfile(v)
 	Hud.profile(v)
 	applySettings(v.settings)
@@ -17971,6 +18550,7 @@ end
 RunService.RenderStepped:Connect(function(dtRaw)
 	Gore.begin()
 	local dt = math.min(dtRaw, 0.1)
+	Impact.update(dt)
 	local W = sampleWorld()
 	curProjs = W and W.projs
 	runEvents()
@@ -18238,7 +18818,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">MainMenu</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -19320,7 +19900,7 @@ return MM
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -20783,7 +21363,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">View</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -20929,6 +21509,7 @@ function View.updateCamera(dt, fighters)
 		d.Parent = L
 		View.dof = d
 	end
+	View.dof.Enabled = not View.perf
 	View.dof.FocusDistance = dist
 	View.dof.InFocusRadius = 30
 	View.dof.FarIntensity = View.override and 0.55 or 0.28
@@ -21478,7 +22059,7 @@ return View
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">Weapons</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -21613,7 +22194,7 @@ return Weapons
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="53">
+  <Item class="Workspace" referent="58">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>

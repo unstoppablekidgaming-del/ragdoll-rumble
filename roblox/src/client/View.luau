@@ -141,6 +141,7 @@ function View.updateCamera(dt, fighters)
 		d.Parent = L
 		View.dof = d
 	end
+	View.dof.Enabled = not View.perf
 	View.dof.FocusDistance = dist
 	View.dof.InFocusRadius = 30
 	View.dof.FarIntensity = View.override and 0.55 or 0.28

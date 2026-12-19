@@ -34,6 +34,7 @@ local BossView = require(script.Parent.BossView)
 local KillCam = require(script.Parent.KillCam)
 local Cine = require(script.Parent.Cine)
 local Gore = require(script.Parent.Gore)
+local Impact = require(script.Parent.Impact)
 local drawCorpseGore
 local WEAPONS = require(Shared.Data.Weapons)
 
@@ -719,10 +720,18 @@ E.hit = function(idx, dmg, kx, ky, hx, hy, kind, ang)
 	end
 end
 E.impact = function(idx, kind)
+	local s = (idx == myIdx and me) or sims[idx]
 	if kind == 3 then
-		Hud.flash(Color3.new(1, 1, 1), 0.6)
+		local C = View.cam
+		Impact.fire(C.x, C.y, Color3.fromRGB(255, 80, 60), "boss")
+	elseif s then
+		Impact.fire(s.x, s.y - 46, s.color, kind == 2 and "final" or "hit")
+	end
+	local calm = Impact.level <= 0 and 0.3 or 1 -- flashing turned down when impact frames are off
+	if kind == 3 then
+		Hud.flash(Color3.new(1, 1, 1), 0.6 * calm)
 	elseif kind == 2 then
-		Hud.flash(Color3.fromRGB(255, 230, 200), 0.3)
+		Hud.flash(Color3.fromRGB(255, 230, 200), 0.3 * calm)
 	end
 end
 E.flash = function(col, a)
@@ -738,6 +747,9 @@ E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy, cut)
 	local s = (idx == myIdx and me) or sims[idx]
 	if s then
 		s.vx, s.vy = vx, vy
+	end
+	if s and bit32.band(flags, 1) == 0 then
+		Impact.fire(s.x, s.y - 46, s.color, cut == -1 and "final" or "kill")
 	end
 	local c = corpseFrom(idx, kx, ky, flags)
 	local clean = bit32.band(flags, 2) == 0 and bit32.band(flags, 4) == 0
@@ -1078,9 +1090,52 @@ local function applySettings(st)
 	Fx.gore = st.gore or 1
 	View.shakeMul = st.shake or 1
 	Fx.volume = st.sound or 1
+	Impact.level = st.impact or 2
+	-- performance mode: no shadows, glow, sun rays or depth blur, fewer particles
+	local perf = st.perf == 1
+	if View.perf ~= perf then
+		View.perf = perf
+		Fx.setPerf(perf)
+		local L = game:GetService("Lighting")
+		L.GlobalShadows = not perf
+		for _, n in { "RRBloom", "RRSun" } do
+			local e = L:FindFirstChild(n)
+			if e then
+				e.Enabled = not perf
+			end
+		end
+	end
+end
+-- choices made on the loading screen are saved to the profile (now, or once it arrives)
+local function sendLoadChoices(v)
+	if not (v and v.settings) then
+		return
+	end
+	local lp = Players.LocalPlayer
+	for key, attr in { impact = "RRImpact", perf = "RRPerf" } do
+		local val = lp:GetAttribute(attr)
+		if type(val) == "number" and v.settings[key] ~= val then
+			v.settings[key] = val
+			task.spawn(function()
+				pcall(function()
+					ReqR:InvokeServer("setting", key, val)
+				end)
+			end)
+		end
+		lp:SetAttribute(attr, nil)
+	end
+end
+for _, attr in { "RRImpact", "RRPerf" } do
+	Players.LocalPlayer:GetAttributeChangedSignal(attr):Connect(function()
+		if Menu.profile and Players.LocalPlayer:GetAttribute(attr) ~= nil then
+			sendLoadChoices(Menu.profile)
+			applySettings(Menu.profile.settings)
+		end
+	end)
 end
 
 ProfR.OnClientEvent:Connect(function(v)
+	sendLoadChoices(v)
 	Menu.setProfile(v)
 	Hud.profile(v)
 	applySettings(v.settings)
@@ -1390,6 +1445,7 @@ end
 RunService.RenderStepped:Connect(function(dtRaw)
 	Gore.begin()
 	local dt = math.min(dtRaw, 0.1)
+	Impact.update(dt)
 	local W = sampleWorld()
 	curProjs = W and W.projs
 	runEvents()

@@ -31,7 +31,11 @@ The Robux tab hides any purchase whose ID is still `0`, so the game works before
    | VIP | 199 | 2× coins, a gold ★ name, VIP-only hat, colours, outfit, shoes and trail |
    | All Finishers | 249 | every finisher |
    | All Colours | 149 | every colour |
+   | **Season Pass** (new) | 99 | the premium season track: a reward on all 40 tiers (free players get 10) |
 3. **Developer Products → Create** four coin packs: 25, 75, 200 and 450 Robux (500 / 1,800 / 6,000 / 15,000 coins).
+   **New: donations.** Create six more developer products named "Donate 1", "Donate 10", "Donate 50",
+   "Donate 100", "Donate 500" and "Donate 1000", priced 1, 10, 50, 100, 500 and 1000 Robux.
+   Paste their IDs into the `DONATE` list in `Products.luau` (same order). Donors appear on the TOP DONORS board.
 4. Copy each ID number (in the item's ⋯ menu: **Copy Asset ID**) into `src/shared/Products.luau`,
    in place of the `0` next to the matching item. Rebuild (or edit the ModuleScript
    `ReplicatedStorage → Shared → Products` straight in Studio) and **Publish** again.
@@ -42,7 +46,12 @@ Coin purchases are idempotent: each receipt is saved once, so a player is never 
 - **Daily streak**: 50 → 400 coins, growing over 7 days in a row.
 - **Daily and weekly challenges** with coin rewards.
 - **Levels** from playing, with free rewards every 5 levels (Speed Lines trail, Crown, Shockwave, Galaxy, Samurai Armour, Galaxy Swirl).
-- **Shop**: 37 hats, 51 outfits, 25 shoes, 39 colours (with animated ones), 14 trails, 6 finishers, with a try-on preview.
+- **Item Shop**: a new set every day (2 featured items on sale + 8 daily items), Fortnite-style.
+- **Locker**: 61 hats, 71 outfits, 34 shoes, 73 colours (with animated ones), 23 trails, 6 finishers, with a try-on preview.
+- **Season Pass**: Season 1 · Blood Moon, 40 tiers from normal play (33 season-only items).
+- **Ranked**: the RANKED button finds or opens a ranked room. Rank points (RP) from kills, rounds and match wins;
+  Bronze → Silver → Gold → Platinum → Diamond → Champion (three divisions each) → Legend. Gains are halved against bots only.
+- **Leaderboards**: most wins, highest rank, top donors (all servers).
 - **Leaderboard** stats (Wins, Kills), best win streak, and a saved global top-wins board.
 
 ## Controls

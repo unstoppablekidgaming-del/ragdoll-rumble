@@ -38,7 +38,7 @@
       "$properties": {
         "ClockTime": 14,
         "Brightness": 2,
-        "GlobalShadows": false,
+        "GlobalShadows": true,
         "Ambient": [
           0.55,
           0.55,
@@ -49,11 +49,12 @@
           0.6,
           0.65
         ],
-        "EnvironmentDiffuseScale": 0,
-        "EnvironmentSpecularScale": 0,
+        "EnvironmentDiffuseScale": 0.5,
+        "EnvironmentSpecularScale": 0.6,
         "Technology": {
           "Enum": 4
-        }
+        },
+        "ShadowSoftness": 0.25
       },
       "RRBloom": {
         "$className": "BloomEffect",
@@ -70,11 +71,23 @@
           "Contrast": 0.08,
           "Brightness": 0.02
         }
+      },
+      "RRSun": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Intensity": 0.05,
+          "Spread": 0.6
+        }
       }
     },
     "SoundService": {
       "$properties": {
         "RespectFilteringEnabled": true
+      }
+    },
+    "ReplicatedFirst": {
+      "Loading": {
+        "$path": "src/first"
       }
     }
   }

@@ -24,6 +24,11 @@ local guiFolder = Gfx.folder("Pops")
 
 ---------------------------------------------------------------- particle pool
 local MAX = 700
+-- performance mode lowers the particle cap
+function Fx.setPerf(on)
+	MAX = on and 260 or 700
+	Fx.perf = on
+end
 local pool = {}
 local parts = {}
 local live = {}
