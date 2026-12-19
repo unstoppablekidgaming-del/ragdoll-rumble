@@ -279,7 +279,7 @@ local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(158, 44), { T
 local BAR_UP = 96 -- about an inch above the bottom edge
 local bar = frame(
 	stageF,
-	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1300, 44) }
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1410, 44) }
 )
 list(bar, 8, Enum.FillDirection.Horizontal)
 local barScale = Instance.new("UIScale")
@@ -298,6 +298,7 @@ local stageBtn = barBtn("STAGES")
 local setBtn = barBtn("SETTINGS")
 local ctrlBtn = barBtn("CONTROLS")
 local inviteBtn = barBtn("INVITE +20%", "blue", 124)
+local codesBtn = barBtn("CODES", "gold", 90)
 local chalDot = frame(
 	chalBtn,
 	{ Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -8, 0, -4), BackgroundColor3 = Color3.fromRGB(255, 70, 70), Visible = false, ZIndex = 3 }
@@ -307,6 +308,7 @@ corner(chalDot, 6)
 ---------------------------------------------------------------- side boards
 -- edit these two lists for each update
 local NEWS = {
+	{ "CODES ARE HERE!", "Redeem RUMBLE for 500 free coins" },
 	{ "NEW UPDATE", "Scenery props on every stage!" },
 	{ "WINTER SEASON", "Rank up the Season Pass!" },
 	{ "6 NEW FINISHERS", "Decapitate, Impale, Neck Snap…" },
@@ -646,6 +648,61 @@ local function codePanel()
 	end)
 end
 
+-------- promo codes
+local function codesPanel()
+	openPanel("codes", "CODES", "Got a code from a video, Discord or the game page? Type it here for free coins.")
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.fromOffset(320, 64)
+	box.Position = UDim2.new(0.5, -230, 0, 30)
+	box.BackgroundColor3 = Color3.fromRGB(30, 30, 46)
+	box.TextColor3 = GOLD
+	box.Font = FONT
+	box.TextSize = 32
+	box.PlaceholderText = "ENTER CODE"
+	box.PlaceholderColor3 = Color3.fromRGB(90, 90, 110)
+	box.Text = ""
+	box.ClearTextOnFocus = false
+	box.ZIndex = 23
+	corner(box, 8)
+	stroke(box, Color3.fromRGB(255, 210, 58), 2, 0.3)
+	box.Parent = pBody
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		local t = string.upper(box.Text):gsub("[^A-Z0-9]", "")
+		t = string.sub(t, 1, 24)
+		if t ~= box.Text then
+			box.Text = t
+		end
+	end)
+	local busy = false
+	local function go()
+		if busy then
+			return
+		end
+		if #box.Text == 0 then
+			toast("Type a code first")
+			return
+		end
+		busy = true
+		ask("redeem", box.Text, nil, function(ok, res)
+			busy = false
+			if ok then
+				closePanel()
+			elseif type(res) == "string" then
+				toast(res)
+			end
+		end)
+	end
+	button(pBody, "REDEEM", "gold", UDim2.fromOffset(130, 64), { Position = UDim2.new(0.5, 100, 0, 30), TextSize = 22, ZIndex = 23 }, go)
+	box.FocusLost:Connect(function(enter)
+		if enter then
+			go()
+		end
+	end)
+	task.defer(function()
+		box:CaptureFocus()
+	end)
+end
+
 -------- weapons
 local function weaponsPanel()
 	local host = isHost()
@@ -918,6 +975,7 @@ privBtn.Activated:Connect(function()
 	ask("create", "versus", "priv")
 end)
 codeBtn.Activated:Connect(codePanel)
+codesBtn.Activated:Connect(codesPanel)
 sandBtn.Activated:Connect(function()
 	modeButton("sandbox")
 end)
@@ -1221,7 +1279,7 @@ layoutFor = function(vp)
 	logoScale.Scale = phone and 100 / 190 or 1
 	subL.Visible = not phone
 	bar.Position = UDim2.new(0.5, 0, 1, phone and -30 or -BAR_UP)
-	barScale.Scale = math.min(1, (Wd - 20) / 1304)
+	barScale.Scale = math.min(1, (Wd - 20) / 1402)
 	-- side boards: two per side, stacked from the top
 	local edge = phone and 10 or 18
 	for _, P in sidePanels do

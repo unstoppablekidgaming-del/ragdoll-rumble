@@ -8,6 +8,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Cos = require(RS.Shared.Data.Cosmetics)
 local Products = require(RS.Shared.Products)
 local Ranks = require(RS.Shared.Data.Ranks)
+local Codes = require(script.Parent.Codes)
 
 local Profiles = {}
 local store = nil
@@ -50,6 +51,7 @@ pcall(function()
 end)
 
 local data = {} -- [player] = profile
+local redeemT = {} -- [player] = last code attempt (os.clock)
 Profiles.data = data
 Profiles.onChange = nil -- set by Main: function(player)
 
@@ -107,6 +109,7 @@ local function fresh()
 		claimedDay = 0,
 		ch = {},
 		receipts = {},
+		redeemed = {},
 		settings = {
 			gore = 1,
 			shake = 1,
@@ -337,6 +340,7 @@ end
 function Profiles.release(pl)
 	Profiles.save(pl)
 	data[pl] = nil
+	redeemT[pl] = nil
 end
 
 function Profiles.addCoins(pl, n, why)
@@ -437,10 +441,62 @@ function Profiles.bump(pl, stat, n)
 end
 
 ---------------------------------------------------------------- requests from the shop / locker UI
+-- promo codes (the list is in Codes.luau)
+local function codeExpired(c)
+	if type(c.expires) ~= "string" then
+		return false
+	end
+	local y, m, dd = string.match(c.expires, "^(%d+)-(%d+)-(%d+)$")
+	if not y then
+		return false
+	end
+	local t = os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(dd), hour = 0 })
+	return os.time() >= t
+end
+function Profiles.redeem(pl, text)
+	local d = data[pl]
+	if not d then
+		return false, "Loading..."
+	end
+	-- a short cooldown so nobody can guess codes by spamming
+	local now = os.clock()
+	if redeemT[pl] and now - redeemT[pl] < 2 then
+		return false, "Slow down, try again in a second"
+	end
+	redeemT[pl] = now
+	local key = string.upper(tostring(text or "")):gsub("[^A-Z0-9]", "")
+	if #key == 0 or #key > 24 then
+		return false, "Type a code first"
+	end
+	local c = Codes[key]
+	if type(c) ~= "table" then
+		return false, "That code doesn't exist"
+	end
+	if codeExpired(c) then
+		return false, "That code has expired"
+	end
+	d.redeemed = d.redeemed or {}
+	if d.redeemed[key] then
+		return false, "You already used that code"
+	end
+	d.redeemed[key] = true
+	if c.coins and c.coins > 0 then
+		d.coins += c.coins
+		if Profiles.toast then
+			Profiles.toast(pl, "CODE " .. key .. " · +" .. c.coins .. " COINS!")
+		end
+	end
+	Profiles.save(pl)
+	return true, c.coins or 0
+end
+
 function Profiles.request(pl, what, a, b)
 	local d = data[pl]
 	if not d then
 		return false, "Loading..."
+	end
+	if what == "redeem" then
+		return Profiles.redeem(pl, a)
 	end
 	if what == "buy" then
 		local _, it = Cos.find(a, b)
