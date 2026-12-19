@@ -4,6 +4,7 @@ local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local Cos = require(RS.Shared.Data.Cosmetics)
 local Products = require(RS.Shared.Products)
+local Ranks = require(RS.Shared.Data.Ranks)
 local Core = require(RS.Shared.Sim.Core)
 local Player = require(RS.Shared.Sim.Player)
 local Fighters = require(script.Parent.Fighters)
@@ -14,10 +15,13 @@ local Menu = {}
 Menu.open = false
 Menu.profile = nil
 Menu.request = function(...) end -- set by Main
+Menu.ask = function(...)
+	return false
+end -- set by Main: waits for the server's answer
 Menu.onSetting = function(_, _) end
 
 local label, corner = Hud.label, Hud.corner
-local FONT = Enum.Font.GothamBlack
+local FONT = Enum.Font.FredokaOne
 local GOLD = Color3.fromRGB(255, 210, 58)
 
 local root = Instance.new("Frame")
@@ -98,26 +102,72 @@ body.Position = UDim2.fromOffset(14, 90)
 body.Size = UDim2.new(1, -28, 1, -104)
 body.Parent = root
 
+-- icons from the UI pack (ReplicatedStorage asset IDs)
+local ICON = {
+	shop = "rbxassetid://114314990844114",
+	locker = "rbxassetid://120626253576363",
+	season = "rbxassetid://89551707958993",
+	daily = "rbxassetid://78666886648909",
+	robux = "rbxassetid://132039502513294",
+	board = "rbxassetid://72712419474456",
+	settings = "rbxassetid://80078869653371",
+	lock = "rbxassetid://112484290706454",
+	check = "rbxassetid://79375303783769",
+}
+local function icon(parent, id, size, props)
+	local im = Instance.new("ImageLabel")
+	im.BackgroundTransparency = 1
+	im.Image = id
+	im.ScaleType = Enum.ScaleType.Fit
+	im.Size = UDim2.fromOffset(size, size)
+	for k, v in props or {} do
+		im[k] = v
+	end
+	im.Parent = parent
+	return im
+end
+Menu.icon = icon
+Menu.ICON = ICON
+
 local TABS = {
-	{ "hat", "HATS" },
-	{ "top", "OUTFITS" },
-	{ "shoe", "SHOES" },
-	{ "paint", "COLOURS" },
-	{ "trail", "TRAILS" },
-	{ "fin", "FINISHERS" },
-	{ "robux", "💎 ROBUX" },
-	{ "daily", "🎁 DAILY" },
-	{ "settings", "⚙ SETTINGS" },
+	{ "shop", "ITEM SHOP" },
+	{ "locker", "LOCKER" },
+	{ "season", "SEASON" },
+	{ "daily", "CHALLENGES" },
+	{ "robux", "ROBUX" },
+	{ "board", "LEADERBOARD" },
+	{ "settings", "SETTINGS" },
 }
 local tabBtns = {}
-local current = "hat"
+local current = "shop"
 local render
 
+local function majorOf(tab)
+	return Cos.LIST[tab] and "locker" or tab
+end
+
 for i, t in TABS do
-	local b = button(tabs, t[2], Color3.fromRGB(40, 40, 62), { Size = UDim2.fromOffset(t[1] == "settings" and 110 or 96, 32), LayoutOrder = i, TextSize = 13 })
+	local b = button(tabs, "", Color3.fromRGB(40, 40, 62), { Size = UDim2.new(1 / #TABS, -6, 0, 34), LayoutOrder = i, TextSize = 13 })
+	icon(b, ICON[t[1]], 24, { Position = UDim2.fromOffset(6, 5) })
+	label(
+		b,
+		t[2],
+		14,
+		nil,
+		{ Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -36, 1, 0), TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left, Font = FONT }
+	)
+	local mx = Instance.new("UITextSizeConstraint")
+	mx.MaxTextSize = 15
+	mx.Parent = b:FindFirstChildWhichIsA("TextLabel")
 	tabBtns[t[1]] = b
 	b.Activated:Connect(function()
-		current = t[1]
+		if t[1] == "locker" then
+			if not Cos.LIST[current] then
+				current = "hat"
+			end
+		else
+			current = t[1]
+		end
 		render()
 	end)
 end
@@ -196,13 +246,11 @@ end
 
 ---------------------------------------------------------------- item grid
 local function clearBody()
-	for _, c in body:GetChildren() do
-		if c ~= vpf and c ~= previewName then
-			c:Destroy()
-		end
-	end
 	vpf.Parent = nil
 	previewName.Parent = nil
+	for _, c in body:GetChildren() do
+		c:Destroy()
+	end
 end
 
 local function itemLocked(kind, it)
@@ -214,7 +262,36 @@ local function itemLocked(kind, it)
 	return nil
 end
 
+local function subTabs()
+	local row = Instance.new("Frame")
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.new(1, 0, 0, 30)
+	row.Parent = body
+	local l = Instance.new("UIListLayout")
+	l.FillDirection = Enum.FillDirection.Horizontal
+	l.Padding = UDim.new(0, 6)
+	l.Parent = row
+	for _, kind in Cos.KINDS do
+		local on = kind == current
+		local b = button(row, Cos.TITLES[kind], on and GOLD or Color3.fromRGB(34, 34, 54), { Size = UDim2.fromOffset(112, 28), TextSize = 14 })
+		if on then
+			b.TextColor3 = Color3.fromRGB(30, 20, 10)
+		end
+		b.Activated:Connect(function()
+			current = kind
+			render()
+		end)
+	end
+	local inner = Instance.new("Frame")
+	inner.BackgroundTransparency = 1
+	inner.Position = UDim2.fromOffset(0, 38)
+	inner.Size = UDim2.new(1, 0, 1, -38)
+	inner.Parent = body
+	return inner
+end
+
 local function shopGrid(kind)
+	local body = subTabs()
 	vpf.Parent = body
 	previewName.Parent = body
 	local P = Menu.profile
@@ -290,6 +367,8 @@ local function shopGrid(kind)
 			status = "OWNED"
 		elseif it.vip then
 			status = "★ VIP"
+		elseif it.season then
+			status = "SEASON"
 		elseif lockLv then
 			status = "🔒 LV " .. lockLv
 		elseif (it.p or 0) == 0 then
@@ -316,10 +395,12 @@ local function shopGrid(kind)
 			if equipped then
 				return
 			end
-			if owned or (it.p or 0) == 0 and not it.vip and not lockLv then
+			if owned or (it.p or 0) == 0 and not it.vip and not it.season and not lockLv then
 				Menu.request(owned and "equip" or "buy", kind, it.n)
 			elseif it.vip then
 				Menu.request("buyRobux", "VIP")
+			elseif it.season then
+				Hud.toast(it.n .. " is a Season Pass reward", Color3.fromRGB(255, 120, 120))
 			elseif lockLv then
 				Hud.toast("Reach level " .. lockLv .. " to unlock " .. it.n, Color3.fromRGB(150, 200, 255))
 			else
@@ -381,7 +462,7 @@ local function robuxTab()
 		f.Parent = sc
 	end
 	local passes = P and P.passes or {}
-	for i, key in { "VIP", "FINISHERS", "COLOURS" } do
+	for i, key in { "SEASON", "VIP", "FINISHERS", "COLOURS" } do
 		local pr = Products[key]
 		if pr.id ~= 0 then
 			card(
@@ -408,6 +489,21 @@ local function robuxTab()
 				GOLD,
 				function()
 					Menu.request("buyRobux", "COINS", i)
+				end
+			)
+		end
+	end
+	for i, pr in Products.DONATE do
+		if pr.id ~= 0 then
+			card(
+				30 + i,
+				"♥ Donate " .. pr.robux,
+				"Say thanks and climb the TOP DONORS board. You get a big thank-you, nothing else, and it really helps!",
+				pr.robux,
+				false,
+				Color3.fromRGB(255, 120, 170),
+				function()
+					Menu.request("buyRobux", "DONATE", i)
 				end
 			)
 		end
@@ -572,10 +668,634 @@ local function dailyTab()
 	)
 end
 
+---------------------------------------------------------------- shared helpers for the new tabs
+-- rarity by price, like a battle-royale item shop
+local RARITY = {
+	{ 0, "COMMON", Color3.fromRGB(120, 128, 140), Color3.fromRGB(60, 64, 74) },
+	{ 200, "UNCOMMON", Color3.fromRGB(90, 200, 70), Color3.fromRGB(30, 90, 30) },
+	{ 350, "RARE", Color3.fromRGB(60, 150, 255), Color3.fromRGB(20, 50, 130) },
+	{ 550, "EPIC", Color3.fromRGB(190, 90, 255), Color3.fromRGB(70, 25, 120) },
+	{ 800, "LEGENDARY", Color3.fromRGB(255, 170, 40), Color3.fromRGB(140, 60, 10) },
+}
+local SEASON_R = { "SEASON", Color3.fromRGB(255, 50, 70), Color3.fromRGB(70, 5, 15) }
+local function rarity(it)
+	if it.season then
+		return SEASON_R[1], SEASON_R[2], SEASON_R[3]
+	end
+	local r = RARITY[1]
+	for _, x in RARITY do
+		if (it.was or it.p or 0) >= x[1] then
+			r = x
+		end
+	end
+	return r[2], r[3], r[4]
+end
+local function gradBg(parent, top, bot)
+	-- the gradient lives on its own frame so it never tints text (that made the old letters see-through)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.fromScale(1, 1)
+	f.BorderSizePixel = 0
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.ZIndex = parent.ZIndex
+	corner(f, 10)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(top, bot)
+	g.Parent = f
+	f.Parent = parent
+	return f
+end
+local function scroller(parent, props)
+	local sc = Instance.new("ScrollingFrame")
+	sc.BackgroundTransparency = 1
+	sc.Size = UDim2.fromScale(1, 1)
+	sc.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	sc.CanvasSize = UDim2.new()
+	sc.ScrollBarThickness = 8
+	sc.BorderSizePixel = 0
+	for k, v in props or {} do
+		sc[k] = v
+	end
+	sc.Parent = parent
+	return sc
+end
+local KIND_NAME = { hat = "HAT", top = "OUTFIT", shoe = "SHOES", paint = "COLOUR", trail = "TRAIL", fin = "FINISHER" }
+local function ownedBy(P, kind, name)
+	local i = Cos.find(kind, name)
+	return P and i and P.owned[kind] and (P.owned[kind][i] or P.owned[kind][tostring(i)]) or false
+end
+-- a small picture of any cosmetic: a colour swatch for colours, a 3D try-on for the rest
+local function itemArt(parent, kind, name)
+	local _, it = Cos.find(kind, name)
+	if not it then
+		return
+	end
+	local sw = Instance.new("Frame")
+	sw.AnchorPoint = Vector2.new(0.5, 0.5)
+	sw.Position = UDim2.fromScale(0.5, 0.42)
+	sw.Size = UDim2.fromScale(0.5, 0.5)
+	sw.BackgroundColor3 = Core.hex((it.c and it.c ~= "body" and it.c ~= "rainbow") and it.c or it.col or "#e0e0e8")
+	sw.ZIndex = parent.ZIndex + 1
+	corner(sw, 12)
+	local ar = Instance.new("UIAspectRatioConstraint")
+	ar.Parent = sw
+	local st = Instance.new("UIStroke")
+	st.Thickness = 3
+	st.Color = Color3.new(1, 1, 1)
+	st.Transparency = 0.3
+	st.Parent = sw
+	if it.anim or it.glow then
+		local g = Instance.new("UIGradient")
+		local c = sw.BackgroundColor3
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, c),
+			ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, typeof(it.glow) == "string" and Core.hex(it.glow) or c),
+		})
+		g.Rotation = 45
+		g.Parent = sw
+	end
+	if kind ~= "paint" then
+		local mark = ({ hat = "🎩", top = "👕", shoe = "👟", trail = "✨", fin = "💥" })[kind]
+		label(sw, mark, 30, nil, { Size = UDim2.fromScale(1, 1), TextScaled = true, TextStrokeTransparency = 1, ZIndex = sw.ZIndex + 1 })
+	end
+	sw.Parent = parent
+	return sw
+end
+
+---------------------------------------------------------------- ITEM SHOP (rotates daily)
+local function itemShopTab()
+	local P = Menu.profile
+	vpf.Parent = body
+	previewName.Parent = body
+	previewName.Text = "TRY IT ON"
+	pv.tryKind, pv.tryIdx = nil, nil
+	refreshPreview()
+	local sc = scroller(body, { Position = UDim2.new(0.31, 0, 0, 0), Size = UDim2.new(0.69, 0, 1, 0) })
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, 8)
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Parent = sc
+	if not P or not P.shop then
+		label(sc, "Loading the shop...", 18, nil, { Size = UDim2.new(1, 0, 0, 40) })
+		return
+	end
+	local ends = P.shopEnds or 0
+	local function section(order, text, sub)
+		local f = Instance.new("Frame")
+		f.BackgroundTransparency = 1
+		f.Size = UDim2.new(1, -10, 0, 30)
+		f.LayoutOrder = order
+		f.Parent = sc
+		label(f, text, 24, GOLD, { Size = UDim2.new(0.6, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Left })
+		if sub then
+			label(f, sub, 14, Color3.fromRGB(200, 200, 215), {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.fromScale(1, 0),
+				Size = UDim2.new(0.4, 0, 1, 0),
+				TextXAlignment = Enum.TextXAlignment.Right,
+			})
+		end
+	end
+	local function card(parent, it, big)
+		local idx = Cos.find(it.kind, it.n)
+		local _, def = Cos.find(it.kind, it.n)
+		local own = ownedBy(P, it.kind, it.n)
+		local rName, top, bot = rarity(def or it)
+		local b = Instance.new("TextButton")
+		b.Text = ""
+		b.AutoButtonColor = false
+		b.BackgroundColor3 = bot
+		corner(b, 10)
+		gradBg(b, top, bot)
+		local st = Instance.new("UIStroke")
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		st.Thickness = 3
+		st.Color = top:Lerp(Color3.new(1, 1, 1), 0.3)
+		st.Parent = b
+		itemArt(b, it.kind, it.n)
+		-- name strip
+		local strip = Instance.new("Frame")
+		strip.AnchorPoint = Vector2.new(0, 1)
+		strip.Position = UDim2.fromScale(0, 1)
+		strip.Size = UDim2.new(1, 0, 0, big and 64 or 52)
+		strip.BackgroundColor3 = Color3.fromRGB(12, 12, 20)
+		strip.BackgroundTransparency = 0.15
+		strip.ZIndex = 3
+		corner(strip, 10)
+		strip.Parent = b
+		label(strip, string.upper(it.n), big and 20 or 15, nil, {
+			Position = UDim2.fromOffset(8, 2),
+			Size = UDim2.new(1, -16, 0, big and 26 or 20),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 4,
+		})
+		label(strip, rName .. " " .. KIND_NAME[it.kind], 11, top:Lerp(Color3.new(1, 1, 1), 0.4), {
+			Position = UDim2.fromOffset(8, big and 28 or 22),
+			Size = UDim2.new(0.6, 0, 0, 14),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 4,
+		})
+		local price = own and "OWNED" or ("🪙 " .. it.p)
+		label(strip, price, big and 18 or 15, own and Color3.fromRGB(150, 255, 150) or GOLD, {
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -8, 1, -4),
+			Size = UDim2.new(0.5, 0, 0, 22),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 4,
+		})
+		if it.was and not own then
+			local was = label(strip, tostring(it.was), 12, Color3.fromRGB(200, 200, 210), {
+				AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.new(1, -8, 1, big and -26 or -24),
+				Size = UDim2.new(0.5, 0, 0, 14),
+				TextXAlignment = Enum.TextXAlignment.Right,
+				ZIndex = 4,
+			})
+			local line = Instance.new("Frame")
+			line.AnchorPoint = Vector2.new(1, 0.5)
+			line.Position = UDim2.fromScale(1, 0.5)
+			line.Size = UDim2.fromOffset(34, 2)
+			line.BackgroundColor3 = Color3.fromRGB(255, 80, 80)
+			line.BorderSizePixel = 0
+			line.ZIndex = 5
+			line.Parent = was
+			local tag = label(b, "-25%", 16, Color3.new(1, 1, 1), {
+				Position = UDim2.fromOffset(8, 8),
+				Size = UDim2.fromOffset(56, 24),
+				BackgroundTransparency = 0,
+				BackgroundColor3 = Color3.fromRGB(230, 40, 60),
+				ZIndex = 4,
+			})
+			corner(tag, 6)
+		end
+		b.MouseEnter:Connect(function()
+			if idx and it.kind ~= "trail" then
+				pv.tryKind, pv.tryIdx = it.kind, idx
+				previewName.Text = it.n
+				refreshPreview()
+			end
+		end)
+		b.Activated:Connect(function()
+			if idx then
+				pv.tryKind, pv.tryIdx = it.kind, idx
+				previewName.Text = it.n
+				refreshPreview()
+			end
+			if own then
+				Menu.request("equip", it.kind, it.n)
+			else
+				Menu.request("shopBuy", it.kind, it.n)
+			end
+		end)
+		b.Parent = parent
+		return b
+	end
+	section(1, "FEATURED", string.format("NEW ITEMS IN %dh %02dm", ends // 3600, (ends % 3600) // 60))
+	local feat = Instance.new("Frame")
+	feat.BackgroundTransparency = 1
+	feat.Size = UDim2.new(1, -10, 0, 230)
+	feat.LayoutOrder = 2
+	feat.Parent = sc
+	local fl = Instance.new("UIGridLayout")
+	fl.CellSize = UDim2.new(0.5, -6, 1, 0)
+	fl.CellPadding = UDim2.fromOffset(10, 0)
+	fl.Parent = feat
+	for _, it in P.shop.featured do
+		card(feat, it, true)
+	end
+	section(3, "DAILY")
+	local daily = Instance.new("Frame")
+	daily.BackgroundTransparency = 1
+	daily.Size = UDim2.new(1, -10, 0, 360)
+	daily.LayoutOrder = 4
+	daily.Parent = sc
+	local dl = Instance.new("UIGridLayout")
+	dl.CellSize = UDim2.new(0.25, -8, 0, 172)
+	dl.CellPadding = UDim2.fromOffset(8, 10)
+	dl.Parent = daily
+	for _, it in P.shop.daily do
+		card(daily, it, false)
+	end
+	label(sc, "Everything in your LOCKER can be bought any time at full price. Season items come from the SEASON tab.", 13, Color3.fromRGB(180, 180, 200), {
+		Size = UDim2.new(1, -10, 0, 30),
+		LayoutOrder = 5,
+		TextWrapped = true,
+		Font = Enum.Font.GothamMedium,
+	})
+end
+
+---------------------------------------------------------------- SEASON PASS
+local function seasonTab()
+	local P = Menu.profile
+	local S = Cos.SEASON
+	if not P then
+		return
+	end
+	local prem = P.passes and P.passes.SEASON
+	local tier = P.tier or 0
+	-- header
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(1, 0, 0, 88)
+	head.BackgroundColor3 = Color3.fromRGB(40, 6, 14)
+	corner(head, 12)
+	gradBg(head, Color3.fromRGB(120, 14, 30), Color3.fromRGB(30, 4, 10))
+	head.Parent = body
+	label(head, S.name, 26, Color3.fromRGB(255, 220, 220), {
+		Position = UDim2.fromOffset(16, 6),
+		Size = UDim2.new(0.6, 0, 0, 32),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 2,
+	})
+	local into = (P.sxp or 0) - tier * S.xpPer
+	label(head, tier >= S.tiers and "MAX TIER!" or ("TIER " .. tier .. "  ·  " .. into .. " / " .. S.xpPer .. " XP to tier " .. (tier + 1)), 15, nil, {
+		Position = UDim2.fromOffset(16, 38),
+		Size = UDim2.new(0.6, 0, 0, 20),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 2,
+	})
+	local bar = Instance.new("Frame")
+	bar.Position = UDim2.fromOffset(16, 62)
+	bar.Size = UDim2.new(0.55, 0, 0, 12)
+	bar.BackgroundColor3 = Color3.fromRGB(20, 5, 8)
+	bar.ZIndex = 2
+	corner(bar, 6)
+	bar.Parent = head
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(tier >= S.tiers and 1 or math.clamp(into / S.xpPer, 0, 1), 1)
+	fill.BackgroundColor3 = Color3.fromRGB(255, 70, 90)
+	fill.ZIndex = 3
+	corner(fill, 6)
+	fill.Parent = bar
+	local buy =
+		button(head, prem and "PREMIUM ✓" or ("GET SEASON PASS · " .. Products.SEASON.robux .. " R$"), prem and Color3.fromRGB(60, 120, 60) or GOLD, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -16, 0.5, 0),
+			Size = UDim2.fromOffset(290, 50),
+			TextSize = 19,
+			ZIndex = 2,
+		})
+	if not prem then
+		buy.TextColor3 = Color3.fromRGB(40, 20, 0)
+		buy.Activated:Connect(function()
+			Menu.request("buyRobux", "SEASON")
+		end)
+	end
+	label(
+		body,
+		"Earn season XP by playing (kills, rounds, wins and challenges). Premium gets a reward on every tier; free gets one every 4th tier.",
+		13,
+		Color3.fromRGB(200, 190, 200),
+		{
+			Position = UDim2.fromOffset(0, 92),
+			Size = UDim2.new(1, 0, 0, 20),
+			Font = Enum.Font.GothamMedium,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}
+	)
+	-- the track
+	local sc = Instance.new("ScrollingFrame")
+	sc.BackgroundTransparency = 1
+	sc.Position = UDim2.fromOffset(0, 118)
+	sc.Size = UDim2.new(1, 0, 1, -118)
+	sc.ScrollingDirection = Enum.ScrollingDirection.X
+	sc.AutomaticCanvasSize = Enum.AutomaticSize.X
+	sc.CanvasSize = UDim2.new()
+	sc.ScrollBarThickness = 10
+	sc.BorderSizePixel = 0
+	sc.Parent = body
+	local hl = Instance.new("UIListLayout")
+	hl.FillDirection = Enum.FillDirection.Horizontal
+	hl.Padding = UDim.new(0, 8)
+	hl.SortOrder = Enum.SortOrder.LayoutOrder
+	hl.Parent = sc
+	local claimed = P.sclaim or { f = {}, p = {} }
+	local function box(parent, rw, track, t, y, h)
+		local got = table.find(claimed[track] or {}, t) ~= nil
+		local ready = tier >= t and not got and (track == "f" or prem)
+		local f = Instance.new("TextButton")
+		f.Text = ""
+		f.AutoButtonColor = ready
+		f.Position = UDim2.fromOffset(0, y)
+		f.Size = UDim2.new(1, 0, 0, h)
+		f.BackgroundColor3 = Color3.fromRGB(30, 30, 46)
+		corner(f, 10)
+		local top, bot
+		if rw and rw.kind then
+			local _, def = Cos.find(rw.kind, rw.n)
+			_, top, bot = rarity(def or {})
+		else
+			top, bot = Color3.fromRGB(220, 170, 40), Color3.fromRGB(90, 60, 10)
+		end
+		if rw then
+			gradBg(f, top, bot)
+			if rw.kind then
+				itemArt(f, rw.kind, rw.n)
+			else
+				label(f, "🪙", 30, nil, { Size = UDim2.new(1, 0, 0.7, 0), TextStrokeTransparency = 1, ZIndex = 3 })
+			end
+			label(f, rw.kind and rw.n or (rw.coins .. " COINS"), 12, nil, {
+				AnchorPoint = Vector2.new(0, 1),
+				Position = UDim2.new(0, 4, 1, -4),
+				Size = UDim2.new(1, -8, 0, 28),
+				TextWrapped = true,
+				ZIndex = 4,
+			})
+		else
+			f.BackgroundTransparency = 0.6
+		end
+		local st = Instance.new("UIStroke")
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		st.Thickness = ready and 3 or 1
+		st.Color = ready and Color3.fromRGB(120, 255, 140) or Color3.fromRGB(70, 70, 100)
+		st.Parent = f
+		if rw and got then
+			icon(f, ICON.check, 26, { Position = UDim2.new(1, -30, 0, 4), ZIndex = 5 })
+		elseif rw and (tier < t or (track == "p" and not prem)) then
+			icon(f, ICON.lock, 24, { Position = UDim2.new(1, -28, 0, 4), ZIndex = 5 })
+			local dim = Instance.new("Frame")
+			dim.Size = UDim2.fromScale(1, 1)
+			dim.BackgroundColor3 = Color3.new(0, 0, 0)
+			dim.BackgroundTransparency = 0.5
+			dim.ZIndex = 4
+			corner(dim, 10)
+			dim.Parent = f
+		end
+		if rw then
+			f.Activated:Connect(function()
+				if ready then
+					Menu.request("claimTier", track, t)
+				elseif track == "p" and not prem then
+					Menu.request("buyRobux", "SEASON")
+				elseif tier < t then
+					Hud.toast("Reach tier " .. t .. " first", Color3.fromRGB(255, 160, 120))
+				end
+				if rw.kind and rw.kind ~= "trail" and rw.kind ~= "fin" then
+					local i = Cos.find(rw.kind, rw.n)
+					pv.tryKind, pv.tryIdx = rw.kind, i
+				end
+			end)
+		end
+		f.Parent = parent
+	end
+	for t = 1, S.tiers do
+		local col = Instance.new("Frame")
+		col.BackgroundTransparency = 1
+		col.Size = UDim2.new(0, 112, 1, -14)
+		col.LayoutOrder = t
+		col.Parent = sc
+		label(col, "TIER " .. t, 14, tier >= t and Color3.fromRGB(255, 120, 140) or Color3.fromRGB(160, 160, 180), { Size = UDim2.new(1, 0, 0, 18) })
+		label(col, t == 1 and "PREMIUM" or "", 10, GOLD, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 12) })
+		box(col, S.prem[t], "p", t, 32, 140)
+		label(col, t == 1 and "FREE" or "", 10, Color3.fromRGB(180, 220, 255), { Position = UDim2.fromOffset(0, 176), Size = UDim2.new(1, 0, 0, 12) })
+		box(col, S.free[t], "f", t, 190, 140)
+	end
+	task.defer(function()
+		sc.CanvasPosition = Vector2.new(math.max(0, (tier - 2) * 120), 0)
+	end)
+end
+
+---------------------------------------------------------------- LEADERBOARD (most wins, all servers)
+local boardCache = {}
+local boardMode = "wins"
+local function boardTab()
+	local P = Menu.profile
+	local sw = Instance.new("Frame")
+	sw.BackgroundTransparency = 1
+	sw.Size = UDim2.new(0.62, 0, 0, 32)
+	sw.Parent = body
+	for i, m in { { "wins", "MOST WINS" }, { "rp", "RANKED" }, { "donors", "TOP DONORS" } } do
+		local on = boardMode == m[1]
+		local b = button(
+			sw,
+			m[2],
+			on and GOLD or Color3.fromRGB(34, 34, 54),
+			{ Position = UDim2.fromOffset((i - 1) * 150, 0), Size = UDim2.fromOffset(142, 30), TextSize = 15 }
+		)
+		if on then
+			b.TextColor3 = Color3.fromRGB(30, 20, 10)
+		end
+		b.Activated:Connect(function()
+			boardMode = m[1]
+			render()
+		end)
+	end
+	local sc = scroller(body, { Position = UDim2.fromOffset(0, 38), Size = UDim2.new(0.62, 0, 1, -38) })
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, 6)
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Parent = sc
+	local mode = boardMode
+	label(
+		sc,
+		({ rp = "🏆 TOP 10 · HIGHEST RANK", donors = "♥ TOP 10 · MOST DONATED" })[mode] or "🏆 TOP 10 · MOST WINS",
+		24,
+		GOLD,
+		{ Size = UDim2.new(1, -10, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 0 }
+	)
+	local function rows(list)
+		for _, c in sc:GetChildren() do
+			if c:IsA("Frame") then
+				c:Destroy()
+			end
+		end
+		if #list == 0 then
+			local f = Instance.new("Frame")
+			f.BackgroundTransparency = 1
+			f.Size = UDim2.new(1, -10, 0, 60)
+			f.LayoutOrder = 1
+			f.Parent = sc
+			label(
+				f,
+				mode == "donors" and "No donations yet. Be the first! ♥" or "Nobody on this board yet. Be the first!",
+				17,
+				nil,
+				{ Size = UDim2.fromScale(1, 1) }
+			)
+		end
+		local medal = { Color3.fromRGB(255, 205, 60), Color3.fromRGB(200, 205, 215), Color3.fromRGB(215, 140, 80) }
+		for i, e in list do
+			local f = Instance.new("Frame")
+			f.Size = UDim2.new(1, -10, 0, 40)
+			f.LayoutOrder = i
+			f.BackgroundColor3 = i <= 3 and medal[i]:Lerp(Color3.fromRGB(30, 30, 48), 0.65) or Color3.fromRGB(30, 30, 48)
+			corner(f, 8)
+			label(f, "#" .. i, 20, medal[i] or Color3.fromRGB(200, 200, 220), { Size = UDim2.fromOffset(60, 40) })
+			label(f, e.name, 18, nil, { Position = UDim2.fromOffset(64, 0), Size = UDim2.new(1, -230, 1, 0), TextXAlignment = Enum.TextXAlignment.Left })
+			local rk = mode == "rp" and Ranks.of(e.rp or 0) or nil
+			local txt = rk and (rk.name .. " · " .. rk.rp .. " RP") or (mode == "donors" and ("R$ " .. e.wins) or (e.wins .. " WINS"))
+			label(f, txt, 17, rk and Core.hex(rk.color) or (mode == "donors" and Color3.fromRGB(255, 150, 190) or GOLD), {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -12, 0, 0),
+				Size = UDim2.fromOffset(200, 40),
+				TextXAlignment = Enum.TextXAlignment.Right,
+			})
+			f.Parent = sc
+		end
+	end
+	if boardCache[mode] then
+		rows(boardCache[mode])
+	else
+		local f = Instance.new("Frame")
+		f.BackgroundTransparency = 1
+		f.Size = UDim2.new(1, -10, 0, 40)
+		f.LayoutOrder = 1
+		f.Parent = sc
+		label(f, "Loading...", 17, nil, { Size = UDim2.fromScale(1, 1) })
+	end
+	task.spawn(function()
+		local ok, list = Menu.ask("top", mode)
+		if ok and type(list) == "table" then
+			boardCache[mode] = list
+			if sc.Parent and current == "board" and boardMode == mode then
+				rows(list)
+			end
+		end
+	end)
+	-- your stats + donate
+	local side = Instance.new("Frame")
+	side.Position = UDim2.new(0.64, 0, 0, 0)
+	side.Size = UDim2.new(0.36, 0, 1, 0)
+	side.BackgroundColor3 = Color3.fromRGB(26, 26, 42)
+	corner(side, 12)
+	side.Parent = body
+	local s = P and P.stats or {}
+	label(side, "YOUR STATS", 22, nil, { Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 28), TextXAlignment = Enum.TextXAlignment.Left })
+	label(
+		side,
+		string.format(
+			"Level %d\nWins %d\nKills %d\nDeaths %d\nRounds %d\nBest streak %d",
+			P and P.level or 1,
+			s.wins or 0,
+			s.kills or 0,
+			s.deaths or 0,
+			s.rounds or 0,
+			s.best or 0
+		),
+		17,
+		Color3.fromRGB(210, 210, 225),
+		{
+			Position = UDim2.fromOffset(14, 44),
+			Size = UDim2.new(1, -28, 0, 150),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			LineHeight = 1.05,
+		}
+	)
+	local rk = Ranks.of(P and P.rp or 0)
+	local rc = Instance.new("Frame")
+	rc.Position = UDim2.fromOffset(14, 200)
+	rc.Size = UDim2.new(1, -28, 0, 92)
+	rc.BackgroundColor3 = Color3.fromRGB(16, 16, 28)
+	corner(rc, 10)
+	local rst = Instance.new("UIStroke")
+	rst.Color = Core.hex(rk.color)
+	rst.Thickness = 2
+	rst.Parent = rc
+	rc.Parent = side
+	label(
+		rc,
+		"RANK",
+		12,
+		Color3.fromRGB(180, 180, 200),
+		{ Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 14), TextXAlignment = Enum.TextXAlignment.Left }
+	)
+	label(
+		rc,
+		rk.name,
+		24,
+		Core.hex(rk.color),
+		{ Position = UDim2.fromOffset(10, 18), Size = UDim2.new(1, -20, 0, 28), TextXAlignment = Enum.TextXAlignment.Left }
+	)
+	label(
+		rc,
+		rk.need > 0 and (rk.into .. " / " .. rk.need .. " RP to next") or (rk.rp .. " RP"),
+		13,
+		nil,
+		{ Position = UDim2.fromOffset(10, 48), Size = UDim2.new(1, -20, 0, 16), TextXAlignment = Enum.TextXAlignment.Left }
+	)
+	local rb = Instance.new("Frame")
+	rb.Position = UDim2.fromOffset(10, 70)
+	rb.Size = UDim2.new(1, -20, 0, 10)
+	rb.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+	corner(rb, 5)
+	rb.Parent = rc
+	local rf = Instance.new("Frame")
+	rf.Size = UDim2.fromScale(rk.need > 0 and math.clamp(rk.into / rk.need, 0, 1) or 1, 1)
+	rf.BackgroundColor3 = Core.hex(rk.color)
+	corner(rf, 5)
+	rf.Parent = rb
+	label(
+		side,
+		"♥ DONATE (ROBUX)",
+		18,
+		Color3.fromRGB(255, 150, 190),
+		{ Position = UDim2.new(0, 14, 1, -122), Size = UDim2.new(1, -28, 0, 24), TextXAlignment = Enum.TextXAlignment.Left }
+	)
+	local grid = Instance.new("Frame")
+	grid.BackgroundTransparency = 1
+	grid.Position = UDim2.new(0, 14, 1, -94)
+	grid.Size = UDim2.new(1, -28, 0, 84)
+	grid.Parent = side
+	local gl = Instance.new("UIGridLayout")
+	gl.CellSize = UDim2.new(1 / 3, -6, 0, 38)
+	gl.CellPadding = UDim2.fromOffset(6, 6)
+	gl.SortOrder = Enum.SortOrder.LayoutOrder
+	gl.Parent = grid
+	for i, pr in Products.DONATE do
+		local b = button(grid, "R$ " .. pr.robux, Color3.fromRGB(230, 70, 130), { LayoutOrder = i, TextSize = 17 })
+		b.Activated:Connect(function()
+			Menu.request("buyRobux", "DONATE", i)
+		end)
+	end
+end
+
 ---------------------------------------------------------------- settings and controls
 local function settingsTab()
 	local P = Menu.profile
-	local st = P and P.settings or { gore = 1, shake = 1, sound = 1, music = 1 }
+	local st = P and P.settings or { gore = 1, shake = 1, sound = 1, music = 1, impact = 2, perf = 0 }
+	local body = scroller(body)
 	local l = Instance.new("UIListLayout")
 	l.Padding = UDim.new(0, 10)
 	l.SortOrder = Enum.SortOrder.LayoutOrder
@@ -599,12 +1319,28 @@ local function settingsTab()
 				st[key] = opt[2]
 				Menu.onSetting(key, opt[2])
 				Menu.request("setting", key, opt[2])
+				render()
 			end)
 		end
 	end
 	choice(1, "Blood", "gore", { { "Off", 0 }, { "Low", 1 }, { "Medium", 2 }, { "High", 3 } })
 	choice(2, "Screen shake", "shake", { { "Off", 0 }, { "Some", 0.5 }, { "Full", 1 } })
 	choice(3, "Sound", "sound", { { "Off", 0 }, { "Quiet", 0.5 }, { "On", 1 } })
+	choice(4, "Impact frames", "impact", { { "Full", 2 }, { "Soft", 1 }, { "Off", 0 } })
+	choice(5, "Performance", "perf", { { "Off", 0 }, { "On", 1 } })
+	label(
+		body,
+		"Impact frames flash the screen on big hits. Turn them OFF if flashing lights bother you. Performance mode turns off shadows, glow and extra effects for low-end devices.",
+		13,
+		Color3.fromRGB(255, 200, 150),
+		{
+			Size = UDim2.new(1, 0, 0, 36),
+			LayoutOrder = 6,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = Enum.Font.GothamMedium,
+		}
+	)
 	local help = [[CONTROLS
 Move: A / D   ·   Jump: W or Space (jump again in the air; grab ledges and wall-jump)
 Punch / shoot: F, C or Left Mouse   ·   Block / parry: G, Shift or Right Mouse
@@ -615,7 +1351,7 @@ Last one standing wins the round. Knock people off the map, into lava, saws and 
 Blood is always the colour of the fighter it came from.]]
 	label(body, help, 14, Color3.fromRGB(210, 210, 225), {
 		Size = UDim2.new(1, 0, 0, 200),
-		LayoutOrder = 4,
+		LayoutOrder = 10,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -627,18 +1363,27 @@ end
 render = function()
 	clearBody()
 	for k, b in tabBtns do
-		b.BackgroundColor3 = k == current and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62)
+		b.BackgroundColor3 = k == majorOf(current) and Color3.fromRGB(60, 140, 255) or Color3.fromRGB(40, 40, 62)
 	end
 	local P = Menu.profile
 	coinsL.Text = P and ("🪙 " .. P.coins) or ""
 	if Cos.LIST[current] then
-		title.Text = "SHOP · " .. Cos.TITLES[current]
+		title.Text = "LOCKER · " .. Cos.TITLES[current]
 		shopGrid(current)
+	elseif current == "shop" then
+		title.Text = "ITEM SHOP"
+		itemShopTab()
+	elseif current == "season" then
+		title.Text = "SEASON PASS"
+		seasonTab()
+	elseif current == "board" then
+		title.Text = "LEADERBOARD"
+		boardTab()
 	elseif current == "robux" then
 		title.Text = "ROBUX STORE"
 		robuxTab()
 	elseif current == "daily" then
-		title.Text = "DAILY REWARDS"
+		title.Text = "CHALLENGES"
 		dailyTab()
 	else
 		title.Text = "SETTINGS"
@@ -647,10 +1392,16 @@ render = function()
 end
 
 function Menu.show(tab)
-	if tab and tab ~= "shop" then
+	if tab == "donate" then
+		boardMode = "donors"
+		tab = "board"
+	end
+	if tab == "locker" then
+		if not Cos.LIST[current] then
+			current = "hat"
+		end
+	elseif tab then
 		current = tab
-	elseif tab == "shop" and not Cos.LIST[current] then
-		current = "hat"
 	end
 	Menu.open = true
 	root.Visible = true
@@ -663,7 +1414,7 @@ function Menu.hide()
 end
 
 function Menu.toggle(tab)
-	if Menu.open and (not tab or tab == current or (tab == "shop" and Cos.LIST[current])) then
+	if Menu.open and (not tab or tab == current or (tab == "locker" and Cos.LIST[current])) then
 		Menu.hide()
 	else
 		Menu.show(tab)
@@ -695,7 +1446,7 @@ UIS.InputBegan:Connect(function(io, gp)
 		return
 	end
 	if io.KeyCode == Enum.KeyCode.Tab or io.KeyCode == Enum.KeyCode.M then
-		Menu.toggle("shop")
+		Menu.toggle("locker")
 	elseif io.KeyCode == Enum.KeyCode.Escape and Menu.open then
 		Menu.hide()
 	end

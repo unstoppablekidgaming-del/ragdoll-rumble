@@ -423,12 +423,31 @@ local function makePlat(theme, s)
 		P.lip.Color = Gfx.col("#3ad0ff")
 	end
 	if s.spiky then
+		-- big steel spikes all down both sides and one under the bottom, so the spire reads as deadly
+		-- (a cube turned 45 degrees and half sunk into the pillar shows as a clean triangle)
 		P.spikes = {}
-		local n = math.max(2, math.floor(s.w / 14))
-		for i = 1, n do
-			local wdg = Gfx.part("W", "#c8ccd4", stage, Enum.Material.Metal)
-			wdg.Size = Vector3.new(1, 14 * S, 6 * S)
-			table.insert(P.spikes, { p = wdg, k = (i - 0.5) / n })
+		local a = 26 * S
+		local function spike(lx, ly, dx, dy)
+			local q = Gfx.part("B", "#d4d8e0", stage, Enum.Material.Metal)
+			q.Size = Vector3.new(a, a, 4 * S)
+			table.insert(P.spikes, { p = q, lx = lx, ly = ly })
+			-- a blood-red point
+			local tip = Gfx.part("B", "#c41e2a", stage, Enum.Material.Neon)
+			tip.Size = Vector3.new(a * 0.3, a * 0.3, 4.4 * S)
+			table.insert(P.spikes, { p = tip, lx = lx + dx * 13, ly = ly + dy * 13, tip = true })
+		end
+		local hgt = math.min(s.h, 1200)
+		for y = 14, hgt - 10, 26 do
+			spike(0, y, -1, 0)
+			spike(s.w, y, 1, 0)
+		end
+		spike(s.w / 2, hgt, 0, 1)
+		-- red and black danger bands on the pillar itself
+		P.bands = {}
+		for y = 20, hgt - 20, 60 do
+			local b = Gfx.part("B", "#b3141f", stage, Enum.Material.SmoothPlastic)
+			b.Size = Vector3.new(s.w * S + 0.02, 18 * S, 0.1)
+			table.insert(P.bands, { p = b, ly = y })
 		end
 	end
 	if s.swing then
@@ -446,6 +465,9 @@ local function placePlat(s, P)
 		put(P.edge, HIDE)
 		if P.spikes then
 			for _, q in P.spikes do
+				put(q.p, HIDE)
+			end
+			for _, q in P.bands do
 				put(q.p, HIDE)
 			end
 		end
@@ -475,8 +497,12 @@ local function placePlat(s, P)
 		P.lip.Color = Gfx.col("#c08a50"):Lerp(Gfx.col("#3a2010"), 1 - (s.hpFrac or 1))
 	end
 	if P.spikes then
+		local front = P.depth / 2 + 0.1
 		for _, q in P.spikes do
-			put(q.p, base * CFrame.new((q.k - 0.5) * s.w * S, 7 * S, 0.5) * CFrame.Angles(0, math.pi / 2, 0))
+			put(q.p, base * CFrame.new((q.lx - s.w / 2) * S, -q.ly * S, front + (q.tip and 0.05 or 0)) * CFrame.Angles(0, 0, math.pi / 4))
+		end
+		for _, q in P.bands do
+			put(q.p, base * CFrame.new(0, -q.ly * S, P.depth / 2 + 0.02))
 		end
 	end
 	if P.rope and s.swing then

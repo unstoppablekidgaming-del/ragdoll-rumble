@@ -14,7 +14,7 @@ local STUDIO = RunService:IsStudio()
 local CODE_TTL = 12 * 3600
 local LIST_TTL = 40
 local LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-local MODES = { versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+local MODES = { versus = "VERSUS", ranked = "RANKED", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
 Rooms.MODES = MODES
 
 local codeMap, listMap, serverMap
@@ -117,6 +117,11 @@ local function becomeRoom(info, hostPl)
 	G.settings.bots = info.bots or (info.mode == "sandbox" and 3 or info.solo and 3 or 3)
 	G.settings.winTarget = info.mode == "sandbox" and 0 or (info.win or 5)
 	G.settings.minFighters = nil
+	if info.mode == "ranked" then
+		-- fixed rules for everyone: one bot fills in until a second player arrives
+		G.settings.bots, G.settings.winTarget, G.settings.hp, G.settings.cpu = 1, 5, 100, 2
+		G.settings.ts, G.settings.grav, G.settings.wOff, G.settings.mapOff = 1, 1, {}, {}
+	end
 end
 
 -- the first arrival in a reserved server says what room it is
@@ -235,6 +240,20 @@ function Rooms.joinCode(pl, code)
 	return true
 end
 
+-- RANKED: join a public ranked room with space, or open a new one
+function Rooms.ranked(pl)
+	if Rooms.room and Rooms.G.settings.mode == "ranked" then
+		Rooms.play(pl)
+		return true
+	end
+	for _, r in Rooms.list() do
+		if r.mode == "RANKED" and (r.n or 0) < 8 and not r.here then
+			return Rooms.joinCode(pl, r.code)
+		end
+	end
+	return Rooms.create(pl, "ranked", true, false)
+end
+
 function Rooms.list()
 	local out = {}
 	if Rooms.room and Rooms.room.pub then
@@ -311,6 +330,12 @@ function Rooms.host(pl, key, val)
 		return false, "Only the host (" .. Rooms.room.hostName .. ") can change that"
 	end
 	local S = G.settings
+	if S.mode == "ranked" and key ~= "pub" then
+		return false, "Ranked rules can't be changed"
+	end
+	if key == "mode" and val == "ranked" then
+		return false, "Ranked rooms come from the RANKED button"
+	end
 	if key == "mode" and MODES[val] then
 		applyMode(val)
 		if val == "sandbox" then

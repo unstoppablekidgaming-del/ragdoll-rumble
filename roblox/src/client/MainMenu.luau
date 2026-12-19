@@ -20,7 +20,7 @@ MM.openTab = function(_tab) end -- set by Main: opens the shop / locker window
 MM.sfx = function(_name) end
 
 local LP = Players.LocalPlayer
-local FONT = Enum.Font.GothamBlack
+local FONT = Enum.Font.FredokaOne -- the UI pack's font: chunky and solid
 local FONT2 = Enum.Font.GothamBold
 local WHITE = Color3.new(1, 1, 1)
 local GOLD = Color3.fromRGB(255, 210, 58)
@@ -105,11 +105,14 @@ local function button(parent, text, style, size, props, onClick)
 	b.Font = FONT
 	b.TextSize = 18
 	b.TextColor3 = WHITE
-	b.BackgroundColor3 = WHITE
+	-- the colour lives on the background and the gradient is only white-to-grey shading: a UIGradient
+	-- also tints the text, and a coloured one made the letters the same colour as the button
+	b.BackgroundColor3 = st[1]:Lerp(st[2], 0.35)
 	b.Size = size or UDim2.fromOffset(260, 46)
-	b.TextStrokeTransparency = 0.6
+	b.TextStrokeTransparency = 0.25
+	b.TextStrokeColor3 = Color3.fromRGB(10, 8, 20)
 	corner(b, 6)
-	local g = grad(b, st[1], st[2], 90)
+	local g = grad(b, WHITE, Color3.fromRGB(175, 175, 185), 90)
 	local s = stroke(b, st[3], 2, 0.2)
 	local sc = Instance.new("UIScale")
 	sc.Parent = b
@@ -118,15 +121,17 @@ local function button(parent, text, style, size, props, onClick)
 	end
 	b.MouseEnter:Connect(function()
 		TweenService:Create(sc, TweenInfo.new(0.1), { Scale = 1.05 }):Play()
-		g.Color = ColorSequence.new(STYLES.gold[1], STYLES.gold[2])
+		b.BackgroundColor3 = STYLES.gold[1]:Lerp(STYLES.gold[2], 0.35)
 		b.TextColor3 = Color3.fromRGB(20, 8, 0)
+		b.TextStrokeTransparency = 1
 		s.Color = WHITE
 	end)
 	b.MouseLeave:Connect(function()
 		TweenService:Create(sc, TweenInfo.new(0.1), { Scale = 1 }):Play()
 		local cur = STYLES[b:GetAttribute("style") or style or "plain"]
-		g.Color = ColorSequence.new(cur[1], cur[2])
+		b.BackgroundColor3 = cur[1]:Lerp(cur[2], 0.35)
 		b.TextColor3 = WHITE
+		b.TextStrokeTransparency = 0.25
 		s.Color = cur[3]
 	end)
 	b:SetAttribute("style", style or "plain")
@@ -142,11 +147,8 @@ end
 local function restyle(b, style)
 	b:SetAttribute("style", style)
 	local st = STYLES[style]
-	local g = b:FindFirstChildOfClass("UIGradient")
 	local s = b:FindFirstChildOfClass("UIStroke")
-	if g then
-		g.Color = ColorSequence.new(st[1], st[2])
-	end
+	b.BackgroundColor3 = st[1]:Lerp(st[2], 0.35)
 	if s then
 		s.Color = st[3]
 	end
@@ -175,7 +177,7 @@ local function isHost()
 	return MM.room.room and MM.room.host == LP.UserId
 end
 
-local MODE_NAMES = { versus = "VERSUS", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
+local MODE_NAMES = { versus = "VERSUS", ranked = "RANKED", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
 
 ---------------------------------------------------------------- MAIN SCREEN
 local main = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 6, 14), BackgroundTransparency = 0.25, ZIndex = 1 })
@@ -192,7 +194,19 @@ list(col, 9)
 
 local logo = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 190), LayoutOrder = 1 })
 local function logoWord(text, y, size, c1, c2, c3, sc)
-	local t = label(logo, text, size, WHITE, { Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, size), Rotation = -3 })
+	-- three solid layers (drop shadow, thick outline, gradient fill) so the letters are never see-through
+	local holder = frame(logo, { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, size), Rotation = -3 })
+	local shadow = label(holder, text, size, Color3.new(0, 0, 0), { Position = UDim2.fromOffset(5, 6), Size = UDim2.fromScale(1, 1), TextTransparency = 0.35 })
+	shadow.ZIndex = 2
+	local back = label(holder, text, size, sc, { Size = UDim2.fromScale(1, 1) })
+	back.ZIndex = 3
+	local s = Instance.new("UIStroke")
+	s.Color = sc
+	s.Thickness = 6
+	s.LineJoinMode = Enum.LineJoinMode.Round
+	s.Parent = back
+	local t = label(holder, text, size, WHITE, { Size = UDim2.fromScale(1, 1) })
+	t.ZIndex = 4
 	local g = Instance.new("UIGradient")
 	g.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, WHITE),
@@ -202,11 +216,7 @@ local function logoWord(text, y, size, c1, c2, c3, sc)
 	})
 	g.Rotation = 90
 	g.Parent = t
-	local s = Instance.new("UIStroke")
-	s.Color = sc
-	s.Thickness = 5
-	s.Parent = t
-	return t
+	return holder
 end
 local l1 = logoWord("RAGDOLL", 6, 84, Color3.fromRGB(255, 226, 122), Color3.fromRGB(255, 138, 46), Color3.fromRGB(255, 61, 61), Color3.fromRGB(26, 5, 5))
 local l2 = logoWord("RUMBLE", 84, 100, Color3.fromRGB(122, 243, 255), Color3.fromRGB(46, 139, 255), Color3.fromRGB(107, 61, 255), Color3.fromRGB(5, 5, 26))
@@ -238,7 +248,7 @@ local roomInfoL = label(
 local hostBtn = button(roomBadge, "HOST SETTINGS", "blue", UDim2.fromOffset(150, 34), { Position = UDim2.new(1, -312, 0, 12), TextSize = 14 })
 local leaveRoomBtn = button(roomBadge, "LEAVE ROOM", "red", UDim2.fromOffset(140, 34), { Position = UDim2.new(1, -152, 0, 12), TextSize = 14 })
 
-local btns = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 420), LayoutOrder = 5 })
+local btns = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 470), LayoutOrder = 5 })
 list(btns, 10)
 local function row(order, h)
 	local r = frame(btns, { BackgroundTransparency = 1, Size = UDim2.fromOffset(520, h or 46), LayoutOrder = order })
@@ -247,7 +257,9 @@ local function row(order, h)
 end
 
 local soloBtn = button(btns, "SOLO VS BOTS", "primary", UDim2.fromOffset(520, 62), { TextSize = 28, LayoutOrder = 1 })
-local quickBtn = button(btns, "QUICK JOIN", "quick", UDim2.fromOffset(520, 50), { TextSize = 22, LayoutOrder = 2 })
+local rq = row(2, 50)
+local quickBtn = button(rq, "QUICK JOIN", "quick", UDim2.fromOffset(255, 50), { TextSize = 22 })
+local rankedBtn = button(rq, "RANKED", "gold", UDim2.fromOffset(255, 50), { TextSize = 22 })
 local r2 = row(3)
 local roomsBtn = button(r2, "ONLINE ROOMS", "plain", UDim2.fromOffset(255, 46))
 local privBtn = button(r2, "PRIVATE ROOM", "plain", UDim2.fromOffset(255, 46))
@@ -259,14 +271,19 @@ local cageBtn = button(r4, "CAGE FIGHT", "plain", UDim2.fromOffset(166, 44), { T
 local tagBtn = button(r4, "TAG", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
 local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
 local r5 = row(6, 40)
+local shopBtn = button(r5, "ITEM SHOP", "quick", UDim2.fromOffset(166, 38), { TextSize = 15 })
 local lockerBtn = button(r5, "LOCKER", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
-local shopBtn = button(r5, "SHOP", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
-local chalBtn = button(r5, "CHALLENGES", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
+local seasonBtn = button(r5, "SEASON PASS", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
 local r6 = row(7, 40)
-local wepBtn = button(r6, "WEAPONS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local stageBtn = button(r6, "STAGES", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local setBtn = button(r6, "SETTINGS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local ctrlBtn = button(r6, "CONTROLS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local chalBtn = button(r6, "CHALLENGES", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local boardBtn = button(r6, "LEADERBOARD", "plain", UDim2.fromOffset(122, 38), { TextSize = 13 })
+local robuxBtn = button(r6, "ROBUX", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local donateBtn = button(r6, "♥ DONATE", "red", UDim2.fromOffset(122, 38), { TextSize = 13 })
+local r7 = row(8, 40)
+local wepBtn = button(r7, "WEAPONS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local stageBtn = button(r7, "STAGES", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local setBtn = button(r7, "SETTINGS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local ctrlBtn = button(r7, "CONTROLS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
 local chalDot = frame(
 	chalBtn,
 	{ Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -8, 0, -4), BackgroundColor3 = Color3.fromRGB(255, 70, 70), Visible = false, ZIndex = 3 }
@@ -738,6 +755,9 @@ end)
 quickBtn.Activated:Connect(function()
 	ask("play")
 end)
+rankedBtn.Activated:Connect(function()
+	ask("ranked")
+end)
 roomsBtn.Activated:Connect(roomsPanel)
 privBtn.Activated:Connect(function()
 	ask("create", "versus", "priv")
@@ -756,10 +776,22 @@ bossBtn.Activated:Connect(function()
 	modeButton("boss")
 end)
 lockerBtn.Activated:Connect(function()
-	MM.openTab("hat")
+	MM.openTab("locker")
 end)
 shopBtn.Activated:Connect(function()
+	MM.openTab("shop")
+end)
+seasonBtn.Activated:Connect(function()
+	MM.openTab("season")
+end)
+boardBtn.Activated:Connect(function()
+	MM.openTab("board")
+end)
+robuxBtn.Activated:Connect(function()
 	MM.openTab("robux")
+end)
+donateBtn.Activated:Connect(function()
+	MM.openTab("donate")
 end)
 chalBtn.Activated:Connect(function()
 	MM.openTab("daily")

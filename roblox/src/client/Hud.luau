@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RS = game:GetService("ReplicatedStorage")
 local Core = require(RS.Shared.Sim.Core)
+local Ranks = require(RS.Shared.Data.Ranks)
 
 local Hud = {}
 local gui = Instance.new("ScreenGui")
@@ -128,7 +129,8 @@ function Hud.updateCards(roster, live, myIdx, wepName)
 		c.f.BackgroundTransparency = (p and p.alive) and 0.3 or 0.7
 		c.st.Color = r.idx == myIdx and Color3.new(1, 1, 1) or col
 		c.st.Transparency = r.idx == myIdx and 0 or 0.6
-		local sub = r.waiting and "next round" or (r.cpu and "bot" or ("Lv " .. (r.level or 0)))
+		local sub = r.waiting and "next round"
+			or (r.cpu and "bot" or ((r.rp or 0) > 0 and (Ranks.of(r.rp).name .. " · Lv " .. (r.level or 0)) or ("Lv " .. (r.level or 0))))
 		if r.idx == myIdx and wepName then
 			sub = wepName
 		end

@@ -337,8 +337,8 @@ function Game.pickMode()
 		if fixed == "tag" and n < 2 then
 			return "versus"
 		end
-		if fixed == "versus" then
-			return "versus"
+		if fixed == "versus" or fixed == "ranked" then
+			return "versus" -- ranked plays versus rules on versus maps
 		end
 		return fixed
 	end

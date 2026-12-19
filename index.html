@@ -3267,13 +3267,19 @@ function updateHeat(dt) {
 function drawDeadly(g, s) {
   if (!s.alive) return;
   if (s.spiky) {
-    const n = Math.floor(s.h / 26), sz = 15;
-    g.fillStyle = '#c8ccd4'; g.strokeStyle = '#1a1c22'; g.lineWidth = 2;
+    // big steel spikes down both sides, red danger bands, a spike under the bottom: never mistaken for a wall
+    const n = Math.floor(s.h / 26), sz = 20;
+    g.fillStyle = '#b3141f'; for (let y = s.y + 20; y < s.y + s.h - 20; y += 60) g.fillRect(s.x, y - 9, s.w, 18);
+    g.strokeStyle = '#1a1c22'; g.lineWidth = 2;
     for (let i = 0; i < n; i++) {
       const y = s.y + 13 + i * 26;
-      for (const side of [-1, 1]) { const bx = side < 0 ? s.x : s.x + s.w; g.beginPath(); g.moveTo(bx, y - 8); g.lineTo(bx + side * sz, y); g.lineTo(bx, y + 8); g.closePath(); g.fill(); g.stroke(); }
+      for (const side of [-1, 1]) {
+        const bx = side < 0 ? s.x : s.x + s.w;
+        g.fillStyle = '#d4d8e0'; g.beginPath(); g.moveTo(bx, y - 11); g.lineTo(bx + side * sz, y); g.lineTo(bx, y + 11); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = '#c41e2a'; g.beginPath(); g.moveTo(bx + side * sz * .62, y - 4); g.lineTo(bx + side * sz, y); g.lineTo(bx + side * sz * .62, y + 4); g.closePath(); g.fill();
+      }
     }
-    g.beginPath(); g.moveTo(s.x, s.y + s.h); g.lineTo(s.x + s.w / 2, s.y + s.h + 22); g.lineTo(s.x + s.w, s.y + s.h); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#d4d8e0'; g.beginPath(); g.moveTo(s.x, s.y + s.h); g.lineTo(s.x + s.w / 2, s.y + s.h + 26); g.lineTo(s.x + s.w, s.y + s.h); g.closePath(); g.fill(); g.stroke();
     return;
   }
   const k = s.heatK || 0; if (k <= .01) return;

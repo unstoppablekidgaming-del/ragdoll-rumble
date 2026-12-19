@@ -7,6 +7,7 @@ local RS = game:GetService("ReplicatedStorage")
 
 local Cos = require(RS.Shared.Data.Cosmetics)
 local Products = require(RS.Shared.Products)
+local Ranks = require(RS.Shared.Data.Ranks)
 
 local Profiles = {}
 local store = nil
@@ -16,6 +17,16 @@ end)
 local winsBoard = nil
 pcall(function()
 	winsBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Wins_v1")
+end)
+
+local rpBoard = nil
+pcall(function()
+	rpBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_RP_v1")
+end)
+
+local donorBoard = nil
+pcall(function()
+	donorBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Donated_v1")
 end)
 
 local data = {} -- [player] = profile
@@ -76,7 +87,14 @@ local function fresh()
 		claimedDay = 0,
 		ch = {},
 		receipts = {},
-		settings = { gore = 1, shake = 1, sound = 1, music = 1 },
+		settings = { gore = 1, shake = 1, sound = 1, music = 1, impact = 2, perf = 0 },
+		season = Cos.SEASON.id,
+		sxp = 0,
+		sclaim = { f = {}, p = {} },
+		donated = 0,
+		rp = 0,
+		rpBest = 0,
+		ranked = { played = 0, won = 0 },
 	}
 end
 
@@ -135,6 +153,9 @@ function Profiles.owns(pl, kind, name)
 	end
 	if it.vip then
 		return d.passes.VIP == true
+	end
+	if it.season then
+		return table.find(d.own[kind], name) ~= nil
 	end
 	for _, r in Cos.LEVEL_REWARDS do
 		if r.kind == kind and r.n == name then
@@ -204,9 +225,13 @@ function Profiles.load(pl)
 	if base.eq.paint == "" then
 		base.eq.paint = Cos.PAINTS[math.random(1, 8)].n
 	end
+	if base.season ~= Cos.SEASON.id then
+		base.season, base.sxp, base.sclaim = Cos.SEASON.id, 0, { f = {}, p = {} }
+	end
+	base.sclaim = base.sclaim or { f = {}, p = {} }
 	base.passes = {}
 	data[pl] = base
-	for _, key in { "VIP", "FINISHERS", "COLOURS" } do
+	for _, key in { "VIP", "FINISHERS", "COLOURS", "SEASON" } do
 		task.spawn(function()
 			if hasPass(pl, key) then
 				base.passes[key] = true
@@ -245,6 +270,11 @@ function Profiles.save(pl)
 			winsBoard:SetAsync("u" .. pl.UserId, d.stats.wins)
 		end)
 	end
+	if rpBoard and (d.rp or 0) > 0 then
+		pcall(function()
+			rpBoard:SetAsync("u" .. pl.UserId, math.floor(d.rp))
+		end)
+	end
 end
 
 function Profiles.release(pl)
@@ -267,6 +297,32 @@ function Profiles.addCoins(pl, n, why)
 	return n
 end
 
+-- rank points from ranked matches (never below 0)
+function Profiles.addRp(pl, n, why)
+	local d = data[pl]
+	if not d or n == 0 then
+		return
+	end
+	local before = Ranks.of(d.rp or 0)
+	d.rp = math.max(0, (d.rp or 0) + n)
+	d.rpBest = math.max(d.rpBest or 0, d.rp)
+	local after = Ranks.of(d.rp)
+	if Profiles.toast and why then
+		Profiles.toast(pl, (n > 0 and "+" or "") .. n .. " RP · " .. why)
+	end
+	if Profiles.toast and after.name ~= before.name then
+		if after.rp > before.rp then
+			Profiles.toast(pl, "RANK UP! " .. after.name)
+		else
+			Profiles.toast(pl, "Rank down: " .. after.name)
+		end
+	end
+end
+
+function Profiles.tier(sxp)
+	return math.min(Cos.SEASON.tiers, math.floor(sxp / Cos.SEASON.xpPer))
+end
+
 function Profiles.addXp(pl, n)
 	local d = data[pl]
 	if not d then
@@ -275,6 +331,15 @@ function Profiles.addXp(pl, n)
 	local before = Profiles.level(d.xp)
 	d.xp += n
 	local after = Profiles.level(d.xp)
+	if d.season ~= Cos.SEASON.id then
+		d.season, d.sxp, d.sclaim = Cos.SEASON.id, 0, { f = {}, p = {} }
+	end
+	local tb = Profiles.tier(d.sxp or 0)
+	d.sxp = (d.sxp or 0) + n
+	local ta = Profiles.tier(d.sxp)
+	if ta > tb and Profiles.toast then
+		Profiles.toast(pl, "SEASON TIER " .. ta .. " REACHED · CLAIM IT IN SEASON PASS")
+	end
 	if after > before then
 		Profiles.addCoins(pl, 50 + after * 10, "LEVEL " .. after)
 		for _, r in Cos.LEVEL_REWARDS do
@@ -319,6 +384,9 @@ function Profiles.request(pl, what, a, b)
 		end
 		if it.vip then
 			return false, "VIP only"
+		end
+		if it.season then
+			return false, "Season Pass reward"
 		end
 		for _, r in Cos.LEVEL_REWARDS do
 			if r.kind == a and r.n == b then
@@ -366,10 +434,87 @@ function Profiles.request(pl, what, a, b)
 			d.settings[a] = b
 		end
 		return true
+	elseif what == "shopBuy" then
+		-- the Item Shop: only today's items, at today's price
+		local shop = Cos.shopToday(today())
+		local found = nil
+		for _, list in { shop.featured, shop.daily } do
+			for _, it in list do
+				if it.kind == a and it.n == b then
+					found = it
+				end
+			end
+		end
+		if not found then
+			return false, "Not in today's shop"
+		end
+		if Profiles.owns(pl, a, b) then
+			return false, "Already yours"
+		end
+		if d.coins < found.p then
+			return false, "Not enough coins"
+		end
+		d.coins -= found.p
+		table.insert(d.own[a], b)
+		d.eq[a] = b
+		if Profiles.toast then
+			Profiles.toast(pl, "BOUGHT " .. string.upper(b) .. "!")
+		end
+		return true
+	elseif what == "claimTier" then
+		local track = a == "p" and "p" or "f"
+		local t = tonumber(b) or 0
+		local S = Cos.SEASON
+		local rw = (track == "p" and S.prem or S.free)[t]
+		if not rw then
+			return false, "No reward"
+		end
+		if Profiles.tier(d.sxp or 0) < t then
+			return false, "Reach tier " .. t .. " first"
+		end
+		if track == "p" and not d.passes.SEASON then
+			if Products.SEASON.id ~= 0 then
+				MarketplaceService:PromptGamePassPurchase(pl, Products.SEASON.id)
+			end
+			return false, "Needs the Season Pass"
+		end
+		d.sclaim[track] = d.sclaim[track] or {}
+		if table.find(d.sclaim[track], t) then
+			return false, "Already claimed"
+		end
+		table.insert(d.sclaim[track], t)
+		if rw.coins then
+			d.coins += rw.coins
+			if Profiles.toast then
+				Profiles.toast(pl, "+" .. rw.coins .. " COINS · TIER " .. t)
+			end
+		elseif not table.find(d.own[rw.kind], rw.n) then
+			table.insert(d.own[rw.kind], rw.n)
+			if Profiles.toast then
+				Profiles.toast(pl, "UNLOCKED " .. string.upper(rw.n) .. "!")
+			end
+		end
+		return true
+	elseif what == "top" then
+		if a == "rp" then
+			return true, Profiles.topRp()
+		elseif a == "donors" then
+			return true, Profiles.topDonors()
+		end
+		return true, Profiles.topWins()
 	elseif what == "buyRobux" then
 		local key = a
 		local P = Products[key]
-		if key == "COINS" then
+		if key == "DONATE" then
+			P = Products.DONATE[tonumber(b) or 1]
+			if P and P.id ~= 0 then
+				MarketplaceService:PromptProductPurchase(pl, P.id)
+				return true
+			end
+			return false, "Donations open soon"
+		elseif key == "SEASON" and P.id == 0 then
+			return false, "The Season Pass opens soon"
+		elseif key == "COINS" then
 			P = Products.COINS[tonumber(b) or 0]
 			if P and P.id ~= 0 then
 				MarketplaceService:PromptProductPurchase(pl, P.id)
@@ -389,7 +534,7 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(pl, passId, b
 	if not bought then
 		return
 	end
-	for _, key in { "VIP", "FINISHERS", "COLOURS" } do
+	for _, key in { "VIP", "FINISHERS", "COLOURS", "SEASON" } do
 		if Products[key].id == passId and data[pl] then
 			data[pl].passes[key] = true
 			if Profiles.toast then
@@ -421,6 +566,22 @@ MarketplaceService.ProcessReceipt = function(info)
 			end
 		end
 	end
+	for _, P in Products.DONATE do
+		if P.id ~= 0 and info.ProductId == P.id then
+			d.donated = (d.donated or 0) + P.robux
+			granted = true
+			if Profiles.toast then
+				Profiles.toast(pl, "THANK YOU FOR DONATING " .. P.robux .. " ROBUX! ♥")
+			end
+			if donorBoard then
+				task.spawn(function()
+					pcall(function()
+						donorBoard:SetAsync("u" .. pl.UserId, d.donated)
+					end)
+				end)
+			end
+		end
+	end
 	if not granted then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -441,16 +602,20 @@ MarketplaceService.ProcessReceipt = function(info)
 	return ok and Enum.ProductPurchaseDecision.PurchaseGranted or Enum.ProductPurchaseDecision.NotProcessedYet
 end
 
--- top 10 wins across all servers, refreshed now and then
-function Profiles.topWins()
-	if not winsBoard then
+local tops = {}
+local function topOf(board, key)
+	if not board then
 		return {}
 	end
+	local c = tops[key]
+	if c and os.clock() - c.t < 60 then
+		return c.list
+	end
 	local ok, pages = pcall(function()
-		return winsBoard:GetSortedAsync(false, 10)
+		return board:GetSortedAsync(false, 10)
 	end)
 	if not ok then
-		return {}
+		return c and c.list or {}
 	end
 	local out = {}
 	for _, e in pages:GetCurrentPage() do
@@ -459,9 +624,20 @@ function Profiles.topWins()
 		pcall(function()
 			name = Players:GetNameFromUserIdAsync(id)
 		end)
-		table.insert(out, { name = name, wins = e.value })
+		table.insert(out, { name = name, wins = e.value, rp = e.value })
 	end
+	tops[key] = { t = os.clock(), list = out }
 	return out
+end
+-- top 10 across all servers, refreshed at most once a minute
+function Profiles.topWins()
+	return topOf(winsBoard, "wins")
+end
+function Profiles.topRp()
+	return topOf(rpBoard, "rp")
+end
+function Profiles.topDonors()
+	return topOf(donorBoard, "donors")
 end
 
 return Profiles

@@ -1104,6 +1104,15 @@ Menu.request = function(what, a, b)
 		end
 	end)
 end
+Menu.ask = function(what, a, b)
+	local ok, res, extra = pcall(function()
+		return ReqR:InvokeServer(what, a, b)
+	end)
+	if ok then
+		return res, extra
+	end
+	return false
+end
 Menu.onSetting = function(key, val)
 	local st = Menu.profile and Menu.profile.settings or {}
 	st[key] = val
@@ -1209,7 +1218,8 @@ local trailT = {}
 local function doTrail(idx, s, t, dt)
 	local r = rosterBy[idx]
 	local tr = r and Cos.TRAILS[r.trail or 1]
-	if not tr or not TRAIL[tr.n] then
+	local fn = tr and (TRAIL[tr.n] or TRAIL[tr.fx or ""])
+	if not fn then
 		return
 	end
 	local sp = math.abs(s.vx) + math.abs(s.vy)
@@ -1222,7 +1232,7 @@ local function doTrail(idx, s, t, dt)
 	end
 	trailT[idx] = 0
 	local c = tr.c == "body" and s.color or (tr.c == "rainbow" and Color3.new(1, 1, 1) or Core.hex(tr.c))
-	TRAIL[tr.n](s.x, s.y, c, s, t)
+	fn(s.x, s.y, c, s, t)
 end
 
 ---------------------------------------------------------------- per-frame

@@ -11,7 +11,22 @@ return {
 	},
 	FINISHERS = { id = 2132450814, robux = 249, name = "All Finishers", desc = "Unlocks every finisher, including future ones." },
 	COLOURS = { id = 2128831007, robux = 149, name = "All Colours", desc = "Unlocks every colour you can buy with coins." },
+	SEASON = {
+		id = 0, -- TODO: create a 99 Robux game pass named "Season Pass" and paste its ID here
+		robux = 99,
+		name = "Season Pass",
+		desc = "Unlocks the premium track: a reward on all 40 tiers (the free track gets 10). Season-only colours, hoods, cloaks, boots and trails.",
+	},
 	-- Developer products (can be bought again)
+	-- Donations: create one developer product per amount (named e.g. "Donate 10") and paste each ID here.
+	DONATE = {
+		{ id = 0, robux = 1 },
+		{ id = 0, robux = 10 },
+		{ id = 0, robux = 50 },
+		{ id = 0, robux = 100 },
+		{ id = 0, robux = 500 },
+		{ id = 0, robux = 1000 },
+	},
 	COINS = {
 		{ id = 3747743719, robux = 25, coins = 500, name = "Pouch of Coins" },
 		{ id = 3747743912, robux = 75, coins = 1800, name = "Bag of Coins" },

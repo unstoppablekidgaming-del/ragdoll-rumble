@@ -85,6 +85,7 @@ local function sendRoster()
 			fin = p.look.fin,
 			vip = p.vip or false,
 			level = p.level or 0,
+			rp = p.owner and Profiles.data[p.owner] and Profiles.data[p.owner].rp or nil,
 			score = p.score,
 			waiting = p.waiting,
 		})
@@ -121,6 +122,14 @@ local function profileView(pl)
 		ch = d.ch,
 		passes = d.passes,
 		settings = d.settings,
+		sxp = d.sxp or 0,
+		tier = Profiles.tier(d.sxp or 0),
+		sclaim = d.sclaim,
+		shop = Cos.shopToday(math.floor(os.time() / 86400)),
+		shopEnds = 86400 - os.time() % 86400,
+		rp = d.rp or 0,
+		rpBest = d.rpBest or 0,
+		ranked = d.ranked,
 	}
 end
 
@@ -175,7 +184,7 @@ local function addBot()
 		top = math.random(1, 40),
 		shoe = math.random(1, 21),
 		trail = 1,
-		fin = math.random() < 0.3 and math.random(2, 13) or 1,
+		fin = math.random() < 0.3 and math.random(2, #Cos.FINISHERS) or 1,
 	}
 	return p
 end
@@ -185,6 +194,8 @@ local function balanceBots()
 	local want
 	if #Players:GetPlayers() == 0 then
 		want = 0
+	elseif G.settings.mode == "ranked" then
+		want = h >= 2 and 0 or 1
 	elseif G.settings.bots then
 		want = math.min(G.settings.bots, 8 - h)
 	else
@@ -222,6 +233,24 @@ end
 
 ---------------------------------------------------------------- rewards
 local winStreak = {}
+local Ranks = require(RS.Shared.Data.Ranks)
+local function isRanked()
+	return G.settings.mode == "ranked" and G.mode == "versus"
+end
+-- real players in the fight: against only bots, ranked gains are halved
+local function rankedScale(pl, n)
+	local humansIn = 0
+	for _, p in G.players do
+		if p.owner and not p.waiting then
+			humansIn += 1
+		end
+	end
+	if n > 0 and humansIn < 2 then
+		return math.max(1, math.floor(n / 2))
+	end
+	local _ = pl
+	return n
+end
 F.onKill = function(victim, killer, how, o)
 	if G.mode == "sandbox" then
 		return -- practice: no coins, no stats
@@ -232,7 +261,14 @@ F.onKill = function(victim, killer, how, o)
 		local d = Profiles.data[vp]
 		if d then
 			d.stats.deaths += 1
+			if isRanked() then
+				Profiles.addRp(vp, Ranks.PTS.death, nil)
+			end
 		end
+	end
+	if isRanked() and kp and killer ~= victim and Profiles.data[kp] then
+		local pts = vp and Ranks.PTS.killHuman or Ranks.PTS.kill
+		Profiles.addRp(kp, rankedScale(kp, pts), nil)
 	end
 	if kp and killer ~= victim then
 		local d = Profiles.data[kp]
@@ -276,6 +312,23 @@ F.onBossKill = function(src)
 end
 
 F.onMatchEnd = function(w)
+	if isRanked() then
+		for _, p in G.players do
+			local q = p.owner
+			local d = q and Profiles.data[q]
+			if d and not p.waiting then
+				d.ranked = d.ranked or { played = 0, won = 0 }
+				d.ranked.played += 1
+				if p == w then
+					d.ranked.won += 1
+					Profiles.addRp(q, rankedScale(q, Ranks.PTS.matchWin), "RANKED MATCH WIN")
+				else
+					Profiles.addRp(q, Ranks.PTS.matchLoss, "RANKED MATCH")
+				end
+				pushProfile(q)
+			end
+		end
+	end
 	local pl = w and w.owner
 	if pl then
 		Profiles.addCoins(pl, 100, "MATCH WIN")
@@ -316,6 +369,9 @@ F.onRoundEnd = function(w, info)
 				d.stats.rounds += 1
 				Profiles.bump(pl, "played")
 				Profiles.addXp(pl, 10)
+				if isRanked() then
+					Profiles.addRp(pl, p == w and rankedScale(pl, Ranks.PTS.roundWin) or Ranks.PTS.roundLoss, p == w and "ROUND WIN" or nil)
+				end
 				if p == w then
 					d.stats.wins += 1
 					Profiles.addCoins(pl, 25, "ROUND WIN")
@@ -533,6 +589,8 @@ Req.OnServerInvoke = function(pl, what, a, b)
 	elseif what == "room" then
 		sendRoom(pl)
 		return true
+	elseif what == "ranked" then
+		return Rooms.ranked(pl)
 	end
 	local ok, err = Profiles.request(pl, what, a, b)
 	pushProfile(pl)
