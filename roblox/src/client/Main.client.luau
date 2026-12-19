@@ -88,6 +88,21 @@ local sims = {} -- [idx] = local Player object used for posing (remote) or predi
 local views = {} -- [idx] = Fighters view
 local lookSig = {}
 local corpses = {}
+-- impact frames re-ink every outlined fighter and corpse
+Impact.highlights = function()
+	local out = {}
+	for _, v in views do
+		if v.visible ~= false and v.hl then
+			table.insert(out, v.hl)
+		end
+	end
+	for _, c in corpses do
+		if c.view and c.view.hl then
+			table.insert(out, c.view.hl)
+		end
+	end
+	return out
+end
 local evQueue = {}
 local me = nil
 local meState = { kb = -1, alive = false, snapWep = -1, acc = 0 }
@@ -1609,6 +1624,7 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		-- draw
 		View.updateCamera(dt, camList)
 		View.update(dt)
+		Impact.late()
 		dripT -= dt
 		for idx, s in sims do
 			local v = viewFor(idx)

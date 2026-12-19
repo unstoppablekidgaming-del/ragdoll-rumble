@@ -9,6 +9,7 @@ local Core = require(RS.Shared.Sim.Core)
 local World = require(RS.Shared.Sim.World)
 
 local MM = {}
+local layoutFor -- defined at the bottom, used every frame
 MM.inFight = false
 MM.room = { room = false, code = "", mode = "versus", online = 0, wOff = {}, mOff = {} }
 MM.mode = "versus" -- the mode the fight is in right now (from snapshots)
@@ -190,7 +191,12 @@ local col =
 	frame(stageF, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40), Size = UDim2.fromOffset(560, 640) })
 list(col, 8)
 
-local logo = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 190), LayoutOrder = 1 })
+local logoBox = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 190), LayoutOrder = 1 })
+-- the logo itself lives in a scaled frame so phones can shrink it without moving its letters
+local logo =
+	frame(logoBox, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(560, 190) })
+local logoScale = Instance.new("UIScale")
+logoScale.Parent = logo
 local function logoWord(text, y, size, c1, c2, c3, sc)
 	-- three solid layers (drop shadow, thick outline, gradient fill) so the letters are never see-through
 	local holder = frame(logo, { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, size), Rotation = -3 })
@@ -218,7 +224,7 @@ local function logoWord(text, y, size, c1, c2, c3, sc)
 end
 local l1 = logoWord("RAGDOLL", 6, 84, Color3.fromRGB(255, 226, 122), Color3.fromRGB(255, 138, 46), Color3.fromRGB(255, 61, 61), Color3.fromRGB(26, 5, 5))
 local l2 = logoWord("RUMBLE", 84, 100, Color3.fromRGB(122, 243, 255), Color3.fromRGB(46, 139, 255), Color3.fromRGB(107, 61, 255), Color3.fromRGB(5, 5, 26))
-label(
+local subL = label(
 	col,
 	"ONLINE STICK BRAWLER · 1–8 PLAYERS",
 	14,
@@ -236,19 +242,13 @@ corner(roomBadge, 8)
 stroke(roomBadge, Color3.fromRGB(255, 210, 58), 2, 0.2)
 local roomCodeL =
 	label(roomBadge, "", 24, GOLD, { Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(170, 30), TextXAlignment = Enum.TextXAlignment.Left })
-local roomInfoL = label(
-	roomBadge,
-	"",
-	12,
-	Color3.fromRGB(210, 210, 225),
-	{
-		Position = UDim2.fromOffset(14, 34),
-		Size = UDim2.new(1, -28, 0, 18),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = FONT2,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}
-)
+local roomInfoL = label(roomBadge, "", 12, Color3.fromRGB(210, 210, 225), {
+	Position = UDim2.fromOffset(14, 34),
+	Size = UDim2.new(1, -28, 0, 18),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = FONT2,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
 local hostBtn = button(roomBadge, "HOST SETTINGS", "blue", UDim2.fromOffset(140, 26), { Position = UDim2.new(1, -296, 0, 7), TextSize = 13 })
 local leaveRoomBtn = button(roomBadge, "LEAVE ROOM", "red", UDim2.fromOffset(140, 26), { Position = UDim2.new(1, -150, 0, 7), TextSize = 13 })
 
@@ -282,6 +282,8 @@ local bar = frame(
 	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1240, 44) }
 )
 list(bar, 8, Enum.FillDirection.Horizontal)
+local barScale = Instance.new("UIScale")
+barScale.Parent = bar
 local function barBtn(text, style, w)
 	return button(bar, text, style, UDim2.fromOffset(w or 108, 42), { TextSize = 14 })
 end
@@ -321,8 +323,10 @@ local PATCH = {
 local PANEL_BG = Color3.fromRGB(26, 28, 44)
 local ROW_BG = Color3.fromRGB(40, 42, 62)
 local MEDAL = { Color3.fromRGB(255, 196, 46), Color3.fromRGB(205, 210, 222), Color3.fromRGB(228, 140, 70) }
+local sidePanels = {} -- { frame, right side?, y on big screens }
 local function sidePanel(x, y, w, h, title, icon)
 	local p = frame(stageF, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.08 })
+	table.insert(sidePanels, { f = p, right = x > 600, y = y, h = h })
 	corner(p, 10)
 	stroke(p, Color3.fromRGB(120, 126, 170), 2, 0.45)
 	label(
@@ -360,18 +364,12 @@ local function boardPanel(y, title, tab)
 			MEDAL[i] or Color3.fromRGB(200, 200, 220),
 			{ Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(28, 32), TextXAlignment = Enum.TextXAlignment.Left }
 		)
-		local n = label(
-			r,
-			i == 1 and "Loading…" or "",
-			15,
-			WHITE,
-			{
-				Position = UDim2.fromOffset(38, 0),
-				Size = UDim2.new(1, -150, 1, 0),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		local n = label(r, i == 1 and "Loading…" or "", 15, WHITE, {
+			Position = UDim2.fromOffset(38, 0),
+			Size = UDim2.new(1, -150, 1, 0),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 		local v = label(
 			r,
 			"",
@@ -425,51 +423,33 @@ do -- news
 		local r = frame(body, { Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = ROW_BG, BackgroundTransparency = 0.1, LayoutOrder = i })
 		corner(r, 6)
 		label(r, n[1], 16, WHITE, { Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 24), TextXAlignment = Enum.TextXAlignment.Left })
-		label(
-			r,
-			"• " .. n[2],
-			12,
-			Color3.fromRGB(210, 212, 230),
-			{
-				Position = UDim2.fromOffset(10, 28),
-				Size = UDim2.new(1, -20, 0, 18),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = FONT2,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(r, "• " .. n[2], 12, Color3.fromRGB(210, 212, 230), {
+			Position = UDim2.fromOffset(10, 28),
+			Size = UDim2.new(1, -20, 0, 18),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = FONT2,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 	end
 end
 do -- patch notes
 	local _, body = sidePanel(1046, 440, 258, 180, "PATCH NOTES", "☰")
 	local r = frame(body, { Size = UDim2.new(1, 0, 0, 118), BackgroundColor3 = ROW_BG, BackgroundTransparency = 0.1 })
 	corner(r, 6)
-	label(
-		r,
-		PATCH.title,
-		15,
-		WHITE,
-		{
-			Position = UDim2.fromOffset(10, 4),
-			Size = UDim2.new(1, -20, 0, 22),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}
-	)
+	label(r, PATCH.title, 15, WHITE, {
+		Position = UDim2.fromOffset(10, 4),
+		Size = UDim2.new(1, -20, 0, 22),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
 	for i, t in PATCH.lines do
-		label(
-			r,
-			"• " .. t,
-			11,
-			Color3.fromRGB(210, 212, 230),
-			{
-				Position = UDim2.fromOffset(10, 10 + i * 17),
-				Size = UDim2.new(1, -20, 0, 16),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = FONT2,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(r, "• " .. t, 11, Color3.fromRGB(210, 212, 230), {
+			Position = UDim2.fromOffset(10, 10 + i * 17),
+			Size = UDim2.new(1, -20, 0, 16),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = FONT2,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 	end
 end
 
@@ -1209,9 +1189,43 @@ function MM.blocking()
 	return not MM.inFight or MM.paused or shade.Visible or winF.Visible
 end
 
+-- Big screens: the 1320 x 800 design scaled to fit. Phones (where that would make the text tiny):
+-- a compact 560-tall layout (small logo, no subtitle, bar near the bottom), drawn much larger,
+-- with the side boards pushed out to the screen edges.
+local lastVp = nil
+layoutFor = function(vp)
+	if lastVp == vp then
+		return
+	end
+	lastVp = vp
+	local big = math.min(vp.X / 1320, vp.Y / 800)
+	local phone = big < 0.72
+	local sc, Wd, Hd
+	if phone then
+		sc = math.min(vp.Y / 560, vp.X / 1090)
+		Wd, Hd = vp.X / sc, 560
+	else
+		sc = math.clamp(big, 0.4, 1.4)
+		Wd, Hd = 1320, 800
+	end
+	colScale.Scale = sc
+	stageF.Size = UDim2.fromOffset(Wd, Hd)
+	col.Position = UDim2.new(0.5, 0, 0, phone and 4 or 40)
+	logoBox.Size = UDim2.fromOffset(560, phone and 100 or 190)
+	logoScale.Scale = phone and 100 / 190 or 1
+	subL.Visible = not phone
+	bar.Position = UDim2.new(0.5, 0, 1, phone and -30 or -BAR_UP)
+	barScale.Scale = math.min(1, (Wd - 20) / 1172)
+	-- side boards: two per side, stacked from the top
+	local edge = phone and 10 or 18
+	for _, P in sidePanels do
+		P.f.Position = UDim2.fromOffset(P.right and (Wd - edge - 258) or edge, phone and (P.y - 140) or P.y)
+	end
+end
+
 function MM.update(dt)
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	colScale.Scale = math.clamp(math.min(vp.X / 1320, vp.Y / 800), 0.4, 1.4)
+	layoutFor(vp)
 	if main.Visible then
 		refreshBoards()
 	end

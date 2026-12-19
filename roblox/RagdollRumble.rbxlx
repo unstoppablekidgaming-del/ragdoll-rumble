@@ -19322,17 +19322,23 @@ return Hud
           <Properties>
             <string name="Name">Impact</string>
             <string name="Source"><![CDATA[--!nocheck
--- Impact frames: a split second of black-and-white comic ink on big hits and kills, like the web version.
--- Each frame of the sequence is ink (dark lines on light), inverted (washed white), smear (zoom streaks)
--- or burn (the fighter's colour bursting through). Settings: 2 = full, 1 = soft (kills only, shorter), 0 = off.
+-- Impact frames: a split second of black-and-white comic ink on big hits and kills, built like the
+-- web version. The scene goes to hard ink (colour correction), the camera punches in, and a flat layer
+-- of triangle parts right in front of the stage draws the ink: tapered speed lines, dry-brush streaks,
+-- a jagged ink star with flung droplets, a white glow core and god rays. The fighters are re-inked on
+-- top (white bodies, black outline) through their highlights, so they read on every frame.
+-- Each frame of the sequence is ink, inv (inverted), smear (zoom streaks) or burn (the fighter's colour
+-- bursting through). Settings: 2 = full, 1 = soft (kills only, shorter), 0 = off.
 local Lighting = game:GetService("Lighting")
-local Players = game:GetService("Players")
 
 local Gfx = require(script.Parent.Gfx)
-local View = require(script.Parent.View)
 
 local Impact = {}
 Impact.level = 2
+-- set by Main: returns the Highlight of every fighter (and fresh corpse) to re-ink during a frame
+Impact.highlights = function()
+	return {}
+end
 
 local DUR = { hit = 0.12, kill = 0.3, final = 0.56, boss = 0.5 }
 local SEQ = {
@@ -19344,65 +19350,105 @@ local SEQ = {
 }
 local INK = Color3.fromRGB(5, 5, 5)
 local PAPER = Color3.fromRGB(242, 242, 242)
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "RRImpact"
-gui.IgnoreGuiInset = true
-gui.ResetOnSpawn = false
-gui.DisplayOrder = 12
-gui.Enabled = false
-gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+local TAU = math.pi * 2
+local HIDE = CFrame.new(0, -6000, 0)
+local PLANE_Z = 3.2 -- just in front of the platforms (their front face is at z = 2.25)
 
 local cc = Instance.new("ColorCorrectionEffect")
 cc.Name = "RRImpact"
 cc.Enabled = false
 cc.Parent = Lighting
 
-local function frame(props)
-	local f = Instance.new("Frame")
-	f.BorderSizePixel = 0
-	for k, v in props do
-		f[k] = v
+---------------------------------------------------------------- part pools
+local folder = Gfx.folder("ImpactInk")
+local pools = { W = {}, B = {}, Y = {} }
+local used = { W = 0, B = 0, Y = 0 }
+local SIZES = { W = 760, B = 380, Y = 8 }
+for kind, n in SIZES do
+	for i = 1, n do
+		local p = Gfx.part(kind, "#000000", folder)
+		p.CFrame = HIDE
+		p.Material = Enum.Material.SmoothPlastic
+		pools[kind][i] = p
 	end
-	f.Parent = props.Parent or gui
-	return f
 end
-local function round(f)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0.5, 0)
-	c.Parent = f
+local live = {} -- parts placed this frame: { part, local CFrame }
+local liveParts, liveCF = {}, {}
+
+local function take(kind, col, transp)
+	used[kind] += 1
+	local p = pools[kind][used[kind]]
+	if not p then
+		return nil
+	end
+	p.Color = col
+	-- white ink glows so lighting cannot grey it; black stays flat
+	p.Material = (col.R + col.G + col.B > 1.2) and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	p.Transparency = transp or 0
+	return p
 end
 
-local wash = frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = PAPER, BackgroundTransparency = 0.8, ZIndex = 1 })
-local glowOuter = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.55, ZIndex = 2 })
-local glowCore = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.1, ZIndex = 2 })
-round(glowOuter)
-round(glowCore)
-local lines, spikes, scratches = {}, {}, {}
-for i = 1, 70 do
-	lines[i] = frame({ AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = INK, ZIndex = 3 })
+---------------------------------------------------------------- layer space
+-- shapes are given in screen pixels; L maps them onto the plane in front of the stage
+local L = { k = 0.05, w = 1280, h = 720 }
+local function lp(x, y, dz)
+	return Vector3.new((x - L.w / 2) * L.k, -(y - L.h / 2) * L.k, dz)
 end
-local burst = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = INK, ZIndex = 4 })
-round(burst)
-local burst2 = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = INK, ZIndex = 5 })
-round(burst2)
-for i = 1, 22 do
-	spikes[i] = frame({ AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = INK, ZIndex = 4 })
-end
-for i = 1, 5 do
-	scratches[i] = frame({ AnchorPoint = Vector2.new(0, 0), BackgroundColor3 = INK, BackgroundTransparency = 0.5, ZIndex = 6 })
-end
-local vig = frame({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7 })
-local vs = Instance.new("UIStroke")
-vs.Thickness = 70
-vs.Color = INK
-vs.Transparency = 0.35
-vs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-vs.Parent = vig
 
-local state = nil
-local cool = 0
+local function place(p, cf)
+	table.insert(live, { p, cf })
+end
 
+local function tri(a, b, c, col, transp, dz)
+	a, b, c = lp(a[1], a[2], dz), lp(b[1], b[2], dz), lp(c[1], c[2], dz)
+	local ab, ac, bc = b - a, c - a, c - b
+	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+	if abd > acd and abd > bcd then
+		c, a = a, c
+	elseif acd > bcd and acd > abd then
+		a, b = b, a
+	end
+	ab, ac, bc = b - a, c - a, c - b
+	local cr = ac:Cross(ab)
+	if cr.Magnitude < 1e-7 or bc.Magnitude < 1e-5 then
+		return
+	end
+	local right = cr.Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local height = math.max(math.abs(ab:Dot(up)), 0.002)
+	local w1 = take("W", col, transp)
+	local w2 = take("W", col, transp)
+	if not (w1 and w2) then
+		return
+	end
+	w1.Size = Vector3.new(0.02, height, math.max(math.abs(ab:Dot(back)), 0.002))
+	place(w1, CFrame.fromMatrix((a + b) / 2, right, up, back))
+	w2.Size = Vector3.new(0.02, height, math.max(math.abs(ac:Dot(back)), 0.002))
+	place(w2, CFrame.fromMatrix((a + c) / 2, -right, up, -back))
+end
+
+-- a straight stroke from (x1, y1) to (x2, y2), w pixels wide
+local function stroke(x1, y1, x2, y2, w, col, transp, dz)
+	local p = take("B", col, transp)
+	if not p then
+		return
+	end
+	local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+	p.Size = Vector3.new(math.max(len * L.k, 0.002), math.max(w * L.k, 0.002), 0.02)
+	place(p, CFrame.new(lp((x1 + x2) / 2, (y1 + y2) / 2, dz)) * CFrame.Angles(0, 0, -math.atan2(y2 - y1, x2 - x1)))
+end
+
+local function disc(x, y, r, col, transp, dz)
+	local p = take("Y", col, transp)
+	if not p then
+		return
+	end
+	p.Size = Vector3.new(0.02, r * 2 * L.k, r * 2 * L.k)
+	place(p, CFrame.new(lp(x, y, dz)) * CFrame.Angles(0, math.pi / 2, 0))
+end
+
+---------------------------------------------------------------- the ink (ported from the web renderer)
 local function rng(seed)
 	local s = seed % 2147483646 + 1
 	return function()
@@ -19411,101 +19457,198 @@ local function rng(seed)
 	end
 end
 
--- a burst of spikes around (sx, sy)
-local function spikeRing(r, sx, sy, col, rad, n)
-	for i, sp in spikes do
-		if i > n then
-			sp.Visible = false
-		else
-			local a = r() * 360
-			sp.Visible = true
-			sp.BackgroundColor3 = col
-			sp.Position = UDim2.fromOffset(sx, sy)
-			sp.Size = UDim2.fromOffset(rad * (0.7 + r() * 1.1), rad * (0.08 + r() * 0.16))
-			sp.Rotation = a
+local function speedLines(r, sx, sy, col, n, r0, wMax, dz)
+	local R = math.sqrt(L.w * L.w + L.h * L.h) * 1.3
+	for _ = 1, n do
+		local a, w, d0 = r() * TAU, 0.0015 + r() * r() * wMax, r0 * (0.55 + r() * 1.3)
+		tri(
+			{ sx + math.cos(a) * d0, sy + math.sin(a) * d0 },
+			{ sx + math.cos(a - w) * R, sy + math.sin(a - w) * R },
+			{ sx + math.cos(a + w) * R, sy + math.sin(a + w) * R },
+			col,
+			0,
+			dz
+		)
+	end
+end
+
+-- dry-brush streaks: bundles of thin broken lines like a stiff brush dragged outward
+local function brushStreaks(r, sx, sy, col, n, r0, sc, dz)
+	for _ = 1, n do
+		local a, d0, len = r() * TAU, r0 * (0.8 + r() * 1.6), (120 + r() * 700) * sc
+		local hairs, spread = 2 + math.floor(r() * 3), 0.004 + r() * 0.02
+		for k = 0, hairs - 1 do
+			local aa = a + (k / hairs - 0.5) * spread
+			local d = d0 + r() * 40 * sc
+			local s1 = d + len * (0.5 + r() * 0.5)
+			local w = 0.8 + r() * 3.2
+			while d < s1 do
+				local seg = (60 + r() * 160) * sc
+				local e = math.min(s1, d + seg)
+				if r() > 0.22 then
+					stroke(sx + math.cos(aa) * d, sy + math.sin(aa) * d, sx + math.cos(aa) * e, sy + math.sin(aa) * e, w, col, 0, dz)
+				end
+				d = e
+			end
 		end
 	end
+end
+
+-- jagged ink explosion behind the victim + flung droplets
+local function inkBurst(r, sx, sy, col, size, dz)
+	local n = 30 + math.floor(r() * 12)
+	local pts = {}
+	for i = 0, n * 2 - 1 do
+		local a = i / (n * 2) * TAU + r() * 0.05
+		local out = i % 2 == 0
+		local rad = out and size * (0.55 + r() * r() * 1.4) or size * (0.18 + r() * 0.2)
+		pts[i + 1] = { sx + math.cos(a) * rad, sy + math.sin(a) * rad * 0.86 }
+	end
+	for i = 1, #pts do
+		tri({ sx, sy }, pts[i], pts[i % #pts + 1], col, 0, dz)
+	end
+	for _ = 1, 40 do
+		local a, d, s = r() * TAU, size * (0.5 + r() * 1.5), 2 + r() * r() * 16
+		local x, y = sx + math.cos(a) * d, sy + math.sin(a) * d * 0.86
+		local l = s * (1.5 + r() * 3)
+		stroke(x - math.cos(a) * l, y - math.sin(a) * l, x + math.cos(a) * l, y + math.sin(a) * l, s * 1.2, col, 0, dz)
+	end
+end
+
+local function glowCore(sx, sy, rad, dz)
+	disc(sx, sy, rad * 1.0, PAPER, 0.78, dz)
+	disc(sx, sy, rad * 0.7, PAPER, 0.5, dz + 0.01)
+	disc(sx, sy, rad * 0.42, PAPER, 0.05, dz + 0.02)
+end
+
+local function godRays(r, sx, sy, dz)
+	for _ = 1, 9 do
+		local a, w, Ln = -math.pi / 2 + (r() - 0.5) * 1.6, 0.02 + r() * 0.06, 1600
+		tri({ sx, sy }, { sx + math.cos(a - w) * Ln, sy + math.sin(a - w) * Ln }, { sx + math.cos(a + w) * Ln, sy + math.sin(a + w) * Ln }, PAPER, 0.55, dz)
+	end
+end
+
+---------------------------------------------------------------- fighters re-inked on top
+local saved = {}
+local function inkFighters(on)
+	if on then
+		for _, h in Impact.highlights() do
+			if h and h.Parent and not saved[h] then
+				saved[h] = { h.FillColor, h.FillTransparency, h.OutlineColor, h.OutlineTransparency, h.DepthMode }
+				h.FillColor = Color3.new(1, 1, 1)
+				h.FillTransparency = 0
+				h.OutlineColor = INK
+				h.OutlineTransparency = 0
+				h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			end
+		end
+	else
+		for h, s in saved do
+			if h.Parent then
+				h.FillColor, h.FillTransparency, h.OutlineColor, h.OutlineTransparency, h.DepthMode = s[1], s[2], s[3], s[4], s[5]
+			end
+		end
+		saved = {}
+	end
+end
+
+---------------------------------------------------------------- one frame of the sequence
+local state = nil
+local cool = 0
+local baseFov = nil
+
+local function clearLayer()
+	for _, e in live do
+		e[1].CFrame = HIDE
+	end
+	live = {}
+	used.W, used.B, used.Y = 0, 0, 0
 end
 
 local function layout(st, f)
+	clearLayer()
 	local cam = workspace.CurrentCamera
 	local vp = cam.ViewportSize
 	local r = rng(state.seed + f * 131)
+	-- punch in (the web version zooms the frozen scene 1.35-1.65x)
+	local Z = state.kind == "hit" and 1.22 or 1.38
+	local zoom = st == "smear" and Z * 0.9 or st == "burn" and Z * (0.95 + f * 0.01) or Z * (1 + (f % 2) * 0.07)
+	cam.FieldOfView = baseFov / zoom
+	-- the flat ink plane in front of the stage, in screen pixels
+	local D = cam.CFrame.Position.Z - PLANE_Z
+	L.w, L.h = vp.X, vp.Y
+	L.k = 2 * D * math.tan(math.rad(cam.FieldOfView / 2)) / math.max(1, vp.Y)
 	local p = cam:WorldToViewportPoint(Vector3.new(state.x * Gfx.S, -state.y * Gfx.S, 0))
 	local jit = st == "burn" and 0 or 14
 	-- pull the centre toward the middle of the screen, like the web version
-	local sx = p.X + (vp.X / 2 - p.X) * 0.55 + (r() - 0.5) * jit
-	local sy = p.Y + (vp.Y * 0.52 - p.Y) * 0.55 + (r() - 0.5) * jit
-	local sc = vp.Y / 720 * (state.kind == "hit" and 1.1 or 1.35) * (1 + (f % 2) * 0.07)
+	local sx = p.X + (vp.X / 2 - p.X) * 0.45 + (r() - 0.5) * jit
+	local sy = p.Y + (vp.Y * 0.52 - p.Y) * 0.45 + (r() - 0.5) * jit
+	local sc = vp.Y / 720 * zoom
 	local inv = st == "inv"
 	local ink = inv and PAPER or INK
-	-- the scene itself goes to hard black and white
+	-- 1) the scene pushed to hard black and white
 	cc.Enabled = true
-	cc.Saturation = -1
 	cc.TintColor = Color3.new(1, 1, 1)
 	if inv then
-		cc.Contrast, cc.Brightness = 2.6, 0.45
-		wash.BackgroundColor3, wash.BackgroundTransparency = INK, 0.55
+		cc.Saturation, cc.Contrast, cc.Brightness = -1, 3, -0.55
 	elseif st == "burn" then
-		cc.Contrast, cc.Brightness = 3, -0.1
-		wash.BackgroundColor3, wash.BackgroundTransparency = PAPER, 0.7
+		cc.Saturation, cc.Contrast, cc.Brightness = -0.35, 2.2, 0.05
 	else
-		cc.Contrast, cc.Brightness = 2.4, -0.15
-		wash.BackgroundColor3, wash.BackgroundTransparency = PAPER, 0.8
+		cc.Saturation, cc.Contrast, cc.Brightness = -1, 3, 0.25
 	end
-	-- light first, so the ink cuts through it
-	local g = (inv and 170 or st == "smear" and 210 or 130) * sc
-	glowOuter.Position, glowOuter.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(g * 2.2, g * 2.2)
-	glowCore.Position, glowCore.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(g, g)
-	-- speed lines
-	local n = st == "smear" and 70 or (st == "burn" and 0 or 46)
-	local r0 = 110 * sc * 1.3
-	local far = math.sqrt(vp.X * vp.X + vp.Y * vp.Y)
-	for i, ln in lines do
-		if i > n then
-			ln.Visible = false
-		else
-			local a = r() * math.pi * 2
-			local d = r0 * (1 + r() * 0.6)
-			ln.Visible = true
-			ln.BackgroundColor3 = ink
-			ln.Position = UDim2.fromOffset(sx + math.cos(a) * d, sy + math.sin(a) * d)
-			ln.Size = UDim2.fromOffset(far, (st == "smear" and 1 or 1.5) + r() * (st == "smear" and 2 or 5) * sc)
-			ln.Rotation = math.deg(a)
+	local wash = take("B", inv and INK or PAPER, inv and 0.35 or (st == "burn" and 0.7 or 0.8))
+	if wash then
+		wash.Size = Vector3.new(vp.X * 1.2 * L.k, vp.Y * 1.2 * L.k, 0.02)
+		place(wash, CFrame.new(lp(vp.X / 2, vp.Y / 2, 0)))
+	end
+	-- 2) light first (so the ink burst cuts through it), then speed lines, brush streaks, ink burst
+	local r0 = 110 * sc
+	if inv then
+		godRays(r, sx, sy, 0.03)
+	end
+	glowCore(sx, sy, (inv and 170 or st == "smear" and 210 or 130) * sc, 0.06)
+	if st ~= "burn" then
+		speedLines(r, sx, sy, ink, st == "smear" and 170 or 120, r0 * 1.3, st == "smear" and 0.008 or 0.024, 0.1)
+		brushStreaks(r, sx, sy, ink, st == "smear" and 40 or 28, r0, sc, 0.12)
+		if st ~= "smear" then
+			inkBurst(r, sx, sy, INK, 135 * sc * (1 + (f % 3) * 0.14), 0.14)
 		end
-	end
-	-- ink burst (or the fighter's colour bursting through it)
-	if st == "smear" then
-		burst.Visible, burst2.Visible = false, false
-		spikeRing(r, sx, sy, ink, 0, 0)
-	elseif st == "burn" then
-		local b = 200 * sc
-		burst.Visible, burst2.Visible = true, true
-		burst.BackgroundColor3 = state.col
-		burst.Position, burst.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(b, b)
-		burst2.BackgroundColor3 = INK
-		burst2.Position, burst2.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(b * 0.55, b * 0.55)
-		spikeRing(r, sx, sy, state.col, b, 22)
 	else
-		local b = 135 * sc * (1 + (f % 3) * 0.14)
-		burst.Visible, burst2.Visible = true, false
-		burst.BackgroundColor3 = INK
-		burst.Position, burst.Size = UDim2.fromOffset(sx, sy), UDim2.fromOffset(b * 0.6, b * 0.6)
-		spikeRing(r, sx, sy, INK, b, 16)
+		brushStreaks(r, sx, sy, INK, 22, r0 * 1.6, sc, 0.12)
+		inkBurst(rng(state.seed + 7), sx, sy, state.col, 200 * sc, 0.14)
+		inkBurst(r, sx, sy, INK, 115 * sc, 0.16)
 	end
-	-- film scratches and a hard vignette
-	for _, s in scratches do
-		s.BackgroundColor3 = inv and PAPER or INK
-		s.Position = UDim2.fromOffset(r() * vp.X, 0)
-		s.Size = UDim2.new(0, 1 + r() * 2, 1, 0)
+	-- 3) fighters re-inked on top
+	inkFighters(true)
+end
+
+-- keep the plane glued to the camera while it eases
+local function follow()
+	local cam = workspace.CurrentCamera
+	local D = cam.CFrame.Position.Z - PLANE_Z
+	local cf = cam.CFrame * CFrame.new(0, 0, -D)
+	local n = #live
+	for i = 1, n do
+		liveParts[i] = live[i][1]
+		liveCF[i] = cf * live[i][2]
 	end
-	vs.Color = inv and PAPER or INK
+	for i = n + 1, #liveParts do
+		liveParts[i] = nil
+		liveCF[i] = nil
+	end
+	workspace:BulkMoveTo(liveParts, liveCF, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 local function stop()
-	state = nil
-	gui.Enabled = false
-	cc.Enabled = false
+	if state then
+		state = nil
+		clearLayer()
+		inkFighters(false)
+		cc.Enabled = false
+		if baseFov then
+			workspace.CurrentCamera.FieldOfView = baseFov
+		end
+	end
 end
 
 -- kind: "hit", "kill", "final" or "boss". (x, y) in game units, col = the fighter's colour.
@@ -19525,9 +19668,10 @@ function Impact.fire(x, y, col, kind)
 		return
 	end
 	cool = 0.7
+	if not state then
+		baseFov = workspace.CurrentCamera.FieldOfView
+	end
 	state = { t = 0, dur = dur, kind = soft and "soft" or kind, x = x, y = y, col = col or Color3.new(1, 0.2, 0.2), seed = math.random(1, 1e6), f = -1 }
-	View.zoomPunch(kind == "hit" and 0.03 or 0.06)
-	gui.Enabled = true
 end
 
 function Impact.update(dt)
@@ -19544,11 +19688,26 @@ function Impact.update(dt)
 	local f = math.min(#seq - 1, math.floor(state.t / state.dur * #seq))
 	if f ~= state.f then
 		state.f = f
-		layout(seq[f + 1], f)
+		local ok, err = pcall(layout, seq[f + 1], f)
+		if not ok then
+			warn("impact", err)
+			stop()
+			return
+		end
+	end
+end
+
+-- after the camera has moved this frame
+function Impact.late()
+	if state and #live > 0 then
+		follow()
 	end
 end
 
 Impact.stop = stop
+Impact.active = function()
+	return state ~= nil
+end
 
 return Impact
 ]]></string>
@@ -20528,6 +20687,21 @@ local sims = {} -- [idx] = local Player object used for posing (remote) or predi
 local views = {} -- [idx] = Fighters view
 local lookSig = {}
 local corpses = {}
+-- impact frames re-ink every outlined fighter and corpse
+Impact.highlights = function()
+	local out = {}
+	for _, v in views do
+		if v.visible ~= false and v.hl then
+			table.insert(out, v.hl)
+		end
+	end
+	for _, c in corpses do
+		if c.view and c.view.hl then
+			table.insert(out, c.view.hl)
+		end
+	end
+	return out
+end
 local evQueue = {}
 local me = nil
 local meState = { kb = -1, alive = false, snapWep = -1, acc = 0 }
@@ -22049,6 +22223,7 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		-- draw
 		View.updateCamera(dt, camList)
 		View.update(dt)
+		Impact.late()
 		dripT -= dt
 		for idx, s in sims do
 			local v = viewFor(idx)
@@ -22177,6 +22352,7 @@ local Core = require(RS.Shared.Sim.Core)
 local World = require(RS.Shared.Sim.World)
 
 local MM = {}
+local layoutFor -- defined at the bottom, used every frame
 MM.inFight = false
 MM.room = { room = false, code = "", mode = "versus", online = 0, wOff = {}, mOff = {} }
 MM.mode = "versus" -- the mode the fight is in right now (from snapshots)
@@ -22358,7 +22534,12 @@ local col =
 	frame(stageF, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40), Size = UDim2.fromOffset(560, 640) })
 list(col, 8)
 
-local logo = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 190), LayoutOrder = 1 })
+local logoBox = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 190), LayoutOrder = 1 })
+-- the logo itself lives in a scaled frame so phones can shrink it without moving its letters
+local logo =
+	frame(logoBox, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(560, 190) })
+local logoScale = Instance.new("UIScale")
+logoScale.Parent = logo
 local function logoWord(text, y, size, c1, c2, c3, sc)
 	-- three solid layers (drop shadow, thick outline, gradient fill) so the letters are never see-through
 	local holder = frame(logo, { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, size), Rotation = -3 })
@@ -22386,7 +22567,7 @@ local function logoWord(text, y, size, c1, c2, c3, sc)
 end
 local l1 = logoWord("RAGDOLL", 6, 84, Color3.fromRGB(255, 226, 122), Color3.fromRGB(255, 138, 46), Color3.fromRGB(255, 61, 61), Color3.fromRGB(26, 5, 5))
 local l2 = logoWord("RUMBLE", 84, 100, Color3.fromRGB(122, 243, 255), Color3.fromRGB(46, 139, 255), Color3.fromRGB(107, 61, 255), Color3.fromRGB(5, 5, 26))
-label(
+local subL = label(
 	col,
 	"ONLINE STICK BRAWLER · 1–8 PLAYERS",
 	14,
@@ -22404,19 +22585,13 @@ corner(roomBadge, 8)
 stroke(roomBadge, Color3.fromRGB(255, 210, 58), 2, 0.2)
 local roomCodeL =
 	label(roomBadge, "", 24, GOLD, { Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(170, 30), TextXAlignment = Enum.TextXAlignment.Left })
-local roomInfoL = label(
-	roomBadge,
-	"",
-	12,
-	Color3.fromRGB(210, 210, 225),
-	{
-		Position = UDim2.fromOffset(14, 34),
-		Size = UDim2.new(1, -28, 0, 18),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = FONT2,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}
-)
+local roomInfoL = label(roomBadge, "", 12, Color3.fromRGB(210, 210, 225), {
+	Position = UDim2.fromOffset(14, 34),
+	Size = UDim2.new(1, -28, 0, 18),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = FONT2,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
 local hostBtn = button(roomBadge, "HOST SETTINGS", "blue", UDim2.fromOffset(140, 26), { Position = UDim2.new(1, -296, 0, 7), TextSize = 13 })
 local leaveRoomBtn = button(roomBadge, "LEAVE ROOM", "red", UDim2.fromOffset(140, 26), { Position = UDim2.new(1, -150, 0, 7), TextSize = 13 })
 
@@ -22450,6 +22625,8 @@ local bar = frame(
 	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1240, 44) }
 )
 list(bar, 8, Enum.FillDirection.Horizontal)
+local barScale = Instance.new("UIScale")
+barScale.Parent = bar
 local function barBtn(text, style, w)
 	return button(bar, text, style, UDim2.fromOffset(w or 108, 42), { TextSize = 14 })
 end
@@ -22489,8 +22666,10 @@ local PATCH = {
 local PANEL_BG = Color3.fromRGB(26, 28, 44)
 local ROW_BG = Color3.fromRGB(40, 42, 62)
 local MEDAL = { Color3.fromRGB(255, 196, 46), Color3.fromRGB(205, 210, 222), Color3.fromRGB(228, 140, 70) }
+local sidePanels = {} -- { frame, right side?, y on big screens }
 local function sidePanel(x, y, w, h, title, icon)
 	local p = frame(stageF, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.08 })
+	table.insert(sidePanels, { f = p, right = x > 600, y = y, h = h })
 	corner(p, 10)
 	stroke(p, Color3.fromRGB(120, 126, 170), 2, 0.45)
 	label(
@@ -22528,18 +22707,12 @@ local function boardPanel(y, title, tab)
 			MEDAL[i] or Color3.fromRGB(200, 200, 220),
 			{ Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(28, 32), TextXAlignment = Enum.TextXAlignment.Left }
 		)
-		local n = label(
-			r,
-			i == 1 and "Loading…" or "",
-			15,
-			WHITE,
-			{
-				Position = UDim2.fromOffset(38, 0),
-				Size = UDim2.new(1, -150, 1, 0),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		local n = label(r, i == 1 and "Loading…" or "", 15, WHITE, {
+			Position = UDim2.fromOffset(38, 0),
+			Size = UDim2.new(1, -150, 1, 0),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 		local v = label(
 			r,
 			"",
@@ -22593,51 +22766,33 @@ do -- news
 		local r = frame(body, { Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = ROW_BG, BackgroundTransparency = 0.1, LayoutOrder = i })
 		corner(r, 6)
 		label(r, n[1], 16, WHITE, { Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 24), TextXAlignment = Enum.TextXAlignment.Left })
-		label(
-			r,
-			"• " .. n[2],
-			12,
-			Color3.fromRGB(210, 212, 230),
-			{
-				Position = UDim2.fromOffset(10, 28),
-				Size = UDim2.new(1, -20, 0, 18),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = FONT2,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(r, "• " .. n[2], 12, Color3.fromRGB(210, 212, 230), {
+			Position = UDim2.fromOffset(10, 28),
+			Size = UDim2.new(1, -20, 0, 18),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = FONT2,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 	end
 end
 do -- patch notes
 	local _, body = sidePanel(1046, 440, 258, 180, "PATCH NOTES", "☰")
 	local r = frame(body, { Size = UDim2.new(1, 0, 0, 118), BackgroundColor3 = ROW_BG, BackgroundTransparency = 0.1 })
 	corner(r, 6)
-	label(
-		r,
-		PATCH.title,
-		15,
-		WHITE,
-		{
-			Position = UDim2.fromOffset(10, 4),
-			Size = UDim2.new(1, -20, 0, 22),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}
-	)
+	label(r, PATCH.title, 15, WHITE, {
+		Position = UDim2.fromOffset(10, 4),
+		Size = UDim2.new(1, -20, 0, 22),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
 	for i, t in PATCH.lines do
-		label(
-			r,
-			"• " .. t,
-			11,
-			Color3.fromRGB(210, 212, 230),
-			{
-				Position = UDim2.fromOffset(10, 10 + i * 17),
-				Size = UDim2.new(1, -20, 0, 16),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = FONT2,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}
-		)
+		label(r, "• " .. t, 11, Color3.fromRGB(210, 212, 230), {
+			Position = UDim2.fromOffset(10, 10 + i * 17),
+			Size = UDim2.new(1, -20, 0, 16),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = FONT2,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
 	end
 end
 
@@ -23377,9 +23532,43 @@ function MM.blocking()
 	return not MM.inFight or MM.paused or shade.Visible or winF.Visible
 end
 
+-- Big screens: the 1320 x 800 design scaled to fit. Phones (where that would make the text tiny):
+-- a compact 560-tall layout (small logo, no subtitle, bar near the bottom), drawn much larger,
+-- with the side boards pushed out to the screen edges.
+local lastVp = nil
+layoutFor = function(vp)
+	if lastVp == vp then
+		return
+	end
+	lastVp = vp
+	local big = math.min(vp.X / 1320, vp.Y / 800)
+	local phone = big < 0.72
+	local sc, Wd, Hd
+	if phone then
+		sc = math.min(vp.Y / 560, vp.X / 1090)
+		Wd, Hd = vp.X / sc, 560
+	else
+		sc = math.clamp(big, 0.4, 1.4)
+		Wd, Hd = 1320, 800
+	end
+	colScale.Scale = sc
+	stageF.Size = UDim2.fromOffset(Wd, Hd)
+	col.Position = UDim2.new(0.5, 0, 0, phone and 4 or 40)
+	logoBox.Size = UDim2.fromOffset(560, phone and 100 or 190)
+	logoScale.Scale = phone and 100 / 190 or 1
+	subL.Visible = not phone
+	bar.Position = UDim2.new(0.5, 0, 1, phone and -30 or -BAR_UP)
+	barScale.Scale = math.min(1, (Wd - 20) / 1172)
+	-- side boards: two per side, stacked from the top
+	local edge = phone and 10 or 18
+	for _, P in sidePanels do
+		P.f.Position = UDim2.fromOffset(P.right and (Wd - edge - 258) or edge, phone and (P.y - 140) or P.y)
+	end
+end
+
 function MM.update(dt)
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	colScale.Scale = math.clamp(math.min(vp.X / 1320, vp.Y / 800), 0.4, 1.4)
+	layoutFor(vp)
 	if main.Visible then
 		refreshBoards()
 	end
