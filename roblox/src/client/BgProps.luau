@@ -93,17 +93,15 @@ local function buildRow(o)
 	local model = Instance.new("Model")
 	model.Name = o.name
 	model.Parent = folder
-	local root = Gfx.part("B", "#000000", model)
-	root.Name = "Root"
-	root.Transparency = 1
-	root.Size = Vector3.new(0.1, 0.1, 0.1)
-	root.CFrame = CFrame.new(0, 0, z)
-	model.PrimaryPart = root
 	local parts = {}
 	local zStep = 0
-	-- web px (row space) to world, relative to the root at the origin
+	local step = o.step or 0.035
+	-- web px to world. A row stands at a real depth behind the stage and is scaled up by k about the
+	-- middle of the map, so with the camera there it looks like the web layer, and the camera's own
+	-- perspective gives the parallax. Nothing moves per frame: every part stays anchored and static.
+	local cx, cy = o.cx, o.cy
 	local function W(x, y, dz)
-		return Vector3.new(x * S * k, -y * S * k, z + dz)
+		return Vector3.new((cx + (x - cx) * k) * S, -(cy + (y - cy) * k) * S, z + dz)
 	end
 	local function tint(hex)
 		return Gfx.col(hex):Lerp(fog, o.fogK)
@@ -133,18 +131,31 @@ local function buildRow(o)
 			x += px * (16 + math.floor(r() * 50))
 		end
 	end
-	local lights = 0
 	local x = o.x0 + r() * 60
+	local spans = o.spans -- optional {{a, b}, ...}: only stand props where there is floor
 	while x < o.x1 and #parts < (o.cap or 1e9) do
 		local name = pick(o.list, r)
 		local ai = math.floor(r() * 9)
 		local shapes = Data.S[name]
-		if shapes then
+		local onFloor = true
+		if spans and shapes then
+			onFloor = false
+			for _, sp in spans do
+				if x - 16 * px >= sp[1] and x + 16 * px <= sp[2] then
+					onFloor = true
+				end
+			end
+		end
+		if shapes and not onFloor then
+			x += 40
+		elseif shapes then
 			local x0, x1 = 1e9, -1e9
 			zStep = 0
+			-- a row with a depth budget spreads each prop's shapes inside it
+			step = o.maxStack and math.min(o.step or 0.035, o.maxStack / #shapes) or step
 			for _, s in shapes do
 				local col = tint(colOf(s[#s], pal, ai))
-				zStep += 0.035
+				zStep += step
 				if s[1] == "r" then
 					local p = Gfx.part("B", "#ffffff", model)
 					p.Color = col
@@ -181,15 +192,6 @@ local function buildRow(o)
 				n.Size = Vector3.new(d, d, d)
 				n.CFrame = CFrame.new(W(x + L[1] * px, o.ground + L[2] * px, zStep + 0.1))
 				table.insert(parts, n)
-				if lights < 10 then
-					lights += 1
-					local pl = Instance.new("PointLight")
-					pl.Color = lc
-					pl.Range = 10
-					pl.Brightness = 1.4
-					pl.Shadows = false
-					pl.Parent = n
-				end
 			end
 			local w = math.max(x1 - x0, 4) * px
 			x += w * (o.dense and 0.55 or 0.8) + px * (4 + r() * 30)
@@ -197,16 +199,7 @@ local function buildRow(o)
 			x += 80
 		end
 	end
-	-- weld everything to the root so the row moves as one assembly
-	for _, p in parts do
-		local wc = Instance.new("WeldConstraint")
-		wc.Part0 = root
-		wc.Part1 = p
-		wc.Parent = p
-		p.Massless = true
-		p.Anchored = false
-	end
-	return { model = model, root = root, p = o.p, z = z, k = k, count = #parts + 1 }
+	return { model = model, p = o.p, z = z, k = k, count = #parts }
 end
 
 function BgProps.clear()
@@ -231,21 +224,50 @@ function BgProps.build(def, theme, perf, dist)
 	local function kAt(z)
 		return (d - z) / d
 	end
+	-- the depth that drifts at parallax p (1 = with the stage) when the camera is d away
+	local function zFor(p)
+		return -(1 / p - 1) * d
+	end
+	local cx, cy = m.W / 2, m.H / 2
+	-- the top of the lowest solid floor: the scenery ground never rises above it
+	local lowTop = 0
+	for _, s in m.plats do
+		if not s.oneway and s.w >= 120 then
+			lowTop = math.max(lowTop, s.y)
+		end
+	end
 	local x0, x1 = -m.W * 0.45 - 300, m.W * 1.45 + 300
 	local fog = theme.fog or "#8899aa"
 	local count = 0
 	local ok, err = pcall(function()
 		if def.liminal then
 			local fy = def.floorY or m.H * 0.8
+			-- props are background: they stand just behind the floor, on its line, and only where
+			-- there really is floor at that height (nothing floats over the gaps)
+			local spans = {}
+			for _, s in m.plats do
+				if not s.oneway and s.w >= 100 and math.abs(s.y - fy) < 24 then
+					table.insert(spans, { s.x + 20, s.x + s.w - 20 })
+				end
+			end
+			if #spans == 0 then
+				return
+			end
 			local row = buildRow({
 				name = "Near",
 				th = th,
 				list = th.near,
 				r = r,
 				px = 3,
-				z = -3,
-				k = kAt(-3),
-				p = 0.97,
+				z = -2.75, -- fully behind the floor block (its back face is at z = -2.25)
+				k = 1,
+				step = 0.008,
+				maxStack = 0.4, -- every prop's shapes stay between z = -2.75 and -2.35, behind the floor
+
+				cx = cx,
+				cy = cy,
+				spans = spans,
+				p = 1,
 				ground = fy,
 				x0 = -200,
 				x1 = m.W + 200,
@@ -265,10 +287,12 @@ function BgProps.build(def, theme, perf, dist)
 				list = th.far,
 				r = r,
 				px = 3,
-				z = -40,
-				k = kAt(-40),
-				p = 0.45,
-				ground = B - 70,
+				z = zFor(0.5),
+				k = kAt(zFor(0.5)),
+				cx = cx,
+				cy = cy,
+				p = 0.5,
+				ground = math.max(B - 70, lowTop - 40),
 				x0 = x0,
 				x1 = x1,
 				fog = fog,
@@ -286,10 +310,12 @@ function BgProps.build(def, theme, perf, dist)
 			list = th.near,
 			r = r,
 			px = 4,
-			z = -20,
-			k = kAt(-20),
+			z = zFor(0.72),
+			k = kAt(zFor(0.72)),
+			cx = cx,
+			cy = cy,
 			p = 0.72,
-			ground = B + 25,
+			ground = math.max(B + 25, lowTop + 30),
 			x0 = x0,
 			x1 = x1,
 			fog = fog,
@@ -306,23 +332,7 @@ function BgProps.build(def, theme, perf, dist)
 	return count
 end
 
--- parallax: a row drifts with the camera at its own rate, like the web layers
-function BgProps.update(C)
-	local m = G.map
-	if not m or #rows == 0 then
-		return
-	end
-	local d = C.dist or 300
-	for _, row in rows do
-		local ks = (d - row.z) / d
-		local q = 1 - row.p
-		local ox = (C.x - m.W / 2) * q
-		local oy = (C.y - m.H / 2) * q * 0.55
-		-- the root is row-space (0, 0); children were built at scale row.k from it
-		local wx = (ox * S - C.x * S) * ks + C.x * S
-		local wy = (-oy * S + C.y * S) * ks - C.y * S
-		row.root.CFrame = CFrame.new(wx, wy, 0)
-	end
-end
+-- kept for callers: the rows are static now, so there is nothing to do per frame
+function BgProps.update(_C) end
 
 return BgProps

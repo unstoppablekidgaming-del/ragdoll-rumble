@@ -40,7 +40,7 @@ cc.Parent = Lighting
 local folder = Gfx.folder("ImpactInk")
 local pools = { W = {}, B = {}, Y = {} }
 local used = { W = 0, B = 0, Y = 0 }
-local SIZES = { W = 760, B = 380, Y = 8 }
+local SIZES = { W = 560, B = 260, Y = 8 }
 for kind, n in SIZES do
 	for i = 1, n do
 		local p = Gfx.part(kind, "#000000", folder)
@@ -285,8 +285,8 @@ local function layout(st, f)
 	end
 	glowCore(sx, sy, (inv and 170 or st == "smear" and 210 or 130) * sc, 0.06)
 	if st ~= "burn" then
-		speedLines(r, sx, sy, ink, st == "smear" and 170 or 120, r0 * 1.3, st == "smear" and 0.008 or 0.024, 0.1)
-		brushStreaks(r, sx, sy, ink, st == "smear" and 40 or 28, r0, sc, 0.12)
+		speedLines(r, sx, sy, ink, st == "smear" and 130 or 95, r0 * 1.3, st == "smear" and 0.008 or 0.024, 0.1)
+		brushStreaks(r, sx, sy, ink, st == "smear" and 30 or 22, r0, sc, 0.12)
 		if st ~= "smear" then
 			inkBurst(r, sx, sy, INK, 135 * sc * (1 + (f % 3) * 0.14), 0.14)
 		end

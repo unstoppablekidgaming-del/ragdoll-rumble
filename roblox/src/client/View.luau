@@ -244,19 +244,31 @@ function View.updateSky(aspect)
 		return (d - z) / d
 	end
 	local wS, hS = C.w * S, C.w / aspect * S
-	-- backdrop at z = -120
-	local k = scaleAt(-120)
-	put(back, CFrame.new(C.x * S, -C.y * S, -120))
+	-- the sky sits far behind the scenery props (which stand up to about one camera distance back)
+	local zBack, zSun = -3.4 * d, -3.2 * d
+	local k = scaleAt(zBack)
+	put(back, CFrame.new(C.x * S, -C.y * S, zBack))
 	local want = Vector3.new(wS * k * 1.3, hS * k * 1.3, 1)
 	if (back.Size - want).Magnitude > 1 then
 		back.Size = want
 	end
 	if sun then
-		local ks = scaleAt(-100)
+		local ks = scaleAt(zSun)
+		if not sun:GetAttribute("d0") then
+			sun:SetAttribute("d0", sun.Size.X)
+		end
+		local sunW = sun:GetAttribute("d0") * ks
+		if math.abs(sun.Size.X - sunW) > sunW * 0.04 then
+			sun.Size = Vector3.new(sunW, sunW, sunW)
+			local halo = sky:FindFirstChild("Halo")
+			if halo then
+				halo.Size = Vector3.new(sunW * 2, sunW * 2, sunW * 2)
+			end
+		end
 		local sx = (C.x - C.w / 2 + C.w * (sun:GetAttribute("fx") or 0.7)) * S
 		local sy = -(C.y - C.w / aspect / 2 + C.w / aspect * (sun:GetAttribute("fy") or 0.2)) * S
 		local pos = CFrame.new(Vector3.new(C.x * S, -C.y * S, 0):Lerp(Vector3.new(sx, sy, 0), 1) * Vector3.new(1, 1, 0) + Vector3.new(0, 0, -100))
-		pos = CFrame.new((pos.X - C.x * S) * ks + C.x * S, (pos.Y + C.y * S) * ks - C.y * S, -100)
+		pos = CFrame.new((pos.X - C.x * S) * ks + C.x * S, (pos.Y + C.y * S) * ks - C.y * S, zSun)
 		put(sun, pos)
 		local halo = sky:FindFirstChild("Halo")
 		if halo then
@@ -266,16 +278,25 @@ function View.updateSky(aspect)
 	BgProps.update(C)
 	local floorY = G.map.H + 120
 	for li, L in layers do
-		local z = li == 1 and -50 or -85
+		local z = (li == 1 and -2.2 or -2.8) * d
 		local ks = scaleAt(z)
+		-- sizes follow the depth (only when the zoom has really changed)
+		local grow = math.abs((L.k or 0) - ks) > ks * 0.04
+		if grow then
+			L.k = ks
+		end
 		for _, q in L.parts do
+			if grow then
+				q.size0 = q.size0 or q.p.Size
+				q.p.Size = Vector3.new(q.size0.X * ks, q.size0.Y * ks, q.size0.Z)
+			end
 			-- parallax: these drift with the camera at par
 			local x = q.x + C.x * (1 - L.par) - G.map.W / 2 * (1 - L.par)
 			local base = floorY - (G.map.H * 0.15) * (li - 1)
 			local y = q.wnd and (base - q.h) or (base - (q.city and q.h / 2 or 0))
 			local wx = (x * S - C.x * S) * ks + C.x * S
 			local wy = (-y * S + C.y * S) * ks - C.y * S
-			put(q.p, CFrame.new(wx, wy, z + (q.wnd and 0.6 or 0)))
+			put(q.p, CFrame.new(wx, wy, z + (q.wnd and 1 or 0)))
 		end
 	end
 end
