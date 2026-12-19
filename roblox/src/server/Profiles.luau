@@ -52,6 +52,10 @@ end)
 
 local data = {} -- [player] = profile
 local redeemT = {} -- [player] = last code attempt (os.clock)
+local codeStats = nil -- how many times each code was used
+pcall(function()
+	codeStats = DataStoreService:GetDataStore("RagdollRumble_Codes_v1")
+end)
 Profiles.data = data
 Profiles.onChange = nil -- set by Main: function(player)
 
@@ -480,6 +484,11 @@ function Profiles.redeem(pl, text)
 		return false, "You already used that code"
 	end
 	d.redeemed[key] = true
+	if codeStats then
+		task.spawn(pcall, function()
+			codeStats:IncrementAsync(key, 1)
+		end)
+	end
 	if c.coins and c.coins > 0 then
 		d.coins += c.coins
 		if Profiles.toast then

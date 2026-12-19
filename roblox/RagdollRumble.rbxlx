@@ -12714,7 +12714,35 @@ return {}
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="Script" referent="35">
+      <Item class="ModuleScript" referent="35">
+        <Properties>
+          <string name="Name">Codes</string>
+          <string name="Source"><![CDATA[-- Promo codes players can redeem from the CODES button for free coins.
+-- These live on the server only, so nobody can dig them out of the game files.
+--
+-- To add a code: copy a line, change the code and the reward, then push.
+--   coins   = coins to give
+--   expires = optional "YYYY-MM-DD" (the code stops working at the start of that day, UTC)
+-- Codes are not case sensitive. Each player can use each code once.
+
+return {
+	RUMBLE = { coins = 500 },
+	LAUNCH = { coins = 300, expires = "2027-02-01" },
+	RAGDOLL = { coins = 250 },
+	SHORTS = { coins = 200 },
+	-- one code per YouTube Short, so the use counts show which video brings players in
+	-- (counts: DataStoreService:GetDataStore("RagdollRumble_Codes_v1"):GetAsync("BETRAYAL") in Studio's command bar)
+	BETRAYAL = { coins = 250 }, -- Short 1: "Trust me bro"
+	DUMBEST = { coins = 250 }, -- Short 2: ranking my dumbest deaths
+	SMARTAI = { coins = 250 }, -- Short 3: the AI is getting too smart
+	CLUTCH = { coins = 250 }, -- Short 4: the 1 HP boss clutch
+	NOGRAVITY = { coins = 250 }, -- Short 5: breaking physics in Sandbox
+	DEVLOSES = { coins = 250 }, -- Short 6: I made this game and I still lose
+}
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="36">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -13369,7 +13397,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="36">
+      <Item class="ModuleScript" referent="37">
         <Properties>
           <string name="Name">Profiles</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -13382,6 +13410,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Cos = require(RS.Shared.Data.Cosmetics)
 local Products = require(RS.Shared.Products)
 local Ranks = require(RS.Shared.Data.Ranks)
+local Codes = require(script.Parent.Codes)
 
 local Profiles = {}
 local store = nil
@@ -13424,6 +13453,11 @@ pcall(function()
 end)
 
 local data = {} -- [player] = profile
+local redeemT = {} -- [player] = last code attempt (os.clock)
+local codeStats = nil -- how many times each code was used
+pcall(function()
+	codeStats = DataStoreService:GetDataStore("RagdollRumble_Codes_v1")
+end)
 Profiles.data = data
 Profiles.onChange = nil -- set by Main: function(player)
 
@@ -13481,6 +13515,7 @@ local function fresh()
 		claimedDay = 0,
 		ch = {},
 		receipts = {},
+		redeemed = {},
 		settings = {
 			gore = 1,
 			shake = 1,
@@ -13711,6 +13746,7 @@ end
 function Profiles.release(pl)
 	Profiles.save(pl)
 	data[pl] = nil
+	redeemT[pl] = nil
 end
 
 function Profiles.addCoins(pl, n, why)
@@ -13811,10 +13847,67 @@ function Profiles.bump(pl, stat, n)
 end
 
 ---------------------------------------------------------------- requests from the shop / locker UI
+-- promo codes (the list is in Codes.luau)
+local function codeExpired(c)
+	if type(c.expires) ~= "string" then
+		return false
+	end
+	local y, m, dd = string.match(c.expires, "^(%d+)-(%d+)-(%d+)$")
+	if not y then
+		return false
+	end
+	local t = os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(dd), hour = 0 })
+	return os.time() >= t
+end
+function Profiles.redeem(pl, text)
+	local d = data[pl]
+	if not d then
+		return false, "Loading..."
+	end
+	-- a short cooldown so nobody can guess codes by spamming
+	local now = os.clock()
+	if redeemT[pl] and now - redeemT[pl] < 2 then
+		return false, "Slow down, try again in a second"
+	end
+	redeemT[pl] = now
+	local key = string.upper(tostring(text or "")):gsub("[^A-Z0-9]", "")
+	if #key == 0 or #key > 24 then
+		return false, "Type a code first"
+	end
+	local c = Codes[key]
+	if type(c) ~= "table" then
+		return false, "That code doesn't exist"
+	end
+	if codeExpired(c) then
+		return false, "That code has expired"
+	end
+	d.redeemed = d.redeemed or {}
+	if d.redeemed[key] then
+		return false, "You already used that code"
+	end
+	d.redeemed[key] = true
+	if codeStats then
+		task.spawn(pcall, function()
+			codeStats:IncrementAsync(key, 1)
+		end)
+	end
+	if c.coins and c.coins > 0 then
+		d.coins += c.coins
+		if Profiles.toast then
+			Profiles.toast(pl, "CODE " .. key .. " · +" .. c.coins .. " COINS!")
+		end
+	end
+	Profiles.save(pl)
+	return true, c.coins or 0
+end
+
 function Profiles.request(pl, what, a, b)
 	local d = data[pl]
 	if not d then
 		return false, "Loading..."
+	end
+	if what == "redeem" then
+		return Profiles.redeem(pl, a)
 	end
 	if what == "buy" then
 		local _, it = Cos.find(a, b)
@@ -14123,7 +14216,7 @@ return Profiles
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="37">
+      <Item class="ModuleScript" referent="38">
         <Properties>
           <string name="Name">Rooms</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -14619,31 +14712,31 @@ return Rooms
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="38">
+  <Item class="SoundService" referent="39">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="39">
+  <Item class="StarterGui" referent="40">
     <Properties>
       <string name="Name">StarterGui</string>
       <bool name="ResetPlayerGuiOnSpawn">false</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="40">
+  <Item class="StarterPlayer" referent="41">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="41">
+    <Item class="StarterPlayerScripts" referent="42">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="42">
+      <Item class="Folder" referent="43">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">BgProps</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -14987,7 +15080,7 @@ return BgProps
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">BossView</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -15141,7 +15234,7 @@ return BossView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Cine</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16995,7 +17088,7 @@ return Cine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">CoinIcon</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -17091,7 +17184,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Fighters</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -17651,7 +17744,7 @@ return Fighters
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Fx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -18563,7 +18656,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Gfx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -18687,7 +18780,7 @@ return Gfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Gore</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -18980,7 +19073,7 @@ return Gore
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -19525,7 +19618,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Impact</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -19920,7 +20013,7 @@ return Impact
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Input</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -20278,7 +20371,7 @@ return Input
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Items</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -20553,7 +20646,7 @@ return Items
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">KillCam</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -20801,7 +20894,7 @@ return KC
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="56">
+        <Item class="LocalScript" referent="57">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -22626,7 +22719,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="57">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">MainMenu</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -22910,7 +23003,7 @@ local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(158, 44), { T
 local BAR_UP = 96 -- about an inch above the bottom edge
 local bar = frame(
 	stageF,
-	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1300, 44) }
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1410, 44) }
 )
 list(bar, 8, Enum.FillDirection.Horizontal)
 local barScale = Instance.new("UIScale")
@@ -22929,6 +23022,7 @@ local stageBtn = barBtn("STAGES")
 local setBtn = barBtn("SETTINGS")
 local ctrlBtn = barBtn("CONTROLS")
 local inviteBtn = barBtn("INVITE +20%", "blue", 124)
+local codesBtn = barBtn("CODES", "gold", 90)
 local chalDot = frame(
 	chalBtn,
 	{ Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -8, 0, -4), BackgroundColor3 = Color3.fromRGB(255, 70, 70), Visible = false, ZIndex = 3 }
@@ -22938,6 +23032,7 @@ corner(chalDot, 6)
 ---------------------------------------------------------------- side boards
 -- edit these two lists for each update
 local NEWS = {
+	{ "CODES ARE HERE!", "Redeem RUMBLE for 500 free coins" },
 	{ "NEW UPDATE", "Scenery props on every stage!" },
 	{ "WINTER SEASON", "Rank up the Season Pass!" },
 	{ "6 NEW FINISHERS", "Decapitate, Impale, Neck Snap…" },
@@ -23277,6 +23372,61 @@ local function codePanel()
 	end)
 end
 
+-------- promo codes
+local function codesPanel()
+	openPanel("codes", "CODES", "Got a code from a video, Discord or the game page? Type it here for free coins.")
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.fromOffset(320, 64)
+	box.Position = UDim2.new(0.5, -230, 0, 30)
+	box.BackgroundColor3 = Color3.fromRGB(30, 30, 46)
+	box.TextColor3 = GOLD
+	box.Font = FONT
+	box.TextSize = 32
+	box.PlaceholderText = "ENTER CODE"
+	box.PlaceholderColor3 = Color3.fromRGB(90, 90, 110)
+	box.Text = ""
+	box.ClearTextOnFocus = false
+	box.ZIndex = 23
+	corner(box, 8)
+	stroke(box, Color3.fromRGB(255, 210, 58), 2, 0.3)
+	box.Parent = pBody
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		local t = string.upper(box.Text):gsub("[^A-Z0-9]", "")
+		t = string.sub(t, 1, 24)
+		if t ~= box.Text then
+			box.Text = t
+		end
+	end)
+	local busy = false
+	local function go()
+		if busy then
+			return
+		end
+		if #box.Text == 0 then
+			toast("Type a code first")
+			return
+		end
+		busy = true
+		ask("redeem", box.Text, nil, function(ok, res)
+			busy = false
+			if ok then
+				closePanel()
+			elseif type(res) == "string" then
+				toast(res)
+			end
+		end)
+	end
+	button(pBody, "REDEEM", "gold", UDim2.fromOffset(130, 64), { Position = UDim2.new(0.5, 100, 0, 30), TextSize = 22, ZIndex = 23 }, go)
+	box.FocusLost:Connect(function(enter)
+		if enter then
+			go()
+		end
+	end)
+	task.defer(function()
+		box:CaptureFocus()
+	end)
+end
+
 -------- weapons
 local function weaponsPanel()
 	local host = isHost()
@@ -23549,6 +23699,7 @@ privBtn.Activated:Connect(function()
 	ask("create", "versus", "priv")
 end)
 codeBtn.Activated:Connect(codePanel)
+codesBtn.Activated:Connect(codesPanel)
 sandBtn.Activated:Connect(function()
 	modeButton("sandbox")
 end)
@@ -23852,7 +24003,7 @@ layoutFor = function(vp)
 	logoScale.Scale = phone and 100 / 190 or 1
 	subL.Visible = not phone
 	bar.Position = UDim2.new(0.5, 0, 1, phone and -30 or -BAR_UP)
-	barScale.Scale = math.min(1, (Wd - 20) / 1304)
+	barScale.Scale = math.min(1, (Wd - 20) / 1402)
 	-- side boards: two per side, stacked from the top
 	local edge = phone and 10 or 18
 	for _, P in sidePanels do
@@ -23956,7 +24107,7 @@ return MM
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="58">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -25491,7 +25642,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="59">
+        <Item class="ModuleScript" referent="60">
           <Properties>
             <string name="Name">View</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -26219,7 +26370,7 @@ return View
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="60">
+        <Item class="ModuleScript" referent="61">
           <Properties>
             <string name="Name">Weapons</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -26354,7 +26505,7 @@ return Weapons
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="61">
+  <Item class="Workspace" referent="62">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>
