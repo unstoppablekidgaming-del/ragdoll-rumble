@@ -222,6 +222,8 @@ for i = 1, #list, BATCH do
 	bar.Size = UDim2.fromScale(done / total, 1)
 	status.Text = string.format("Loading fighters, maps and sounds... %d%%", math.floor(done / total * 100))
 end
+local closed = false
+local close -- defined below
 -- wait for the game's own scripts to build the menu
 local t0 = os.clock()
 while not lp.PlayerGui:FindFirstChild("RagdollRumbleShop") and os.clock() - t0 < 12 do
@@ -233,9 +235,22 @@ go.Text = "CONTINUE"
 go.AutoButtonColor = true
 go.BackgroundColor3 = Color3.fromRGB(255, 200, 60)
 go.TextColor3 = Color3.fromRGB(30, 20, 10)
+-- straight into the action: carry on by itself after a few seconds (the warning stays readable,
+-- and impact frames can be switched off here or any time in SETTINGS)
+task.spawn(function()
+	for n = 6, 1, -1 do
+		if closed then
+			return
+		end
+		go.Text = "CONTINUE (" .. n .. ")"
+		task.wait(1)
+	end
+	if not closed then
+		close()
+	end
+end)
 
-local closed = false
-local function close()
+close = function()
 	if closed then
 		return
 	end
@@ -255,5 +270,6 @@ local function close()
 	end
 	task.wait(0.45)
 	gui:Destroy()
+	lp:SetAttribute("RRLoaded", true)
 end
 go.Activated:Connect(close)

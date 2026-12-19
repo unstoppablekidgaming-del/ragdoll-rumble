@@ -24,6 +24,21 @@ pcall(function()
 	killsBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Kills_v1")
 end)
 
+-- weekly wins: a fresh board every Monday (UTC)
+local function weekId()
+	return math.floor((os.time() / 86400 + 3) / 7)
+end
+local weekBoards = {}
+local function weekBoard(wk)
+	if weekBoards[wk] == nil then
+		weekBoards[wk] = false
+		pcall(function()
+			weekBoards[wk] = DataStoreService:GetOrderedDataStore("RagdollRumble_Week_" .. wk)
+		end)
+	end
+	return weekBoards[wk] or nil
+end
+
 local rpBoard = nil
 pcall(function()
 	rpBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_RP_v1")
@@ -271,6 +286,12 @@ function Profiles.load(pl)
 		end
 		base.lastDay = day
 	end
+	-- this week's wins are counted from where the week started
+	local wk = weekId()
+	if base.wk ~= wk then
+		base.wk = wk
+		base.wkBase = (base.stats and base.stats.wins) or 0
+	end
 	Profiles.ensureCh(base)
 	return base
 end
@@ -288,6 +309,17 @@ function Profiles.save(pl)
 	if winsBoard then
 		pcall(function()
 			winsBoard:SetAsync("u" .. pl.UserId, d.stats.wins)
+		end)
+	end
+	local wk = weekId()
+	if d.wk ~= wk then
+		d.wk, d.wkBase = wk, d.stats.wins
+	end
+	local weekWins = d.stats.wins - (d.wkBase or d.stats.wins)
+	local wb = weekBoard(wk)
+	if wb and weekWins > 0 then
+		pcall(function()
+			wb:SetAsync("u" .. pl.UserId, weekWins)
 		end)
 	end
 	if killsBoard and (d.stats.kills or 0) > 0 then
@@ -314,6 +346,17 @@ function Profiles.addCoins(pl, n, why)
 	end
 	if d.passes.VIP and n > 0 and why ~= "purchase" then
 		n *= 2
+	end
+	-- playing with a friend in the same server: +20% on everything earned in fights
+	local friendly = n > 0
+		and (pl:GetAttribute("RRFriends") or 0) > 0
+		and why ~= "purchase"
+		and why ~= "CHALLENGE"
+		and not string.find(why or "", "STREAK")
+		and not string.match(why or "", "^LEVEL %d+$")
+	if friendly then
+		n = math.ceil(n * 1.2)
+		why = why and (why .. " · +20% FRIENDS") or nil
 	end
 	d.coins += n
 	if Profiles.toast and why then
@@ -525,6 +568,8 @@ function Profiles.request(pl, what, a, b)
 			return true, Profiles.topRp()
 		elseif a == "donors" then
 			return true, Profiles.topDonors()
+		elseif a == "week" then
+			return true, Profiles.topWeek()
 		end
 		return true, Profiles.topWins()
 	elseif what == "buyRobux" then
@@ -666,6 +711,35 @@ function Profiles.topWins()
 end
 function Profiles.topRp()
 	return topOf(rpBoard, "rp")
+end
+function Profiles.topWeek()
+	local wk = weekId()
+	return topOf(weekBoard(wk), "week" .. wk)
+end
+-- who has a friend in this server (for the friend bonus); called when anyone joins or leaves
+local friendCache = {}
+function Profiles.updateFriends()
+	local list = Players:GetPlayers()
+	for _, a in list do
+		local n = 0
+		for _, b in list do
+			if a ~= b then
+				local key = math.min(a.UserId, b.UserId) .. ":" .. math.max(a.UserId, b.UserId)
+				if friendCache[key] == nil then
+					local ok, yes = pcall(function()
+						return a:IsFriendsWithAsync(b.UserId)
+					end)
+					friendCache[key] = ok and yes or false
+				end
+				if friendCache[key] then
+					n += 1
+				end
+			end
+		end
+		if a.Parent then
+			a:SetAttribute("RRFriends", n)
+		end
+	end
 end
 function Profiles.topDonors()
 	return topOf(donorBoard, "donors")

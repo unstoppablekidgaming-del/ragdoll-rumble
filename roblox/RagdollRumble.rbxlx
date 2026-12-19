@@ -285,6 +285,8 @@ for i = 1, #list, BATCH do
 	bar.Size = UDim2.fromScale(done / total, 1)
 	status.Text = string.format("Loading fighters, maps and sounds... %d%%", math.floor(done / total * 100))
 end
+local closed = false
+local close -- defined below
 -- wait for the game's own scripts to build the menu
 local t0 = os.clock()
 while not lp.PlayerGui:FindFirstChild("RagdollRumbleShop") and os.clock() - t0 < 12 do
@@ -296,9 +298,22 @@ go.Text = "CONTINUE"
 go.AutoButtonColor = true
 go.BackgroundColor3 = Color3.fromRGB(255, 200, 60)
 go.TextColor3 = Color3.fromRGB(30, 20, 10)
+-- straight into the action: carry on by itself after a few seconds (the warning stays readable,
+-- and impact frames can be switched off here or any time in SETTINGS)
+task.spawn(function()
+	for n = 6, 1, -1 do
+		if closed then
+			return
+		end
+		go.Text = "CONTINUE (" .. n .. ")"
+		task.wait(1)
+	end
+	if not closed then
+		close()
+	end
+end)
 
-local closed = false
-local function close()
+close = function()
 	if closed then
 		return
 	end
@@ -318,6 +333,7 @@ local function close()
 	end
 	task.wait(0.45)
 	gui:Destroy()
+	lp:SetAttribute("RRLoaded", true)
 end
 go.Activated:Connect(close)
 ]]></string>
@@ -4406,10 +4422,38 @@ return {
 -- Generated from the web version of Ragdoll Rumble. Units are the web game's pixels (y grows downward).
 return {
 	AI_LV = {
-		{ name = "EASY", err = 0.3, sway = 0.11, turn = 3.2, lead = 0, react = 0.55, tap = 0.42, block = 0.03, hay = 0 },
-		{ name = "NORMAL", err = 0.17, sway = 0.065, turn = 5.5, lead = 0.35, react = 0.33, tap = 0.28, block = 0.12, hay = 0.05 },
-		{ name = "HARD", err = 0.085, sway = 0.035, turn = 9, lead = 0.7, react = 0.19, tap = 0.18, block = 0.3, hay = 0.08 },
-		{ name = "EXPERT", err = 0.035, sway = 0.015, turn = 16, lead = 1, react = 0.1, tap = 0.12, block = 0.5, hay = 0.1 },
+		-- dmg: share of normal damage a bot deals to real players; focus: how much more a bot prefers
+		-- other bots over real players as targets (so they do not all gang up on you); rest: pause after a burst
+		{ name = "EASY", err = 0.5, sway = 0.18, turn = 2.2, lead = 0, react = 0.9, tap = 0.7, block = 0, hay = 0, dmg = 0.45, focus = 1.7, rest = 1.3 },
+		{
+			name = "NORMAL",
+			err = 0.32,
+			sway = 0.12,
+			turn = 3.2,
+			lead = 0.1,
+			react = 0.6,
+			tap = 0.5,
+			block = 0.04,
+			hay = 0.02,
+			dmg = 0.6,
+			focus = 1.45,
+			rest = 0.9,
+		},
+		{
+			name = "HARD",
+			err = 0.17,
+			sway = 0.065,
+			turn = 5.5,
+			lead = 0.35,
+			react = 0.35,
+			tap = 0.3,
+			block = 0.12,
+			hay = 0.05,
+			dmg = 0.8,
+			focus = 1.2,
+			rest = 0.45,
+		},
+		{ name = "EXPERT", err = 0.085, sway = 0.035, turn = 9, lead = 0.7, react = 0.19, tap = 0.18, block = 0.3, hay = 0.08, dmg = 1, focus = 1, rest = 0 },
 	},
 	HATS = {
 		"Cap",
@@ -6429,7 +6473,7 @@ function AI.think(p, dt)
 		return s
 	end
 	local A, m = p.ai, G.map
-	local lvl = clamp(math.floor(G.settings.cpu or 1), 0, 3)
+	local lvl = clamp(math.floor(G.settings.cpu or 0), 0, 3)
 	local L = AI_LV[lvl + 1]
 	A.jumpCd -= dt
 	A.react -= dt
@@ -6439,12 +6483,17 @@ function AI.think(p, dt)
 	local tgt, td = nil, 1e9
 	for _, q in G.players do
 		if q ~= p and q.alive then
-			local d = hypot(q.x - p.x, q.y - p.y) * (q.weapon and 0.9 or 1)
+			local d = hypot(q.x - p.x, q.y - p.y) * (q.weapon and 0.9 or 1) * (q.cpu and 1 or L.focus)
+			-- stick with the current target a little, so bots do not flick between fighters
+			if q == A.tgt then
+				d *= 0.8
+			end
 			if d < td then
 				td, tgt = d, q
 			end
 		end
 	end
+	A.tgt = tgt
 	if G.mode == "boss" then
 		tgt = F.bossTarget and F.bossTarget() or nil
 		td = tgt and hypot(tgt.x - p.x, tgt.y - p.y) or 1e9
@@ -6655,6 +6704,14 @@ function AI.think(p, dt)
 			fire = dist < 600 and los
 		elseif los and dist < (w.kind == "flame" and 330 or w.kind == "tesla" and (w.range or 400) or 1500) then
 			fire = true
+		end
+		-- fire in bursts with a breather between them, so there is a window to fight back
+		A.burstT = (A.burstT or 0) - dt
+		if L.rest > 0 and A.burstT <= -L.rest * rand(0.7, 1.3) then
+			A.burstT = rand(0.7, 1.3)
+		end
+		if L.rest > 0 and A.burstT <= 0 and w and w.kind ~= "melee" then
+			fire = false
 		end
 		if fire then
 			if A.react <= 0 then
@@ -7978,7 +8035,7 @@ Core.G = {
 	events = {},
 	feed = {},
 	mode = "versus",
-	settings = { hp = 100, cpu = 1, crate = 1, gore = "extreme" },
+	settings = { hp = 100, cpu = 0, crate = 1, gore = "extreme" },
 	isClient = false,
 	crateT = 2,
 	cd = 0,
@@ -9250,6 +9307,7 @@ local World = require(script.Parent.World)
 local Data = script.Parent.Parent:WaitForChild("Data")
 local MOVES = require(Data.Moves)
 local Colors = require(Data.Colors)
+local AI_LV = require(Data.Misc).AI_LV
 
 local G, F, ev = Core.G, Core.F, Core.ev
 local GRAV, JUMP, PGRAV, STEP, TAU = Core.GRAV, Core.JUMP, Core.PGRAV, Core.STEP, Core.TAU
@@ -10408,6 +10466,11 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 		elseif dmg < 300 then
 			dmg = 0
 		end
+	end
+	-- bots hit real players softer, by bot level (hazards and instant kills are unchanged)
+	if src and src.cpu and not self.cpu and dmg < 300 then
+		local L = AI_LV[math.clamp(math.floor(G.settings.cpu or 0), 0, 3) + 1]
+		dmg *= L.dmg or 1
 	end
 	if self.blocking then
 		local fx = o.fx or (self.x + self.face)
@@ -12673,7 +12736,7 @@ local Profiles = require(script.Parent.Profiles)
 local Rooms = require(script.Parent.Rooms)
 
 local G, F = Core.G, Core.F
-G.settings = { hp = 100, cpu = 1, crate = 1, mode = "versus", minFighters = 4, winTarget = 7 }
+G.settings = { hp = 100, cpu = 0, crate = 1, mode = "versus", minFighters = 4, winTarget = 7 }
 
 ---------------------------------------------------------------- remotes
 local folder = Instance.new("Folder")
@@ -13177,12 +13240,16 @@ local function onJoin(pl)
 end
 
 Players.PlayerAdded:Connect(onJoin)
+Players.PlayerAdded:Connect(function()
+	task.spawn(Profiles.updateFriends)
+end)
 for _, pl in Players:GetPlayers() do
 	task.spawn(onJoin, pl)
 end
 
 Players.PlayerRemoving:Connect(function(pl)
 	task.defer(Rooms.onLeave, pl)
+	task.defer(Profiles.updateFriends)
 	local p = fighterOf[pl]
 	if p then
 		if p.alive then
@@ -13330,6 +13397,21 @@ local killsBoard = nil -- kills per player, read for the menu's WINS & KILLS boa
 pcall(function()
 	killsBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Kills_v1")
 end)
+
+-- weekly wins: a fresh board every Monday (UTC)
+local function weekId()
+	return math.floor((os.time() / 86400 + 3) / 7)
+end
+local weekBoards = {}
+local function weekBoard(wk)
+	if weekBoards[wk] == nil then
+		weekBoards[wk] = false
+		pcall(function()
+			weekBoards[wk] = DataStoreService:GetOrderedDataStore("RagdollRumble_Week_" .. wk)
+		end)
+	end
+	return weekBoards[wk] or nil
+end
 
 local rpBoard = nil
 pcall(function()
@@ -13578,6 +13660,12 @@ function Profiles.load(pl)
 		end
 		base.lastDay = day
 	end
+	-- this week's wins are counted from where the week started
+	local wk = weekId()
+	if base.wk ~= wk then
+		base.wk = wk
+		base.wkBase = (base.stats and base.stats.wins) or 0
+	end
 	Profiles.ensureCh(base)
 	return base
 end
@@ -13595,6 +13683,17 @@ function Profiles.save(pl)
 	if winsBoard then
 		pcall(function()
 			winsBoard:SetAsync("u" .. pl.UserId, d.stats.wins)
+		end)
+	end
+	local wk = weekId()
+	if d.wk ~= wk then
+		d.wk, d.wkBase = wk, d.stats.wins
+	end
+	local weekWins = d.stats.wins - (d.wkBase or d.stats.wins)
+	local wb = weekBoard(wk)
+	if wb and weekWins > 0 then
+		pcall(function()
+			wb:SetAsync("u" .. pl.UserId, weekWins)
 		end)
 	end
 	if killsBoard and (d.stats.kills or 0) > 0 then
@@ -13621,6 +13720,17 @@ function Profiles.addCoins(pl, n, why)
 	end
 	if d.passes.VIP and n > 0 and why ~= "purchase" then
 		n *= 2
+	end
+	-- playing with a friend in the same server: +20% on everything earned in fights
+	local friendly = n > 0
+		and (pl:GetAttribute("RRFriends") or 0) > 0
+		and why ~= "purchase"
+		and why ~= "CHALLENGE"
+		and not string.find(why or "", "STREAK")
+		and not string.match(why or "", "^LEVEL %d+$")
+	if friendly then
+		n = math.ceil(n * 1.2)
+		why = why and (why .. " · +20% FRIENDS") or nil
 	end
 	d.coins += n
 	if Profiles.toast and why then
@@ -13832,6 +13942,8 @@ function Profiles.request(pl, what, a, b)
 			return true, Profiles.topRp()
 		elseif a == "donors" then
 			return true, Profiles.topDonors()
+		elseif a == "week" then
+			return true, Profiles.topWeek()
 		end
 		return true, Profiles.topWins()
 	elseif what == "buyRobux" then
@@ -13974,6 +14086,35 @@ end
 function Profiles.topRp()
 	return topOf(rpBoard, "rp")
 end
+function Profiles.topWeek()
+	local wk = weekId()
+	return topOf(weekBoard(wk), "week" .. wk)
+end
+-- who has a friend in this server (for the friend bonus); called when anyone joins or leaves
+local friendCache = {}
+function Profiles.updateFriends()
+	local list = Players:GetPlayers()
+	for _, a in list do
+		local n = 0
+		for _, b in list do
+			if a ~= b then
+				local key = math.min(a.UserId, b.UserId) .. ":" .. math.max(a.UserId, b.UserId)
+				if friendCache[key] == nil then
+					local ok, yes = pcall(function()
+						return a:IsFriendsWithAsync(b.UserId)
+					end)
+					friendCache[key] = ok and yes or false
+				end
+				if friendCache[key] then
+					n += 1
+				end
+			end
+		end
+		if a.Parent then
+			a:SetAttribute("RRFriends", n)
+		end
+	end
+end
 function Profiles.topDonors()
 	return topOf(donorBoard, "donors")
 end
@@ -14072,7 +14213,7 @@ function Rooms.state()
 		bots = G.settings.bots or G.settings.minFighters or 4,
 		hp = G.settings.hp or 100,
 		win = G.settings.winTarget or 0,
-		cpu = G.settings.cpu or 1,
+		cpu = G.settings.cpu or 0,
 		crate = G.settings.crate or 1,
 		ts = G.settings.ts or 1,
 		grav = G.settings.grav or 1,
@@ -14106,7 +14247,7 @@ local function becomeRoom(info, hostPl)
 	G.settings.minFighters = nil
 	if info.mode == "ranked" then
 		-- fixed rules for everyone: one bot fills in until a second player arrives
-		G.settings.bots, G.settings.winTarget, G.settings.hp, G.settings.cpu = 1, 5, 100, 2
+		G.settings.bots, G.settings.winTarget, G.settings.hp, G.settings.cpu = 1, 5, 100, 1
 		G.settings.ts, G.settings.grav, G.settings.wOff, G.settings.mapOff = 1, 1, {}, {}
 	end
 end
@@ -14345,7 +14486,7 @@ function Rooms.host(pl, key, val)
 	elseif key == "win" then
 		S.winTarget = nextIn(WIN_STEPS, S.winTarget or 5)
 	elseif key == "cpu" then
-		S.cpu = ((S.cpu or 1) + 1) % 4
+		S.cpu = ((S.cpu or 0) + 1) % 4
 	elseif key == "crate" then
 		S.crate = nextIn(CRATE_STEPS, S.crate or 1)
 	elseif key == "weapon" and type(val) == "string" then
@@ -22769,7 +22910,7 @@ local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(158, 44), { T
 local BAR_UP = 96 -- about an inch above the bottom edge
 local bar = frame(
 	stageF,
-	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1240, 44) }
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1300, 44) }
 )
 list(bar, 8, Enum.FillDirection.Horizontal)
 local barScale = Instance.new("UIScale")
@@ -22787,6 +22928,7 @@ local wepBtn = barBtn("WEAPONS")
 local stageBtn = barBtn("STAGES")
 local setBtn = barBtn("SETTINGS")
 local ctrlBtn = barBtn("CONTROLS")
+local inviteBtn = barBtn("INVITE +20%", "blue", 124)
 local chalDot = frame(
 	chalBtn,
 	{ Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -8, 0, -4), BackgroundColor3 = Color3.fromRGB(255, 70, 70), Visible = false, ZIndex = 3 }
@@ -23340,7 +23482,7 @@ local function hostPanel()
 	opt(b, "+", false, 50, function()
 		ask("host", "bots", math.min(7, (R.bots or 3) + 1))
 	end)
-	opt(b, "BOT LEVEL: " .. ({ "EASY", "NORMAL", "HARD", "BRUTAL" })[(R.cpu or 1) + 1], false, 200, function()
+	opt(b, "BOT LEVEL: " .. ({ "EASY", "NORMAL", "HARD", "BRUTAL" })[(R.cpu or 0) + 1], false, 200, function()
 		ask("host", "cpu")
 	end)
 	local h = line("FIGHT")
@@ -23452,7 +23594,7 @@ end)
 local pauseF = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, Visible = false, ZIndex = 15 })
 local pauseCol = frame(
 	pauseF,
-	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 520), ZIndex = 15 }
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 580), ZIndex = 15 }
 )
 list(pauseCol, 10)
 label(pauseCol, "PAUSED", 54, WHITE, { Size = UDim2.fromOffset(360, 64), LayoutOrder = 0, ZIndex = 16 })
@@ -23487,6 +23629,11 @@ pbtn("SETTINGS", "plain", 6, function()
 end)
 pbtn("CONTROLS", "plain", 7, function()
 	controlsPanel()
+end)
+pbtn("INVITE FRIENDS · +20%", "blue", 10, function()
+	if MM.invite then
+		MM.invite()
+	end
 end)
 pbtn("QUIT TO MENU", "red", 8, function()
 	setPaused(false)
@@ -23705,7 +23852,7 @@ layoutFor = function(vp)
 	logoScale.Scale = phone and 100 / 190 or 1
 	subL.Visible = not phone
 	bar.Position = UDim2.new(0.5, 0, 1, phone and -30 or -BAR_UP)
-	barScale.Scale = math.min(1, (Wd - 20) / 1172)
+	barScale.Scale = math.min(1, (Wd - 20) / 1304)
 	-- side boards: two per side, stacked from the top
 	local edge = phone and 10 or 18
 	for _, P in sidePanels do
@@ -23749,6 +23896,60 @@ UIS.InputBegan:Connect(function(io, gp)
 		end
 	end
 end)
+
+---------------------------------------------------------------- friends: invite prompt and the friend bonus
+local SocialService = game:GetService("SocialService")
+local function invite()
+	task.spawn(function()
+		local ok, can = pcall(function()
+			return SocialService:CanSendGameInviteAsync(LP)
+		end)
+		if ok and can then
+			pcall(function()
+				SocialService:PromptGameInvite(LP)
+			end)
+		else
+			toast("Invites aren't available on this account right now")
+		end
+	end)
+end
+MM.invite = invite
+inviteBtn.Activated:Connect(invite)
+local function friendBadge()
+	local n = LP:GetAttribute("RRFriends") or 0
+	inviteBtn.Text = n > 0 and "FRIENDS +20% ✓" or "INVITE +20%"
+	restyle(inviteBtn, n > 0 and "quick" or "blue")
+end
+LP:GetAttributeChangedSignal("RRFriends"):Connect(function()
+	local had = inviteBtn.Text:find("✓") ~= nil
+	friendBadge()
+	if not had and (LP:GetAttribute("RRFriends") or 0) > 0 then
+		toast("A FRIEND IS HERE · +20% COINS FROM FIGHTS")
+	end
+end)
+friendBadge()
+
+---------------------------------------------------------------- straight into the action
+-- once the loading screen closes, a new player is dropped into the live fight (no menus first);
+-- the menu is one tap away on the pause button or P
+local autoJoined = false
+local function autoJoin()
+	if autoJoined or not LP:GetAttribute("RRLoaded") then
+		return
+	end
+	autoJoined = true
+	if MM.inFight or shade.Visible then
+		return
+	end
+	task.delay(0.3, function()
+		if not MM.inFight then
+			ask("play")
+			toast("FIGHT! · PRESS P OR ☰ FOR THE MENU")
+		end
+	end)
+end
+LP:GetAttributeChangedSignal("RRLoaded"):Connect(autoJoin)
+autoJoin()
 
 refresh()
 return MM
@@ -24858,20 +25059,20 @@ end
 
 ---------------------------------------------------------------- LEADERBOARD (most wins, all servers)
 local boardCache = {}
-local boardMode = "wins"
+local boardMode = "week"
 local function boardTab()
 	local P = Menu.profile
 	local sw = Instance.new("Frame")
 	sw.BackgroundTransparency = 1
 	sw.Size = UDim2.new(0.62, 0, 0, 32)
 	sw.Parent = body
-	for i, m in { { "wins", "MOST WINS" }, { "rp", "RANKED" }, { "donors", "TOP DONORS" } } do
+	for i, m in { { "week", "THIS WEEK" }, { "wins", "ALL-TIME" }, { "rp", "RANKED" }, { "donors", "TOP DONORS" } } do
 		local on = boardMode == m[1]
 		local b = button(
 			sw,
 			m[2],
 			on and GOLD or Color3.fromRGB(34, 34, 54),
-			{ Position = UDim2.fromOffset((i - 1) * 150, 0), Size = UDim2.fromOffset(142, 30), TextSize = 15 }
+			{ Position = UDim2.fromOffset((i - 1) * 128, 0), Size = UDim2.fromOffset(122, 30), TextSize = 14 }
 		)
 		if on then
 			b.TextColor3 = Color3.fromRGB(30, 20, 10)
@@ -24889,7 +25090,8 @@ local function boardTab()
 	local mode = boardMode
 	label(
 		sc,
-		({ rp = "🏆 TOP 10 · HIGHEST RANK", donors = "♥ TOP 10 · MOST DONATED" })[mode] or "🏆 TOP 10 · MOST WINS",
+		({ rp = "🏆 TOP 10 · HIGHEST RANK", donors = "♥ TOP 10 · MOST DONATED", week = "📅 TOP 10 · WINS THIS WEEK (NEW BOARD EVERY MONDAY)" })[mode]
+			or "🏆 TOP 10 · MOST WINS",
 		24,
 		GOLD,
 		{ Size = UDim2.new(1, -10, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 0 }

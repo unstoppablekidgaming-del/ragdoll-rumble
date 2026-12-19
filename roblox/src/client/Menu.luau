@@ -1098,20 +1098,20 @@ end
 
 ---------------------------------------------------------------- LEADERBOARD (most wins, all servers)
 local boardCache = {}
-local boardMode = "wins"
+local boardMode = "week"
 local function boardTab()
 	local P = Menu.profile
 	local sw = Instance.new("Frame")
 	sw.BackgroundTransparency = 1
 	sw.Size = UDim2.new(0.62, 0, 0, 32)
 	sw.Parent = body
-	for i, m in { { "wins", "MOST WINS" }, { "rp", "RANKED" }, { "donors", "TOP DONORS" } } do
+	for i, m in { { "week", "THIS WEEK" }, { "wins", "ALL-TIME" }, { "rp", "RANKED" }, { "donors", "TOP DONORS" } } do
 		local on = boardMode == m[1]
 		local b = button(
 			sw,
 			m[2],
 			on and GOLD or Color3.fromRGB(34, 34, 54),
-			{ Position = UDim2.fromOffset((i - 1) * 150, 0), Size = UDim2.fromOffset(142, 30), TextSize = 15 }
+			{ Position = UDim2.fromOffset((i - 1) * 128, 0), Size = UDim2.fromOffset(122, 30), TextSize = 14 }
 		)
 		if on then
 			b.TextColor3 = Color3.fromRGB(30, 20, 10)
@@ -1129,7 +1129,8 @@ local function boardTab()
 	local mode = boardMode
 	label(
 		sc,
-		({ rp = "🏆 TOP 10 · HIGHEST RANK", donors = "♥ TOP 10 · MOST DONATED" })[mode] or "🏆 TOP 10 · MOST WINS",
+		({ rp = "🏆 TOP 10 · HIGHEST RANK", donors = "♥ TOP 10 · MOST DONATED", week = "📅 TOP 10 · WINS THIS WEEK (NEW BOARD EVERY MONDAY)" })[mode]
+			or "🏆 TOP 10 · MOST WINS",
 		24,
 		GOLD,
 		{ Size = UDim2.new(1, -10, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 0 }

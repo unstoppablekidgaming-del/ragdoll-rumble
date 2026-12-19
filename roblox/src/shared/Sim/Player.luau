@@ -6,6 +6,7 @@ local World = require(script.Parent.World)
 local Data = script.Parent.Parent:WaitForChild("Data")
 local MOVES = require(Data.Moves)
 local Colors = require(Data.Colors)
+local AI_LV = require(Data.Misc).AI_LV
 
 local G, F, ev = Core.G, Core.F, Core.ev
 local GRAV, JUMP, PGRAV, STEP, TAU = Core.GRAV, Core.JUMP, Core.PGRAV, Core.STEP, Core.TAU
@@ -1164,6 +1165,11 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 		elseif dmg < 300 then
 			dmg = 0
 		end
+	end
+	-- bots hit real players softer, by bot level (hazards and instant kills are unchanged)
+	if src and src.cpu and not self.cpu and dmg < 300 then
+		local L = AI_LV[math.clamp(math.floor(G.settings.cpu or 0), 0, 3) + 1]
+		dmg *= L.dmg or 1
 	end
 	if self.blocking then
 		local fx = o.fx or (self.x + self.face)

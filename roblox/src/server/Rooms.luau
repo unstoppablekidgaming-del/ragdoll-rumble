@@ -85,7 +85,7 @@ function Rooms.state()
 		bots = G.settings.bots or G.settings.minFighters or 4,
 		hp = G.settings.hp or 100,
 		win = G.settings.winTarget or 0,
-		cpu = G.settings.cpu or 1,
+		cpu = G.settings.cpu or 0,
 		crate = G.settings.crate or 1,
 		ts = G.settings.ts or 1,
 		grav = G.settings.grav or 1,
@@ -119,7 +119,7 @@ local function becomeRoom(info, hostPl)
 	G.settings.minFighters = nil
 	if info.mode == "ranked" then
 		-- fixed rules for everyone: one bot fills in until a second player arrives
-		G.settings.bots, G.settings.winTarget, G.settings.hp, G.settings.cpu = 1, 5, 100, 2
+		G.settings.bots, G.settings.winTarget, G.settings.hp, G.settings.cpu = 1, 5, 100, 1
 		G.settings.ts, G.settings.grav, G.settings.wOff, G.settings.mapOff = 1, 1, {}, {}
 	end
 end
@@ -358,7 +358,7 @@ function Rooms.host(pl, key, val)
 	elseif key == "win" then
 		S.winTarget = nextIn(WIN_STEPS, S.winTarget or 5)
 	elseif key == "cpu" then
-		S.cpu = ((S.cpu or 1) + 1) % 4
+		S.cpu = ((S.cpu or 0) + 1) % 4
 	elseif key == "crate" then
 		S.crate = nextIn(CRATE_STEPS, S.crate or 1)
 	elseif key == "weapon" and type(val) == "string" then

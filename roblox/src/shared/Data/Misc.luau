@@ -2,10 +2,38 @@
 -- Generated from the web version of Ragdoll Rumble. Units are the web game's pixels (y grows downward).
 return {
 	AI_LV = {
-		{ name = "EASY", err = 0.3, sway = 0.11, turn = 3.2, lead = 0, react = 0.55, tap = 0.42, block = 0.03, hay = 0 },
-		{ name = "NORMAL", err = 0.17, sway = 0.065, turn = 5.5, lead = 0.35, react = 0.33, tap = 0.28, block = 0.12, hay = 0.05 },
-		{ name = "HARD", err = 0.085, sway = 0.035, turn = 9, lead = 0.7, react = 0.19, tap = 0.18, block = 0.3, hay = 0.08 },
-		{ name = "EXPERT", err = 0.035, sway = 0.015, turn = 16, lead = 1, react = 0.1, tap = 0.12, block = 0.5, hay = 0.1 },
+		-- dmg: share of normal damage a bot deals to real players; focus: how much more a bot prefers
+		-- other bots over real players as targets (so they do not all gang up on you); rest: pause after a burst
+		{ name = "EASY", err = 0.5, sway = 0.18, turn = 2.2, lead = 0, react = 0.9, tap = 0.7, block = 0, hay = 0, dmg = 0.45, focus = 1.7, rest = 1.3 },
+		{
+			name = "NORMAL",
+			err = 0.32,
+			sway = 0.12,
+			turn = 3.2,
+			lead = 0.1,
+			react = 0.6,
+			tap = 0.5,
+			block = 0.04,
+			hay = 0.02,
+			dmg = 0.6,
+			focus = 1.45,
+			rest = 0.9,
+		},
+		{
+			name = "HARD",
+			err = 0.17,
+			sway = 0.065,
+			turn = 5.5,
+			lead = 0.35,
+			react = 0.35,
+			tap = 0.3,
+			block = 0.12,
+			hay = 0.05,
+			dmg = 0.8,
+			focus = 1.2,
+			rest = 0.45,
+		},
+		{ name = "EXPERT", err = 0.085, sway = 0.035, turn = 9, lead = 0.7, react = 0.19, tap = 0.18, block = 0.3, hay = 0.08, dmg = 1, focus = 1, rest = 0 },
 	},
 	HATS = {
 		"Cap",

@@ -22,7 +22,7 @@ Core.G = {
 	events = {},
 	feed = {},
 	mode = "versus",
-	settings = { hp = 100, cpu = 1, crate = 1, gore = "extreme" },
+	settings = { hp = 100, cpu = 0, crate = 1, gore = "extreme" },
 	isClient = false,
 	crateT = 2,
 	cd = 0,

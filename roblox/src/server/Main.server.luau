@@ -16,7 +16,7 @@ local Profiles = require(script.Parent.Profiles)
 local Rooms = require(script.Parent.Rooms)
 
 local G, F = Core.G, Core.F
-G.settings = { hp = 100, cpu = 1, crate = 1, mode = "versus", minFighters = 4, winTarget = 7 }
+G.settings = { hp = 100, cpu = 0, crate = 1, mode = "versus", minFighters = 4, winTarget = 7 }
 
 ---------------------------------------------------------------- remotes
 local folder = Instance.new("Folder")
@@ -520,12 +520,16 @@ local function onJoin(pl)
 end
 
 Players.PlayerAdded:Connect(onJoin)
+Players.PlayerAdded:Connect(function()
+	task.spawn(Profiles.updateFriends)
+end)
 for _, pl in Players:GetPlayers() do
 	task.spawn(onJoin, pl)
 end
 
 Players.PlayerRemoving:Connect(function(pl)
 	task.defer(Rooms.onLeave, pl)
+	task.defer(Profiles.updateFriends)
 	local p = fighterOf[pl]
 	if p then
 		if p.alive then

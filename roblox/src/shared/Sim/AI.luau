@@ -98,7 +98,7 @@ function AI.think(p, dt)
 		return s
 	end
 	local A, m = p.ai, G.map
-	local lvl = clamp(math.floor(G.settings.cpu or 1), 0, 3)
+	local lvl = clamp(math.floor(G.settings.cpu or 0), 0, 3)
 	local L = AI_LV[lvl + 1]
 	A.jumpCd -= dt
 	A.react -= dt
@@ -108,12 +108,17 @@ function AI.think(p, dt)
 	local tgt, td = nil, 1e9
 	for _, q in G.players do
 		if q ~= p and q.alive then
-			local d = hypot(q.x - p.x, q.y - p.y) * (q.weapon and 0.9 or 1)
+			local d = hypot(q.x - p.x, q.y - p.y) * (q.weapon and 0.9 or 1) * (q.cpu and 1 or L.focus)
+			-- stick with the current target a little, so bots do not flick between fighters
+			if q == A.tgt then
+				d *= 0.8
+			end
 			if d < td then
 				td, tgt = d, q
 			end
 		end
 	end
+	A.tgt = tgt
 	if G.mode == "boss" then
 		tgt = F.bossTarget and F.bossTarget() or nil
 		td = tgt and hypot(tgt.x - p.x, tgt.y - p.y) or 1e9
@@ -324,6 +329,14 @@ function AI.think(p, dt)
 			fire = dist < 600 and los
 		elseif los and dist < (w.kind == "flame" and 330 or w.kind == "tesla" and (w.range or 400) or 1500) then
 			fire = true
+		end
+		-- fire in bursts with a breather between them, so there is a window to fight back
+		A.burstT = (A.burstT or 0) - dt
+		if L.rest > 0 and A.burstT <= -L.rest * rand(0.7, 1.3) then
+			A.burstT = rand(0.7, 1.3)
+		end
+		if L.rest > 0 and A.burstT <= 0 and w and w.kind ~= "melee" then
+			fire = false
 		end
 		if fire then
 			if A.react <= 0 then

@@ -387,7 +387,7 @@ const COLORS = [
   { n: 'PURPLE', c: '#b56bff' }, { n: 'ORANGE', c: '#ff9a2e' }, { n: 'PINK', c: '#ff6bd0' }, { n: 'WHITE', c: '#eef2f6' }
 ];
 const DEFAULT_SET = {
-  mode: 'versus', gore: 'extreme', chunks: true, look: 'minimal', titan: true, bomb: true, winScore: 5, crate: 1, hp: 100, cpu: 1, slowmo: true, killcam: 'final', impact: true, shake: 1, volume: 0.6, fx: 1, order: 'cycle', hud: true,
+  mode: 'versus', gore: 'extreme', chunks: true, look: 'minimal', titan: true, bomb: true, winScore: 5, crate: 1, hp: 100, cpu: 0, slowmo: true, killcam: 'final', impact: true, shake: 1, volume: 0.6, fx: 1, order: 'cycle', hud: true,
   slots: [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ mode: i === 0 ? 'k1' : i === 1 ? 'k2' : 'off', color: i })),
   wOff: {}, mOff: {}
 };
@@ -2021,6 +2021,7 @@ class Player {
     if (!this.alive || this.spawnInv > 0) return;
     if (G.mode === 'boss' && !G.attract && src && src.isPlayer && src !== this) return;
     if (G.mode === 'tag' && !G.attract) { if (src && src.isPlayer && src !== this) { tagPass(src, this); dmg = 0; } else if (dmg < 300) dmg = 0; }
+    if (src && src.cpu && !this.cpu && !G.attract && dmg < 300) dmg *= AI_LV[clamp(SET.cpu | 0, 0, 3)].dmg;
     if (kcWants(this, src, dmg, o)) { startKillCam(this, src, o, () => this.hurt(dmg, kx, ky, src, wname, Object.assign({}, o, { kc: 1 }))); return; }
     if (this.blocking) {
       const fx = o.fx === undefined ? this.x + this.face : o.fx, front = sgn(fx - this.x) === this.face || Math.abs(fx - this.x) < 8;
@@ -2780,10 +2781,11 @@ function dangerAt(x, y) {
 // bot skill levels: aim error (radians, re-picked every ~half second), hand sway, how fast the aim can swing,
 // how much they lead a moving target, reaction time, trigger tap interval, blocking and haymaker use
 const AI_LV = [
-  { name: 'EASY', err: .3, sway: .11, turn: 3.2, lead: 0, react: .55, tap: .42, block: .03, hay: 0 },
-  { name: 'NORMAL', err: .17, sway: .065, turn: 5.5, lead: .35, react: .33, tap: .28, block: .12, hay: .05 },
-  { name: 'HARD', err: .085, sway: .035, turn: 9, lead: .7, react: .19, tap: .18, block: .3, hay: .08 },
-  { name: 'EXPERT', err: .035, sway: .015, turn: 16, lead: 1, react: .1, tap: .12, block: .5, hay: .1 },
+  // dmg: share of normal damage dealt to real players; focus: preference for other bots over real players; rest: pause between bursts
+  { name: 'EASY', err: .5, sway: .18, turn: 2.2, lead: 0, react: .9, tap: .7, block: 0, hay: 0, dmg: .45, focus: 1.7, rest: 1.3 },
+  { name: 'NORMAL', err: .32, sway: .12, turn: 3.2, lead: .1, react: .6, tap: .5, block: .04, hay: .02, dmg: .6, focus: 1.45, rest: .9 },
+  { name: 'HARD', err: .17, sway: .065, turn: 5.5, lead: .35, react: .35, tap: .3, block: .12, hay: .05, dmg: .8, focus: 1.2, rest: .45 },
+  { name: 'EXPERT', err: .085, sway: .035, turn: 9, lead: .7, react: .19, tap: .18, block: .3, hay: .08, dmg: 1, focus: 1, rest: 0 },
 ];
 function aiStep(p, A, goal, dt) {
   if (goal.y > p.y - 80) { A.step = null; return null; }
@@ -2826,7 +2828,8 @@ function aiThink(p, dt) {
   const reactTime = L.react, acc = L.err;
   // target
   let tgt = null, td = 1e9; const BB = G.boss; if (G.mode === 'boss' && BB && BB.alive) { tgt = { x: BB.x, y: BB.y + 42, vx: BB.vx, weapon: 1, swingT: 0, punchT: 0 }; td = Math.hypot(BB.x - p.x, BB.y - p.y); }
-  else for (const q of G.players) { if (q === p || !q.alive) continue; const d = Math.hypot(q.x - p.x, q.y - p.y) * (q.weapon ? .9 : 1); if (d < td) { td = d; tgt = q; } }
+  else for (const q of G.players) { if (q === p || !q.alive) continue; const d = Math.hypot(q.x - p.x, q.y - p.y) * (q.weapon ? .9 : 1) * (q.cpu ? 1 : L.focus) * (q === A.tgt ? .8 : 1); if (d < td) { td = d; tgt = q; } }
+  A.tgt = tgt;
   let goal = tgt ? { x: tgt.x, y: tgt.y } : { x: m.W / 2, y: m.H / 2 }, goingItem = false;
   if (!p.weapon || (p.ammo <= 0 && p.weapon.kind !== 'melee')) {
     let bi = null, bd = tgt && !tgt.weapon ? 500 : 1100;
@@ -2891,6 +2894,9 @@ function aiThink(p, dt) {
     if (!w || (w.kind === 'melee')) { const reach = w ? w.reach : 46; if (Math.abs(tgt.x - p.x) < reach && Math.abs(tgt.y - p.y) < 60) fire = true; if (!w) s.aim = false; if (!w || w.kind === 'melee') { s.aim = false; if (dir === 0 && tgt) { if (tgt.x > p.x) s.right = p.face < 0 ? 1 : 0; else s.left = p.face > 0 ? 1 : 0; } } }
     else if (p.ammo <= 0) fire = dist < 600 && los;
     else if (los && dist < (w.kind === 'flame' ? 330 : w.kind === 'tesla' ? w.range : 1500)) fire = true;
+    A.burstT = (A.burstT || 0) - dt;
+    if (L.rest > 0 && A.burstT <= -L.rest * rand(.7, 1.3)) A.burstT = rand(.7, 1.3);
+    if (L.rest > 0 && A.burstT <= 0 && w && w.kind !== 'melee') fire = false;
     if (fire) { if (A.react <= 0) { if (w && (w.auto || w.kind === 'beam' || w.kind === 'flame' || w.spin)) s.attack = 1; else s.attack = (A.t % L.tap) < .06 ? 1 : 0; } }
     else A.react = reactTime * rand(.7, 1.4);
     if (!w) {   // unarmed variety: uppercuts, dive kicks, sweeps, charged haymakers
@@ -6774,7 +6780,7 @@ const _aiThinkBase = aiThink;
 aiThink = function (p, dt) {
   _aiThinkBase(p, dt);
   const s = p.aiIn; if (!s || !p.alive || p.dummy || p.titan || G.mode === 'boss' || G.mode === 'tag' || (G.state === 'countdown' && !G.attract)) return;
-  const A = p.ai, m = G.map, lvl = G.attract ? 1 : clamp(SET.cpu | 0, 0, 3), smart = [.25, .55, .8, 1][lvl];
+  const A = p.ai, m = G.map, lvl = G.attract ? 1 : clamp(SET.cpu | 0, 0, 3), smart = [.1, .3, .6, 1][lvl];
   let tgt = null, td = 1e9; for (const q of G.players) { if (q === p || !q.alive) continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < td) { td = d; tgt = q; } }
   if (!tgt) return;
   const setDir = d => { s.left = d < 0 ? 1 : 0; s.right = d > 0 ? 1 : 0; };

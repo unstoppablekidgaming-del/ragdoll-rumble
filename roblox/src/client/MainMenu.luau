@@ -279,7 +279,7 @@ local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(158, 44), { T
 local BAR_UP = 96 -- about an inch above the bottom edge
 local bar = frame(
 	stageF,
-	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1240, 44) }
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1300, 44) }
 )
 list(bar, 8, Enum.FillDirection.Horizontal)
 local barScale = Instance.new("UIScale")
@@ -297,6 +297,7 @@ local wepBtn = barBtn("WEAPONS")
 local stageBtn = barBtn("STAGES")
 local setBtn = barBtn("SETTINGS")
 local ctrlBtn = barBtn("CONTROLS")
+local inviteBtn = barBtn("INVITE +20%", "blue", 124)
 local chalDot = frame(
 	chalBtn,
 	{ Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -8, 0, -4), BackgroundColor3 = Color3.fromRGB(255, 70, 70), Visible = false, ZIndex = 3 }
@@ -850,7 +851,7 @@ local function hostPanel()
 	opt(b, "+", false, 50, function()
 		ask("host", "bots", math.min(7, (R.bots or 3) + 1))
 	end)
-	opt(b, "BOT LEVEL: " .. ({ "EASY", "NORMAL", "HARD", "BRUTAL" })[(R.cpu or 1) + 1], false, 200, function()
+	opt(b, "BOT LEVEL: " .. ({ "EASY", "NORMAL", "HARD", "BRUTAL" })[(R.cpu or 0) + 1], false, 200, function()
 		ask("host", "cpu")
 	end)
 	local h = line("FIGHT")
@@ -962,7 +963,7 @@ end)
 local pauseF = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, Visible = false, ZIndex = 15 })
 local pauseCol = frame(
 	pauseF,
-	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 520), ZIndex = 15 }
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 580), ZIndex = 15 }
 )
 list(pauseCol, 10)
 label(pauseCol, "PAUSED", 54, WHITE, { Size = UDim2.fromOffset(360, 64), LayoutOrder = 0, ZIndex = 16 })
@@ -997,6 +998,11 @@ pbtn("SETTINGS", "plain", 6, function()
 end)
 pbtn("CONTROLS", "plain", 7, function()
 	controlsPanel()
+end)
+pbtn("INVITE FRIENDS · +20%", "blue", 10, function()
+	if MM.invite then
+		MM.invite()
+	end
 end)
 pbtn("QUIT TO MENU", "red", 8, function()
 	setPaused(false)
@@ -1215,7 +1221,7 @@ layoutFor = function(vp)
 	logoScale.Scale = phone and 100 / 190 or 1
 	subL.Visible = not phone
 	bar.Position = UDim2.new(0.5, 0, 1, phone and -30 or -BAR_UP)
-	barScale.Scale = math.min(1, (Wd - 20) / 1172)
+	barScale.Scale = math.min(1, (Wd - 20) / 1304)
 	-- side boards: two per side, stacked from the top
 	local edge = phone and 10 or 18
 	for _, P in sidePanels do
@@ -1259,6 +1265,60 @@ UIS.InputBegan:Connect(function(io, gp)
 		end
 	end
 end)
+
+---------------------------------------------------------------- friends: invite prompt and the friend bonus
+local SocialService = game:GetService("SocialService")
+local function invite()
+	task.spawn(function()
+		local ok, can = pcall(function()
+			return SocialService:CanSendGameInviteAsync(LP)
+		end)
+		if ok and can then
+			pcall(function()
+				SocialService:PromptGameInvite(LP)
+			end)
+		else
+			toast("Invites aren't available on this account right now")
+		end
+	end)
+end
+MM.invite = invite
+inviteBtn.Activated:Connect(invite)
+local function friendBadge()
+	local n = LP:GetAttribute("RRFriends") or 0
+	inviteBtn.Text = n > 0 and "FRIENDS +20% ✓" or "INVITE +20%"
+	restyle(inviteBtn, n > 0 and "quick" or "blue")
+end
+LP:GetAttributeChangedSignal("RRFriends"):Connect(function()
+	local had = inviteBtn.Text:find("✓") ~= nil
+	friendBadge()
+	if not had and (LP:GetAttribute("RRFriends") or 0) > 0 then
+		toast("A FRIEND IS HERE · +20% COINS FROM FIGHTS")
+	end
+end)
+friendBadge()
+
+---------------------------------------------------------------- straight into the action
+-- once the loading screen closes, a new player is dropped into the live fight (no menus first);
+-- the menu is one tap away on the pause button or P
+local autoJoined = false
+local function autoJoin()
+	if autoJoined or not LP:GetAttribute("RRLoaded") then
+		return
+	end
+	autoJoined = true
+	if MM.inFight or shade.Visible then
+		return
+	end
+	task.delay(0.3, function()
+		if not MM.inFight then
+			ask("play")
+			toast("FIGHT! · PRESS P OR ☰ FOR THE MENU")
+		end
+	end)
+end
+LP:GetAttributeChangedSignal("RRLoaded"):Connect(autoJoin)
+autoJoin()
 
 refresh()
 return MM
