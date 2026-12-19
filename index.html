@@ -8377,7 +8377,7 @@ function frame(now) {
     if (G.hitstop > 0) G.hitstop -= rdt;
     else {
       if (kcOn) G.timeScale = .025; else if (G.slow > 0) { G.slow -= rdt; const k = clamp(G.slow / .35, 0, 1); G.timeScale = lerp(1, G.slowAmt, k); } else G.timeScale = 1;
-      acc += rdt * G.timeScale; let n = 0;
+      acc += rdt * G.timeScale * (G.mode === 'sandbox' && !G.attract ? SBX.ts : 1); let n = 0;
       while (acc >= STEP && n < 13) { step(STEP); acc -= STEP; n++; }
       if (n >= 13) acc = 0;
     }
