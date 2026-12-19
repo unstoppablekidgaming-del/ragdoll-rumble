@@ -20,12 +20,12 @@ return {
 	-- Developer products (can be bought again)
 	-- Donations: create one developer product per amount (named e.g. "Donate 10") and paste each ID here.
 	DONATE = {
-		{ id = 0, robux = 1 },
-		{ id = 0, robux = 10 },
-		{ id = 0, robux = 50 },
-		{ id = 0, robux = 100 },
-		{ id = 0, robux = 500 },
-		{ id = 0, robux = 1000 },
+		{ id = 3747882547, robux = 1 },
+		{ id = 3747883318, robux = 10 },
+		{ id = 3747882854, robux = 50 },
+		{ id = 3747882955, robux = 100 },
+		{ id = 3747883067, robux = 500 },
+		{ id = 3747883193, robux = 1000 },
 	},
 	COINS = {
 		{ id = 3747743719, robux = 25, coins = 500, name = "Pouch of Coins" },
