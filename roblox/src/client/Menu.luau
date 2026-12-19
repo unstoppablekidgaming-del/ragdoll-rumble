@@ -1395,6 +1395,9 @@ function Menu.show(tab)
 	if tab == "donate" then
 		boardMode = "donors"
 		tab = "board"
+	elseif tab == "boardWins" then
+		boardMode = "wins"
+		tab = "board"
 	end
 	if tab == "locker" then
 		if not Cos.LIST[current] then

@@ -180,17 +180,15 @@ end
 local MODE_NAMES = { versus = "VERSUS", ranked = "RANKED", cage = "CAGE FIGHT", tag = "TAG", boss = "BOSS FIGHT", sandbox = "SANDBOX" }
 
 ---------------------------------------------------------------- MAIN SCREEN
-local main = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 6, 14), BackgroundTransparency = 0.25, ZIndex = 1 })
-do
-	local g = Instance.new("UIGradient")
-	g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.55, 0.55), NumberSequenceKeypoint.new(1, 1) })
-	g.Parent = main
-end
-local col =
-	frame(main, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 40, 0.5, 0), Size = UDim2.fromOffset(560, 720) })
+local main = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(30, 16, 40), BackgroundTransparency = 0.55, ZIndex = 1 })
+-- everything sits on a 1320 x 800 design canvas that scales to the screen
+local stageF =
+	frame(main, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1320, 800) })
 local colScale = Instance.new("UIScale")
-colScale.Parent = col
-list(col, 9)
+colScale.Parent = stageF
+local col =
+	frame(stageF, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40), Size = UDim2.fromOffset(560, 640) })
+list(col, 8)
 
 local logo = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 190), LayoutOrder = 1 })
 local function logoWord(text, y, size, c1, c2, c3, sc)
@@ -225,79 +223,255 @@ label(
 	"ONLINE STICK BRAWLER · 1–8 PLAYERS",
 	14,
 	Color3.fromRGB(220, 220, 235),
-	{ Size = UDim2.fromOffset(560, 20), LayoutOrder = 2, TextTransparency = 0.2 }
+	{ Size = UDim2.fromOffset(560, 20), LayoutOrder = 2, TextTransparency = 0.1 }
 )
 local onlineL = label(col, "● … ONLINE NOW", 15, Color3.fromRGB(110, 255, 150), { Size = UDim2.fromOffset(560, 20), LayoutOrder = 3 })
 
 -- room badge (when this server is a room)
 local roomBadge = frame(
 	col,
-	{ Size = UDim2.fromOffset(520, 58), LayoutOrder = 4, BackgroundColor3 = Color3.fromRGB(20, 20, 36), BackgroundTransparency = 0.15, Visible = false }
+	{ Size = UDim2.fromOffset(490, 58), LayoutOrder = 4, BackgroundColor3 = Color3.fromRGB(20, 20, 36), BackgroundTransparency = 0.1, Visible = false }
 )
 corner(roomBadge, 8)
-stroke(roomBadge, Color3.fromRGB(255, 210, 58), 2, 0.3)
+stroke(roomBadge, Color3.fromRGB(255, 210, 58), 2, 0.2)
 local roomCodeL =
-	label(roomBadge, "", 26, GOLD, { Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(240, 30), TextXAlignment = Enum.TextXAlignment.Left })
+	label(roomBadge, "", 24, GOLD, { Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(170, 30), TextXAlignment = Enum.TextXAlignment.Left })
 local roomInfoL = label(
 	roomBadge,
 	"",
-	13,
+	12,
 	Color3.fromRGB(210, 210, 225),
-	{ Position = UDim2.fromOffset(14, 34), Size = UDim2.fromOffset(300, 18), TextXAlignment = Enum.TextXAlignment.Left, Font = FONT2 }
+	{
+		Position = UDim2.fromOffset(14, 34),
+		Size = UDim2.new(1, -28, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = FONT2,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}
 )
-local hostBtn = button(roomBadge, "HOST SETTINGS", "blue", UDim2.fromOffset(150, 34), { Position = UDim2.new(1, -312, 0, 12), TextSize = 14 })
-local leaveRoomBtn = button(roomBadge, "LEAVE ROOM", "red", UDim2.fromOffset(140, 34), { Position = UDim2.new(1, -152, 0, 12), TextSize = 14 })
+local hostBtn = button(roomBadge, "HOST SETTINGS", "blue", UDim2.fromOffset(140, 26), { Position = UDim2.new(1, -296, 0, 7), TextSize = 13 })
+local leaveRoomBtn = button(roomBadge, "LEAVE ROOM", "red", UDim2.fromOffset(140, 26), { Position = UDim2.new(1, -150, 0, 7), TextSize = 13 })
 
-local btns = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 470), LayoutOrder = 5 })
-list(btns, 10)
-local function row(order, h)
-	local r = frame(btns, { BackgroundTransparency = 1, Size = UDim2.fromOffset(520, h or 46), LayoutOrder = order })
-	list(r, 10, Enum.FillDirection.Horizontal)
+local btns = frame(col, { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 300), LayoutOrder = 5 })
+list(btns, 8)
+local function row(order, h, parent)
+	local r = frame(parent or btns, { BackgroundTransparency = 1, Size = UDim2.fromOffset(490, h or 46), LayoutOrder = order })
+	list(r, 8, Enum.FillDirection.Horizontal)
 	return r
 end
 
-local soloBtn = button(btns, "SOLO VS BOTS", "primary", UDim2.fromOffset(520, 62), { TextSize = 28, LayoutOrder = 1 })
+local soloBtn = button(btns, "SOLO VS BOTS", "primary", UDim2.fromOffset(490, 60), { TextSize = 28, LayoutOrder = 1 })
 local rq = row(2, 50)
-local quickBtn = button(rq, "QUICK JOIN", "quick", UDim2.fromOffset(255, 50), { TextSize = 22 })
-local rankedBtn = button(rq, "RANKED", "gold", UDim2.fromOffset(255, 50), { TextSize = 22 })
+local quickBtn = button(rq, "QUICK JOIN", "quick", UDim2.fromOffset(241, 50), { TextSize = 22 })
+local rankedBtn = button(rq, "RANKED", "gold", UDim2.fromOffset(241, 50), { TextSize = 22 })
 local r2 = row(3)
-local roomsBtn = button(r2, "ONLINE ROOMS", "plain", UDim2.fromOffset(255, 46))
-local privBtn = button(r2, "PRIVATE ROOM", "plain", UDim2.fromOffset(255, 46))
+local roomsBtn = button(r2, "ONLINE ROOMS", "plain", UDim2.fromOffset(241, 46))
+local privBtn = button(r2, "PRIVATE ROOM", "plain", UDim2.fromOffset(241, 46))
 local r3 = row(4)
-local codeBtn = button(r3, "JOIN BY CODE", "plain", UDim2.fromOffset(255, 46))
-local sandBtn = button(r3, "SANDBOX", "plain", UDim2.fromOffset(255, 46))
-local r4 = row(5)
-local cageBtn = button(r4, "CAGE FIGHT", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
-local tagBtn = button(r4, "TAG", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
-local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(166, 44), { TextSize = 16 })
-local r5 = row(6, 40)
-local shopBtn = button(r5, "ITEM SHOP", "quick", UDim2.fromOffset(166, 38), { TextSize = 15 })
-local lockerBtn = button(r5, "LOCKER", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
-local seasonBtn = button(r5, "SEASON PASS", "plain", UDim2.fromOffset(166, 38), { TextSize = 15 })
-local r6 = row(7, 40)
-local chalBtn = button(r6, "CHALLENGES", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local boardBtn = button(r6, "LEADERBOARD", "plain", UDim2.fromOffset(122, 38), { TextSize = 13 })
-local robuxBtn = button(r6, "ROBUX", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local donateBtn = button(r6, "♥ DONATE", "red", UDim2.fromOffset(122, 38), { TextSize = 13 })
-local r7 = row(8, 40)
-local wepBtn = button(r7, "WEAPONS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local stageBtn = button(r7, "STAGES", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local setBtn = button(r7, "SETTINGS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
-local ctrlBtn = button(r7, "CONTROLS", "plain", UDim2.fromOffset(122, 38), { TextSize = 14 })
+local codeBtn = button(r3, "JOIN BY CODE", "plain", UDim2.fromOffset(241, 46))
+local sandBtn = button(r3, "SANDBOX", "plain", UDim2.fromOffset(241, 46))
+local r4 = row(5, 44)
+local cageBtn = button(r4, "CAGE FIGHT", "plain", UDim2.fromOffset(158, 44), { TextSize = 16 })
+local tagBtn = button(r4, "TAG", "plain", UDim2.fromOffset(158, 44), { TextSize = 16 })
+local bossBtn = button(r4, "BOSS FIGHT", "plain", UDim2.fromOffset(158, 44), { TextSize = 16 })
+
+-- the bottom bar: everything that is not a way to play (no leaderboard button: the boards are on screen)
+local BAR_UP = 96 -- about an inch above the bottom edge
+local bar = frame(
+	stageF,
+	{ BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -BAR_UP), Size = UDim2.fromOffset(1240, 44) }
+)
+list(bar, 8, Enum.FillDirection.Horizontal)
+local function barBtn(text, style, w)
+	return button(bar, text, style, UDim2.fromOffset(w or 108, 42), { TextSize = 14 })
+end
+local shopBtn = barBtn("ITEM SHOP", "quick")
+local lockerBtn = barBtn("LOCKER")
+local seasonBtn = barBtn("SEASON PASS", "plain", 118)
+local chalBtn = barBtn("CHALLENGES", "plain", 118)
+local robuxBtn = barBtn("ROBUX")
+local donateBtn = barBtn("♥ DONATE", "red")
+local wepBtn = barBtn("WEAPONS")
+local stageBtn = barBtn("STAGES")
+local setBtn = barBtn("SETTINGS")
+local ctrlBtn = barBtn("CONTROLS")
 local chalDot = frame(
 	chalBtn,
 	{ Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -8, 0, -4), BackgroundColor3 = Color3.fromRGB(255, 70, 70), Visible = false, ZIndex = 3 }
 )
 corner(chalDot, 6)
 
-local foot = label(
-	main,
-	"TAB OPENS THE SHOP · P PAUSES · GAMEPADS AND TOUCH SUPPORTED",
-	12,
-	Color3.fromRGB(200, 200, 215),
-	{ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, 0, 0, 16), TextTransparency = 0.35 }
-)
-local _ = foot
+---------------------------------------------------------------- side boards
+-- edit these two lists for each update
+local NEWS = {
+	{ "NEW UPDATE", "Scenery props on every stage!" },
+	{ "WINTER SEASON", "Rank up the Season Pass!" },
+	{ "6 NEW FINISHERS", "Decapitate, Impale, Neck Snap…" },
+}
+local PATCH = {
+	title = "LATEST CHANGES & FIXES",
+	lines = {
+		"Themed background props on all stages",
+		"6 new finishers in the shop",
+		"Coin icons from the UI pack",
+		"Season Pass and donation tiers",
+		"New main menu layout",
+	},
+}
+local PANEL_BG = Color3.fromRGB(26, 28, 44)
+local ROW_BG = Color3.fromRGB(40, 42, 62)
+local MEDAL = { Color3.fromRGB(255, 196, 46), Color3.fromRGB(205, 210, 222), Color3.fromRGB(228, 140, 70) }
+local function sidePanel(x, y, w, h, title, icon)
+	local p = frame(stageF, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.08 })
+	corner(p, 10)
+	stroke(p, Color3.fromRGB(120, 126, 170), 2, 0.45)
+	label(
+		p,
+		(icon and (icon .. " ") or "") .. title,
+		24,
+		GOLD,
+		{ Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 32), TextXAlignment = Enum.TextXAlignment.Left }
+	)
+	local body = frame(p, { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 46), Size = UDim2.new(1, -24, 1, -56) })
+	list(body, 6)
+	return p, body
+end
+-- a top-4 board; clicking it opens the full leaderboard
+local function boardPanel(y, title, tab)
+	local p, body = sidePanel(18, y, 258, 204, title)
+	local hit = Instance.new("TextButton")
+	hit.BackgroundTransparency = 1
+	hit.Text = ""
+	hit.Size = UDim2.fromScale(1, 1)
+	hit.ZIndex = 5
+	hit.Parent = p
+	hit.Activated:Connect(function()
+		MM.sfx("button")
+		MM.openTab(tab)
+	end)
+	local rowsL = {}
+	for i = 1, 4 do
+		local r = frame(body, { Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = ROW_BG, BackgroundTransparency = 0.1, LayoutOrder = i })
+		corner(r, 6)
+		label(
+			r,
+			"#" .. i,
+			16,
+			MEDAL[i] or Color3.fromRGB(200, 200, 220),
+			{ Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(28, 32), TextXAlignment = Enum.TextXAlignment.Left }
+		)
+		local n = label(
+			r,
+			i == 1 and "Loading…" or "",
+			15,
+			WHITE,
+			{
+				Position = UDim2.fromOffset(38, 0),
+				Size = UDim2.new(1, -150, 1, 0),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}
+		)
+		local v = label(
+			r,
+			"",
+			14,
+			WHITE,
+			{ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 0), Size = UDim2.fromOffset(110, 32), TextXAlignment = Enum.TextXAlignment.Right }
+		)
+		rowsL[i] = { n = n, v = v }
+	end
+	return rowsL
+end
+local donorRows = boardPanel(200, "DONATIONS", "donate")
+local winRows = boardPanel(416, "WINS & KILLS", "boardWins")
+local function fmt(n)
+	local s = tostring(math.floor(tonumber(n) or 0))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+local function fillBoard(rowsL, list_, val, empty)
+	for i = 1, 4 do
+		local e = list_[i]
+		rowsL[i].n.Text = e and e.name or (i == 1 and empty or "—")
+		rowsL[i].v.Text = e and val(e) or ""
+	end
+end
+local boardsT = -1e9
+local function refreshBoards()
+	if os.clock() - boardsT < 60 then
+		return
+	end
+	boardsT = os.clock()
+	task.spawn(function()
+		local ok, l = MM.invoke("top", "donors")
+		if ok and type(l) == "table" then
+			fillBoard(donorRows, l, function(e)
+				return fmt(e.wins) .. " R$"
+			end, "Be the first!")
+		end
+		local ok2, l2 = MM.invoke("top", "wins")
+		if ok2 and type(l2) == "table" then
+			fillBoard(winRows, l2, function(e)
+				return fmt(e.wins) .. " W / " .. fmt(e.kills or 0) .. " K"
+			end, "Be the first!")
+		end
+	end)
+end
+
+do -- news
+	local _, body = sidePanel(1046, 202, 258, 226, "NEWS", "📣")
+	for i, n in NEWS do
+		local r = frame(body, { Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = ROW_BG, BackgroundTransparency = 0.1, LayoutOrder = i })
+		corner(r, 6)
+		label(r, n[1], 16, WHITE, { Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 24), TextXAlignment = Enum.TextXAlignment.Left })
+		label(
+			r,
+			"• " .. n[2],
+			12,
+			Color3.fromRGB(210, 212, 230),
+			{
+				Position = UDim2.fromOffset(10, 28),
+				Size = UDim2.new(1, -20, 0, 18),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Font = FONT2,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}
+		)
+	end
+end
+do -- patch notes
+	local _, body = sidePanel(1046, 440, 258, 180, "PATCH NOTES", "☰")
+	local r = frame(body, { Size = UDim2.new(1, 0, 0, 118), BackgroundColor3 = ROW_BG, BackgroundTransparency = 0.1 })
+	corner(r, 6)
+	label(
+		r,
+		PATCH.title,
+		15,
+		WHITE,
+		{
+			Position = UDim2.fromOffset(10, 4),
+			Size = UDim2.new(1, -20, 0, 22),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}
+	)
+	for i, t in PATCH.lines do
+		label(
+			r,
+			"• " .. t,
+			11,
+			Color3.fromRGB(210, 212, 230),
+			{
+				Position = UDim2.fromOffset(10, 10 + i * 17),
+				Size = UDim2.new(1, -20, 0, 16),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Font = FONT2,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}
+		)
+	end
+end
 
 ---------------------------------------------------------------- PANELS (modal windows over the menu)
 local shade = frame(gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, Visible = false, ZIndex = 20 })
@@ -784,9 +958,6 @@ end)
 seasonBtn.Activated:Connect(function()
 	MM.openTab("season")
 end)
-boardBtn.Activated:Connect(function()
-	MM.openTab("board")
-end)
 robuxBtn.Activated:Connect(function()
 	MM.openTab("robux")
 end)
@@ -1040,7 +1211,10 @@ end
 
 function MM.update(dt)
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	colScale.Scale = math.clamp(vp.Y / 800, 0.55, 1.15)
+	colScale.Scale = math.clamp(math.min(vp.X / 1320, vp.Y / 800), 0.4, 1.4)
+	if main.Visible then
+		refreshBoards()
+	end
 	local t = os.clock()
 	l1.Rotation = -3 + math.sin(t * 1.3) * 0.6
 	l2.Rotation = -3 + math.sin(t * 1.3 + 0.8) * 0.6

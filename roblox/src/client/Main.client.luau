@@ -35,6 +35,7 @@ local KillCam = require(script.Parent.KillCam)
 local Cine = require(script.Parent.Cine)
 local Gore = require(script.Parent.Gore)
 local Impact = require(script.Parent.Impact)
+require(script.Parent.CoinIcon).watch(LP:WaitForChild("PlayerGui"))
 local drawCorpseGore
 local WEAPONS = require(Shared.Data.Weapons)
 

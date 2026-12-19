@@ -6,6 +6,7 @@ local Fighters = require(script.Parent.Fighters)
 local Core = require(RS.Shared.Sim.Core)
 local World = require(RS.Shared.Sim.World)
 local Themes = require(RS.Shared.Data.Themes)
+local BgProps = require(script.Parent.BgProps)
 
 local G = Core.G
 local S = Gfx.S
@@ -262,6 +263,7 @@ function View.updateSky(aspect)
 			put(halo, pos * CFrame.new(0, 0, -2))
 		end
 	end
+	BgProps.update(C)
 	local floorY = G.map.H + 120
 	for li, L in layers do
 		local z = li == 1 and -50 or -85
@@ -590,6 +592,7 @@ function View.loadMap(def)
 	end
 	buildHazards()
 	buildSky(theme)
+	BgProps.build(def, theme, View.perf, View.cam and View.cam.dist)
 	buildWeather(theme)
 	local L = game:GetService("Lighting")
 	L.Ambient = Gfx.col(theme.light or "#ffffff"):Lerp(Color3.new(0.6, 0.6, 0.65), 0.6)

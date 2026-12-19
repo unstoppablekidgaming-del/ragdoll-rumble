@@ -19,6 +19,11 @@ pcall(function()
 	winsBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Wins_v1")
 end)
 
+local killsBoard = nil -- kills per player, read for the menu's WINS & KILLS board
+pcall(function()
+	killsBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Kills_v1")
+end)
+
 local rpBoard = nil
 pcall(function()
 	rpBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_RP_v1")
@@ -268,6 +273,11 @@ function Profiles.save(pl)
 	if winsBoard then
 		pcall(function()
 			winsBoard:SetAsync("u" .. pl.UserId, d.stats.wins)
+		end)
+	end
+	if killsBoard and (d.stats.kills or 0) > 0 then
+		pcall(function()
+			killsBoard:SetAsync("u" .. pl.UserId, math.floor(d.stats.kills))
 		end)
 	end
 	if rpBoard and (d.rp or 0) > 0 then
@@ -624,7 +634,13 @@ local function topOf(board, key)
 		pcall(function()
 			name = Players:GetNameFromUserIdAsync(id)
 		end)
-		table.insert(out, { name = name, wins = e.value, rp = e.value })
+		local kills = nil
+		if key == "wins" and killsBoard then
+			pcall(function()
+				kills = killsBoard:GetAsync(e.key)
+			end)
+		end
+		table.insert(out, { name = name, wins = e.value, rp = e.value, kills = kills or 0 })
 	end
 	tops[key] = { t = os.clock(), list = out }
 	return out
