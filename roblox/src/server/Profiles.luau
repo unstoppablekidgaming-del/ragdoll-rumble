@@ -12,9 +12,15 @@ local Codes = require(script.Parent.Codes)
 
 local Profiles = {}
 local store = nil
-pcall(function()
-	store = DataStoreService:GetDataStore("RagdollRumble_v1")
-end)
+local function getStore()
+	if not store then
+		pcall(function()
+			store = DataStoreService:GetDataStore("RagdollRumble_v1")
+		end)
+	end
+	return store
+end
+getStore()
 local winsBoard = nil
 pcall(function()
 	winsBoard = DataStoreService:GetOrderedDataStore("RagdollRumble_Wins_v1")
@@ -57,6 +63,12 @@ pcall(function()
 	codeStats = DataStoreService:GetDataStore("RagdollRumble_Codes_v1")
 end)
 Profiles.data = data
+-- Players whose save could not be read. They play on a temporary profile that is NEVER written to the DataStore
+-- (writing it would replace their real save with a blank one). What they earn is kept here and added to the
+-- real save as soon as it can be read.
+local waiting = {} -- [player] = { coins, xp, rp, bumps = { [stat] = n }, settings = { [key] = value } }
+local RETRY = 15 -- seconds between attempts
+local STUDIO = game:GetService("RunService"):IsStudio()
 Profiles.onChange = nil -- set by Main: function(player)
 
 local CH_DAY = {
@@ -216,20 +228,25 @@ function Profiles.owns(pl, kind, name)
 	return table.find(d.own[kind], name) ~= nil
 end
 
-function Profiles.load(pl)
-	local d = nil
-	if store then
-		for _ = 1, 3 do
+-- read a save: ok is false when Roblox could not answer (very different from "this player has no save")
+local function read(pl, tries)
+	for i = 1, tries do
+		if getStore() then
 			local ok, res = pcall(function()
 				return store:GetAsync("u" .. pl.UserId)
 			end)
 			if ok then
-				d = res
-				break
+				return true, res
 			end
+		end
+		if i < tries then
 			task.wait(1)
 		end
 	end
+	return false, nil
+end
+
+local function build(pl, d, passes)
 	local base = fresh()
 	if type(d) == "table" then
 		for k, v in d do
@@ -271,7 +288,7 @@ function Profiles.load(pl)
 		base.season, base.sxp, base.sclaim = Cos.SEASON.id, 0, { f = {}, p = {} }
 	end
 	base.sclaim = base.sclaim or { f = {}, p = {} }
-	base.passes = {}
+	base.passes = passes or {}
 	data[pl] = base
 	for _, key in { "VIP", "FINISHERS", "COLOURS", "SEASON" } do
 		task.spawn(function()
@@ -303,10 +320,77 @@ function Profiles.load(pl)
 	return base
 end
 
+-- try once more to read a save that would not load; on success, add what was earned meanwhile
+local function recover(pl, tries)
+	local w = waiting[pl]
+	if not w then
+		return true
+	end
+	local ok, d = read(pl, tries or 1)
+	local temp = data[pl]
+	if not ok or waiting[pl] ~= w or not temp then
+		return false
+	end
+	waiting[pl] = nil
+	local base = build(pl, d, temp.passes)
+	base.coins += w.coins
+	for k, v in w.settings do
+		base.settings[k] = v
+	end
+	for k, v in temp.stats do
+		if k == "best" then
+			base.stats.best = math.max(base.stats.best or 0, v)
+		else
+			base.stats[k] = (base.stats[k] or 0) + v
+		end
+	end
+	base.ranked = base.ranked or { played = 0, won = 0 }
+	base.ranked.played += temp.ranked.played
+	base.ranked.won += temp.ranked.won
+	for stat, n in w.bumps do
+		Profiles.bump(pl, stat, n)
+	end
+	if w.xp > 0 then
+		Profiles.addXp(pl, w.xp)
+	end
+	Profiles.addRp(pl, w.rp, nil)
+	if Profiles.toast then
+		Profiles.toast(pl, "YOUR SAVE IS BACK · EVERYTHING YOU EARNED WAS ADDED")
+	end
+	if Profiles.onChange then
+		Profiles.onChange(pl)
+	end
+	return true
+end
+
+function Profiles.load(pl)
+	local ok, d = read(pl, 3)
+	if not ok then
+		waiting[pl] = { coins = 0, xp = 0, rp = 0, bumps = {}, settings = {} }
+	end
+	local base = build(pl, d)
+	if not ok then
+		warn("Ragdoll Rumble: could not read the save of " .. pl.UserId .. "; playing on a temporary profile")
+		-- in Studio without API access every read fails: play on, nothing is saved
+		if not STUDIO then
+			if Profiles.toast then
+				Profiles.toast(pl, "YOUR SAVE IS SLOW TO LOAD · IT IS SAFE, KEEP PLAYING")
+			end
+			task.spawn(function()
+				while waiting[pl] and pl.Parent do
+					task.wait(RETRY)
+					recover(pl)
+				end
+			end)
+		end
+	end
+	return base
+end
+
 function Profiles.save(pl)
 	local d = data[pl]
-	if not d or not store then
-		return
+	if not d or not store or waiting[pl] then
+		return -- never write a profile that did not come from the player's real save
 	end
 	local copy = table.clone(d)
 	copy.passes = nil
@@ -342,8 +426,12 @@ function Profiles.save(pl)
 end
 
 function Profiles.release(pl)
+	if waiting[pl] and data[pl] and not STUDIO then
+		recover(pl, 2) -- last chance to add what they earned
+	end
 	Profiles.save(pl)
 	data[pl] = nil
+	waiting[pl] = nil
 	redeemT[pl] = nil
 end
 
@@ -367,6 +455,9 @@ function Profiles.addCoins(pl, n, why)
 		why = why and (why .. " · +20% FRIENDS") or nil
 	end
 	d.coins += n
+	if waiting[pl] then
+		waiting[pl].coins += n
+	end
 	if Profiles.toast and why then
 		Profiles.toast(pl, "+" .. n .. " COINS · " .. why)
 	end
@@ -377,6 +468,10 @@ end
 function Profiles.addRp(pl, n, why)
 	local d = data[pl]
 	if not d or n == 0 then
+		return
+	end
+	if waiting[pl] then
+		waiting[pl].rp += n
 		return
 	end
 	local before = Ranks.of(d.rp or 0)
@@ -404,6 +499,10 @@ function Profiles.addXp(pl, n)
 	if not d then
 		return
 	end
+	if waiting[pl] then
+		waiting[pl].xp += n -- counted on the real save later, so level rewards come out right
+		return
+	end
 	local before = Profiles.level(d.xp)
 	d.xp += n
 	local after = Profiles.level(d.xp)
@@ -429,6 +528,11 @@ end
 function Profiles.bump(pl, stat, n)
 	local d = data[pl]
 	if not d then
+		return
+	end
+	if waiting[pl] then
+		local w = waiting[pl].bumps
+		w[stat] = (w[stat] or 0) + (n or 1)
 		return
 	end
 	Profiles.ensureCh(d)
@@ -504,6 +608,10 @@ function Profiles.request(pl, what, a, b)
 	if not d then
 		return false, "Loading..."
 	end
+	-- nothing may be bought, claimed or equipped on a temporary profile
+	if waiting[pl] and not STUDIO and what ~= "setting" and what ~= "top" then
+		return false, "Your save is still loading. Try again soon"
+	end
 	if what == "redeem" then
 		return Profiles.redeem(pl, a)
 	end
@@ -565,6 +673,9 @@ function Profiles.request(pl, what, a, b)
 	elseif what == "setting" then
 		if type(a) == "string" and d.settings[a] ~= nil and type(b) == "number" then
 			d.settings[a] = b
+			if waiting[pl] then
+				waiting[pl].settings[a] = b
+			end
 		end
 		return true
 	elseif what == "shopBuy" then
@@ -684,8 +795,8 @@ end)
 
 MarketplaceService.ProcessReceipt = function(info)
 	local pl = Players:GetPlayerByUserId(info.PlayerId)
-	if not pl or not data[pl] then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
+	if not pl or not data[pl] or waiting[pl] then
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- Roblox asks again later, so a purchase is never lost
 	end
 	local d = data[pl]
 	if table.find(d.receipts, info.PurchaseId) then
