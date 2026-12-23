@@ -1,0 +1,51 @@
+<style>
+#gamePick{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vmin;padding:4vmin;background:radial-gradient(ellipse at 50% 0%,#1d2740,#07090f 70%);font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
+#gamePick.off{display:none}
+#gamePick h1{margin:0;font-size:min(7vw,46px);font-weight:900;letter-spacing:.14em;text-align:center;opacity:.92}
+#gamePick .gpRow{display:flex;gap:3vmin;width:min(96vw,1000px);justify-content:center}
+#gamePick .gp{flex:1;max-width:480px;aspect-ratio:4/3;border-radius:22px;border:3px solid rgba(255,255,255,.18);cursor:pointer;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:22px;text-align:left;color:#fff;font:inherit;transition:transform .12s,border-color .12s,box-shadow .12s}
+#gamePick .gp:hover,#gamePick .gp:focus-visible{transform:translateY(-4px) scale(1.02);border-color:#fff;box-shadow:0 18px 40px rgba(0,0,0,.5);outline:none}
+#gamePick .gp svg{position:absolute;inset:0;width:100%;height:100%}
+#gamePick .gp b{position:relative;font-size:min(6vw,38px);font-weight:900;font-style:italic;line-height:1;text-shadow:0 3px 0 rgba(0,0,0,.45)}
+#gamePick .gp small{position:relative;font-size:14px;opacity:.9;margin-top:8px;font-weight:600}
+#gamePick .gp i{position:absolute;top:14px;right:16px;font-style:normal;font:bold 12px monospace;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px}
+#gamePick .rr{background:linear-gradient(160deg,#ff5a3c,#b0122e)}
+#gamePick .fp{background:linear-gradient(160deg,#2b7fff,#0a1a3c)}
+#gamePick .hint{font-size:13px;opacity:.55}
+@media (orientation:portrait){#gamePick .gpRow{flex-direction:column;align-items:center}#gamePick .gp{width:100%;aspect-ratio:16/9}}
+#rrGamesBtn{position:fixed;left:12px;top:12px;z-index:50;font:900 13px "Segoe UI",Arial,sans-serif;letter-spacing:.08em;color:#fff;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.3);border-radius:10px;padding:8px 12px;cursor:pointer;display:none}
+</style>
+<div id="gamePick">
+  <h1>CHOOSE YOUR GAME</h1>
+  <div class="gpRow">
+    <button class="gp rr" data-g="rr"><svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice"><g stroke="#fff" stroke-width="10" stroke-linecap="round" fill="none" opacity=".9"><circle cx="130" cy="70" r="22" fill="#fff"/><path d="M130 92 L125 170 M127 115 L185 105 L230 95 M127 118 L95 150 M125 170 L95 230 M125 170 L160 225"/><circle cx="290" cy="95" r="22" fill="#1a1a1a" stroke="#1a1a1a"/><path stroke="#1a1a1a" d="M282 117 L300 190 M290 135 L330 150 M290 135 L255 160 M300 190 L280 245 M300 190 L340 235"/></g><g fill="#ffd23a"><path d="M232 80 l14 -18 l2 22 l20 -6 l-14 16 l18 10 l-22 2 l4 20 l-14 -14 l-10 18 l-2 -22 l-20 4 l16 -14 l-16 -12 z"/></g></svg><i>2D · 1–8 PLAYERS</i><b>RAGDOLL RUMBLE</b><small>Online stick-figure brawler</small></button>
+    <button class="gp fp" data-g="fpv"><svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice"><g opacity=".9"><g stroke="#cfe6ff" stroke-width="12" stroke-linecap="round"><path d="M140 70 L260 190 M260 70 L140 190"/></g><rect x="178" y="100" width="44" height="60" rx="8" fill="#1a1d22" stroke="#cfe6ff" stroke-width="4"/><g fill="none" stroke="#ff3355" stroke-width="5"><circle cx="140" cy="70" r="40" opacity=".5"/><circle cx="260" cy="70" r="40" opacity=".5"/><circle cx="140" cy="190" r="40" opacity=".5"/><circle cx="260" cy="190" r="40" opacity=".5"/></g><g fill="#2a2e35" stroke="#cfe6ff" stroke-width="3"><circle cx="140" cy="70" r="11"/><circle cx="260" cy="70" r="11"/><circle cx="140" cy="190" r="11"/><circle cx="260" cy="190" r="11"/></g><circle cx="200" cy="104" r="7" fill="#22ddff"/></g></svg><i>3D · ONLINE · TOUCH</i><b>FPV DRONES</b><small>Realistic FPV drone sim: freestyle, race, multiplayer</small></button>
+  </div>
+  <div class="hint">Press 1 or 2 · you can switch games any time from the menu</div>
+</div>
+<button id="rrGamesBtn">◀ GAMES</button>
+<script>
+(function () {
+  var pick = document.getElementById('gamePick'), gb = document.getElementById('rrGamesBtn');
+  var origFrame = window.frame;
+  if (typeof origFrame === 'function') window.frame = function (now) { if (window.__fpvOn) { requestAnimationFrame(window.frame); return; } return origFrame(now); };
+  function onMainMenu() { var m = document.getElementById('scrMain'); return m && (m.classList.contains('on') || m.classList.contains('active') || getComputedStyle(m).display !== 'none'); }
+  setInterval(function () { gb.style.display = !window.__fpvOn && pick.classList.contains('off') && onMainMenu() ? 'block' : 'none'; }, 400);
+  function choose(g) {
+    pick.classList.add('off');
+    try { localStorage.setItem('rr_lastGame', g); } catch (e) {}
+    if (g === 'fpv') { window.__fpvOn = true; FPV.open(); if (location.hash !== '#fpv') history.replaceState(null, '', '#fpv'); }
+    else { window.__fpvOn = false; if (location.hash === '#fpv') history.replaceState(null, '', location.pathname + location.search); }
+  }
+  function showPick() { pick.classList.remove('off'); window.__fpvOn = false; }
+  FPV.onExit = function () { showPick(); if (location.hash === '#fpv') history.replaceState(null, '', location.pathname + location.search); };
+  pick.addEventListener('click', function (e) { var b = e.target.closest('[data-g]'); if (b) choose(b.dataset.g); });
+  gb.addEventListener('click', showPick);
+  window.addEventListener('keydown', function (e) {
+    if (pick.classList.contains('off')) return;
+    if (e.key === '1' || e.key === 'Enter') choose('rr'); else if (e.key === '2') choose('fpv');
+    e.stopImmediatePropagation(); e.preventDefault();
+  }, true);
+  if (location.hash === '#fpv') choose('fpv');
+})();
+</script>
