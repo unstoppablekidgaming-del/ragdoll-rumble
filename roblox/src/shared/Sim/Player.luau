@@ -15,6 +15,9 @@ local rand, clamp, lerp, sgn, approach, hypot, angDiff, easeOut, segRect, ptSegD
 local PI = math.pi
 local segCircle = Core.segCircle
 
+-- wall slams: a fighter knocked into a wall this fast bounces off it (and takes a little extra damage)
+local SLAM_V = 520
+
 local BODYK = { 0.075, 0.14, 0.42, 0.045, 0.075, 0.045, 0.09, 0.085, 0.2, 0.085, 0.2 }
 local BODYC = {
 	{ 1, 2, 13, 1 },
@@ -118,6 +121,8 @@ function Player:reset(x, y, face)
 	s.hitBy = nil
 	s.tagFreeze = 0
 	s.stun = 0
+	s.wallSlamT = 0
+	s.trail, s.trailT = nil, 0
 end
 
 function Player:poll(src)
@@ -417,11 +422,18 @@ function Player:update(dt)
 			end
 		end
 	end
-	local prevVy = self.vy
+	local prevVx, prevVy = self.vx, self.vy
 	World.moveBody(self, dt, true)
 	if self.wall ~= 0 then
 		self.wallT = 0.14
 		self.wallDir = self.wall
+	end
+	self.wallSlamT -= dt
+	if self.limp > 0 and self.wall ~= 0 and prevVx * self.wall > SLAM_V and self.wallSlamT <= 0 then
+		self:wallSlam(prevVx * self.wall)
+		if not self.alive then
+			return
+		end
 	end
 	self.cling = (not self.grounded and self.wall ~= 0 and dir == self.wall and ctl) and self.wall or 0
 	if self.grounded then
@@ -483,6 +495,30 @@ function Player:update(dt)
 		self:combat(dt, ctl)
 	end
 	self:computePose(dt)
+end
+
+-- knocked into a wall: bounce off and stay down a moment longer. Your own screen predicts the bounce;
+-- only the server deals the damage.
+function Player:wallSlam(speed)
+	local dir = self.wall
+	self.wallSlamT = 0.5
+	self.vx = -dir * speed * 0.42
+	self.vy = math.min(self.vy, -200)
+	self.limp = math.max(self.limp, 0.5)
+	self.muscle = 0.05
+	self.grounded, self.ground, self.cling, self.wallT = false, nil, 0, 0
+	for _, i in { 1, 2, 3, 4, 6 } do
+		self.off[i].vx += dir * speed * 0.35
+	end
+	if G.isClient then
+		return
+	end
+	ev("slam", self.idx, self.x + dir * self.w / 2, self.y - 44, dir, math.floor(speed))
+	local by = (self.lastHit and G.t - self.lastHitT < 2) and self.lastHit or nil
+	-- in tag a hit passes the bomb, so a wall must not count as one
+	if by and G.mode ~= "tag" and G.state == "play" then
+		self:hurt(clamp(4 + (speed - SLAM_V) / 60, 4, 12), 0, 0, by, "Wall Slam", { noBlood = true })
+	end
 end
 
 function Player:aimTarget()
@@ -892,6 +928,23 @@ function Player:mvStep(dt)
 	end
 end
 
+-- Where a victim was when the attacker threw the hit. A player sees everyone else a moment in the past
+-- (network trip + smoothing), so the server also checks the spot they were really aiming at.
+-- p.lag is measured by the server, never sent by the player, and is capped (Game.MAX_LAG).
+function Player:seenAt(p)
+	local lag, tr = self.lag or 0, p.trail
+	if lag <= 0.02 or not tr then
+		return p.x, p.y
+	end
+	local want = G.t - lag
+	for i = #tr, 1, -1 do
+		if tr[i][3] <= want then
+			return tr[i][1], tr[i][2]
+		end
+	end
+	return p.x, p.y
+end
+
 function Player:mvHit()
 	local mv = self.mv
 	local d = mv.d
@@ -900,7 +953,13 @@ function Player:mvHit()
 	for _, p in G.players do
 		if p ~= self and p.alive and not mv.hit[p] then
 			local cx, cy = clamp(hx, p.x - p.w / 2, p.x + p.w / 2), clamp(hy, p.y - p.h, p.y)
-			if hypot(hx - cx, hy - cy) <= d.r then
+			local hit = hypot(hx - cx, hy - cy) <= d.r
+			if not hit then
+				local ox, oy = self:seenAt(p)
+				cx, cy = clamp(hx, ox - p.w / 2, ox + p.w / 2), clamp(hy, oy - p.h, oy)
+				hit = hypot(hx - cx, hy - cy) <= d.r
+			end
+			if hit then
 				mv.hit[p] = true
 				self:landHit(p, hx, hy)
 				if not self.mv then
@@ -917,7 +976,6 @@ function Player:mvHit()
 		end
 		ev("spark", hx, hy, math.atan2(hy - BB.y, hx - BB.x), 0.8, 8, "#ffd0dc")
 		ev("snd", "punch", hx, hy)
-		ev("hitstop", 0.05)
 	end
 	for _, pr in G.props do
 		if pr.alive and not mv.hit[pr] and math.abs(pr.x - hx) < pr.w / 2 + d.r * 0.6 and math.abs(pr.y - pr.h / 2 - hy) < pr.h / 2 + d.r * 0.6 then
@@ -933,6 +991,15 @@ function Player:mvHit()
 			ev("snd", "punch", hx, hy)
 		end
 	end
+end
+
+-- how long both fighters freeze when this move lands (drawing only: the fight itself never pauses)
+function Player.holdFor(mv)
+	if mv.k == "hay" then
+		return 0.09 + 0.04 * clamp((mv.mult - 1) / 0.6, 0, 1)
+	end
+	local heavy = mv.d.heavy or mv.k == "upper" or mv.k == "fly" or mv.k == "kick" or mv.k == "dive" or mv.k == "wallkick"
+	return heavy and 0.085 or 0.045
 end
 
 function Player:landHit(p, hx, hy)
@@ -981,7 +1048,6 @@ function Player:landHit(p, hx, hy)
 		ev("pop", p.x, p.y - 110, "COMBO · " .. combo, "#ffd23a")
 		ev("snd", "boom", hx, hy)
 		ev("shake", 10)
-		ev("hitstop", 0.1)
 		if F.onCombo then
 			F.onCombo(self, combo)
 		end
@@ -1003,8 +1069,10 @@ function Player:landHit(p, hx, hy)
 		self.vy = -260
 	end
 	local heavy = d.heavy or mv.k == "hay" or mv.k == "upper" or mv.k == "fly" or mv.k == "kick"
-	ev("punch", hx, hy, math.atan2(ky, kx), heavy and 1 or 0)
-	ev("hitstop", heavy and 0.085 or 0.045)
+	ev("punch", hx, hy, math.atan2(ky, kx), heavy and 1 or 0, self.idx, p.idx)
+	if landed then
+		ev("hold", self.idx, p.idx, combo and 0.13 or Player.holdFor(mv))
+	end
 	ev("shake", heavy and 8 or 4)
 end
 
@@ -1053,7 +1121,12 @@ function Player:swingCheck()
 	local hx, hy, tx, ty, ba = self:bladeSeg()
 	for _, p in G.players do
 		if p ~= self and p.alive and not self.swingHits[p] then
-			if segRect(hx, hy, tx, ty, p.x - p.w / 2 - 6, p.y - p.h - 6, p.w + 12, p.h + 6) then
+			local hit = segRect(hx, hy, tx, ty, p.x - p.w / 2 - 6, p.y - p.h - 6, p.w + 12, p.h + 6)
+			if not hit then
+				local ox, oy = self:seenAt(p)
+				hit = segRect(hx, hy, tx, ty, ox - p.w / 2 - 6, oy - p.h - 6, p.w + 12, p.h + 6)
+			end
+			if hit then
 				self.swingHits[p] = true
 				local kx, ky = math.cos(self.aim) * w.kb, math.sin(self.aim) * w.kb * 0.5 - w.kb * 0.35
 				p:hurt(
@@ -1065,7 +1138,7 @@ function Player:swingCheck()
 					{ melee = true, blade = true, fx = self.x, attacker = self, hx = (hx + tx) / 2, hy = (hy + ty) / 2, ang = ba + self.face * PI / 2 }
 				)
 				ev("snd", "punch", p.x, p.y)
-				ev("hitstop", 0.06)
+				ev("hold", self.idx, p.idx, w.dmg >= 40 and 0.1 or 0.07)
 				ev("shake", w.shake or 5)
 				if w.glow then
 					ev("spark", (hx + tx) / 2, (hy + ty) / 2, self.aim, 1, 10, w.glow)
@@ -1088,7 +1161,6 @@ function Player:swingCheck()
 		end
 		ev("spark", tx, ty, math.atan2(ty - BB.y, tx - BB.x), 0.8, 10, "#ffd0dc")
 		ev("snd", "clang", tx, ty)
-		ev("hitstop", 0.05)
 	end
 	for _, pr2 in G.props do
 		if pr2.alive and not self.swingHits[pr2] and segRect(hx, hy, tx, ty, pr2.x - pr2.w / 2, pr2.y - pr2.h, pr2.w, pr2.h) then
@@ -1186,7 +1258,7 @@ function Player:hurt(dmg, kx, ky, src, wname, o)
 					at.swingT = 0
 					ev("parry", self.x + self.face * 20, self.y - 50, self.face)
 					ev("pop", self.x, self.y - 100, "PARRY!", "#ffffff")
-					ev("hitstop", 0.12)
+					ev("hold", at.idx, self.idx, 0.12)
 					self.guard = math.min(1, self.guard + 0.4)
 				else
 					ev("snd", "clang", self.x, self.y)

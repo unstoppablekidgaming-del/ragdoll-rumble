@@ -114,6 +114,8 @@ local lastState = nil
 local pendingCine = nil
 local curProjs = nil -- projectiles of the frame being drawn (vortexes pull our own fighter)
 local startCine
+local addHold
+local predicted = {} -- [idx] = when my own screen already showed my hit on them (the server's copy is then skipped)
 
 ---------------------------------------------------------------- helpers
 local function lookOf(r)
@@ -621,7 +623,79 @@ end
 
 local HOW = { [1] = "fell", [2] = "burned", [4] = "shattered", [8] = "blown up", [16] = "sliced" }
 
+---------------------------------------------------------------- hit-stop
+-- When a hit lands, both fighters freeze for a few hundredths of a second (the victim rattles), then
+-- whip into the knockback. It is only how they are drawn: the fight and your controls never pause.
+local HOLD_OUT = 0.07 -- how long the picture takes to catch up afterwards
+local holds = {} -- [idx] = { t, dur, J, shake }
+addHold = function(idx, dur, shake)
+	local s = (idx == myIdx and me) or sims[idx]
+	if not s or not s.alive or not s.joints then
+		return
+	end
+	local h = holds[idx]
+	if h and h.t < h.dur + 0.05 and dur <= h.dur + 0.02 then
+		return -- rapid fire must not turn into a stutter
+	end
+	local J = {}
+	local ox, oy = 0, 0
+	if idx == myIdx then
+		ox, oy = s.rdx or 0, s.rdy or 0
+	end
+	for i, q in s.joints do
+		J[i] = { x = q.x + ox, y = q.y + oy }
+	end
+	holds[idx] = { t = 0, dur = dur, J = J, shake = shake or 0 }
+end
+-- the joints to draw for a fighter right now, given where the fight has them
+local function holdJoints(idx, J, dt)
+	local h = holds[idx]
+	if not h then
+		return J
+	end
+	h.t += dt
+	local k = (h.t - h.dur) / HOLD_OUT
+	-- a respawn or a long teleport: never drag the old pose across the stage
+	if k >= 1 or math.abs(h.J[3].x - J[3].x) + math.abs(h.J[3].y - J[3].y) > 420 then
+		holds[idx] = nil
+		return J
+	end
+	local out = {}
+	if k <= 0 then
+		local r = h.shake * (1 - h.t / h.dur) * math.min(1, View.shakeMul or 1)
+		local jx = r > 0 and (math.floor(h.t * 60) % 2 == 0 and r or -r) or 0
+		for i, q in h.J do
+			out[i] = { x = q.x + jx, y = q.y }
+		end
+		return out
+	end
+	k = 1 - (1 - k) * (1 - k)
+	for i, q in h.J do
+		out[i] = { x = lerp(q.x, J[i].x, k), y = lerp(q.y, J[i].y, k) }
+	end
+	return out
+end
+
 local E = {}
+E.hold = function(att, vic, dur)
+	if att == myIdx and predicted[vic] and os.clock() - predicted[vic] < 0.7 then
+		return
+	end
+	if att > 0 then
+		addHold(att, dur * 0.8, 0)
+	end
+	addHold(vic, dur, 5)
+end
+E.slam = function(idx, x, y, dir, speed)
+	local k = math.clamp(speed / 1200, 0.4, 1)
+	Fx.dust(x, y, math.floor(6 + 8 * k))
+	Fx.sparks(x, y, dir > 0 and math.pi or 0, 0.9, math.floor(5 + 6 * k), "#ffe9a0", 200, 700, 0.18)
+	Fx.ring(x, y, 40 + 30 * k, "#ffffff", 0.2, 5)
+	Fx.debris(x, y, math.floor(3 * k + 1), "#8a8a92", 4, 320)
+	Fx.snd("crush", rand(1, 1.2), 0.5 + 0.4 * k)
+	View.kick(dir * 14 * k, 0)
+	View.addShake(4 + 5 * k)
+end
 E.snd = function(name, x, y)
 	Fx.snd(name)
 end
@@ -646,7 +720,6 @@ end
 E.shake = function(px)
 	View.addShake(px)
 end
-E.hitstop = function() end
 E.parry = function(x, y, face)
 	Fx.sparks(x, y, face > 0 and 0 or math.pi, 1.2, 14, "#ffffff", 300, 900)
 	Fx.ring(x, y, 50, "#ffffff", 0.25, 6)
@@ -687,7 +760,14 @@ E.muzzle = function(idx, mx, my, a, snd, bullet)
 	local s = sims[idx]
 	flashMuzzle(mx, my, a, s and s.weapon)
 end
-E.punch = function(hx, hy, a, heavy)
+E.punch = function(hx, hy, a, heavy, att, vic)
+	if att and att == myIdx and predicted[vic] then
+		local seen = os.clock() - predicted[vic] < 0.7
+		predicted[vic] = nil
+		if seen then
+			return -- my screen showed this one the moment it connected
+		end
+	end
 	if heavy == 1 then
 		Fx.light(hx, hy, 10, "#ffffff", 0.08, 3)
 	end
@@ -695,6 +775,9 @@ E.punch = function(hx, hy, a, heavy)
 	Fx.sparks(hx, hy, a, 0.7, heavy == 1 and 10 or 5, "#ffffff", 200, 700, 0.15)
 	Fx.snd(heavy == 1 and "punchHeavy" or "punch", heavy == 1 and 1 or 1.1)
 	View.zoomPunch(heavy == 1 and 0.025 or 0.01)
+	if heavy == 1 then
+		View.kick(math.cos(a) * 12, math.sin(a) * 12)
+	end
 end
 E.swipe = function(idx, k, dx, dy)
 	local s = (idx == myIdx and me) or sims[idx]
@@ -735,6 +818,10 @@ E.hit = function(idx, dmg, kx, ky, hx, hy, kind, ang)
 	if v then
 		v.flash = 0.08
 	end
+	-- big shots and blasts freeze the victim too (punches and blades send their own "hold")
+	if (kind == 0 or kind == 4) and dmg >= 25 then
+		addHold(idx, dmg >= 45 and 0.08 or 0.05, 5)
+	end
 end
 E.impact = function(idx, kind)
 	local s = (idx == myIdx and me) or sims[idx]
@@ -769,6 +856,13 @@ E.die = function(idx, kx, ky, flags, killerIdx, how, vx, vy, cut)
 		Impact.fire(s.x, s.y - 46, s.color, cut == -1 and "final" or "kill")
 	end
 	local c = corpseFrom(idx, kx, ky, flags)
+	if c and killerIdx > 0 and bit32.band(flags, 1 + 8) == 0 and cut ~= -1 then
+		c.wait = 0.07
+		if killerIdx ~= myIdx or not predicted[idx] then
+			addHold(killerIdx, 0.06, 0)
+		end
+	end
+	predicted[idx] = nil
 	local clean = bit32.band(flags, 2) == 0 and bit32.band(flags, 4) == 0
 	if c and clean and cut ~= -1 then
 		local hip = c.rag.pts[3]
@@ -1058,9 +1152,12 @@ E.left = function(idx)
 end
 
 EvR.OnClientEvent:Connect(function(list)
-	local at = os.clock() + DELAY
+	local now = os.clock()
 	for _, e in list do
-		table.insert(evQueue, { at = at, e = e })
+		-- being hit is felt at once: my own fighter is not drawn in the past like everyone else
+		local k = e[1]
+		local mine = myIdx > 0 and ((k == "hit" and e[2] == myIdx) or (k == "hold" and e[3] == myIdx) or (k == "punch" and e[7] == myIdx))
+		table.insert(evQueue, { at = mine and now or now + DELAY, e = e })
 	end
 end)
 
@@ -1400,6 +1497,7 @@ local function drawFighter(idx, s, v, t, dt)
 	if not s.alive then
 		v:hide()
 		hideTag(v)
+		holds[idx] = nil
 		return
 	end
 	local o = { face = s.face, t = t, z = idx == myIdx and 0.06 or 0, vx = s.vx, grounded = s.grounded }
@@ -1436,6 +1534,19 @@ local function drawFighter(idx, s, v, t, dt)
 			o.blade = { b[1] + me.rdx, b[2] + me.rdy, b[3] + me.rdx, b[4] + me.rdy, b[5] }
 		end
 	end
+	if holds[idx] then
+		local hx, hy = J[7].x, J[7].y
+		J = holdJoints(idx, J, dt)
+		-- the weapon stays in the held hand
+		hx, hy = J[7].x - hx, J[7].y - hy
+		if o.grip then
+			o.grip = { o.grip[1] + hx, o.grip[2] + hy }
+		end
+		if o.blade then
+			local b = o.blade
+			o.blade = { b[1] + hx, b[2] + hy, b[3] + hx, b[4] + hy, b[5] }
+		end
+	end
 	v:draw(J, o)
 	drawTag(idx, s, v, J)
 	if s.burn > 0 and math.random() < 0.5 then
@@ -1468,6 +1579,48 @@ local function drawFighter(idx, s, v, t, dt)
 		end
 		Fx.line(mx, my, ex, ey, s.weapon.tracer or "#ff3355", 8, 0.04)
 		Fx.line(mx, my, ex, ey, "#ffffff", 3, 0.04)
+	end
+end
+
+-- My own punches and kicks: show the contact the moment my screen sees it, instead of after the round trip.
+-- Nothing here is sent to the server or trusted by it. It decides on its own whether the hit counts, and only
+-- then do blood, damage and knockback appear.
+local function predictHits()
+	local mv = me and me.alive and me.mv
+	if not mv or mv.sky or G.state == "countdown" or G.mode == "boss" then
+		return
+	end
+	local d = mv.d
+	if mv.t < d.a0 or mv.t > d.a1 + 0.02 then
+		return
+	end
+	local hx = me.x + mv.dx * d.reach
+	local hy = (d.limb == "h" and me.y - 54 or me.y - 22) + mv.dy * d.reach
+	for idx, s in sims do
+		if idx ~= myIdx and s.alive and not mv.hit[idx] and s.spawnInv <= 0 and not s.blocking then
+			local cx, cy = math.clamp(hx, s.x - s.w / 2, s.x + s.w / 2), math.clamp(hy, s.y - s.h, s.y)
+			if hypot(hx - cx, hy - cy) <= d.r then
+				mv.hit[idx] = true
+				local dur = Player.holdFor(mv)
+				predicted[idx] = nil
+				E.punch(hx, hy, math.atan2(d.ky, (mv.dx >= 0 and 1 or -1) * d.kx), dur > 0.05 and 1 or 0)
+				addHold(myIdx, dur * 0.8, 0)
+				addHold(idx, dur, 5)
+				View.addShake(dur > 0.05 and 6 or 3)
+				if views[idx] then
+					views[idx].flash = 0.08
+				end
+				predicted[idx] = os.clock()
+				-- kicks rebound off whoever they hit, the same as on the server
+				if mv.k == "dive" then
+					me.vy, me.mv, me.cool = -560, nil, 0.2
+					return
+				elseif mv.k == "fly" or mv.k == "wallkick" then
+					me.vx *= -0.25
+					me.vy = -260
+				end
+			end
+		end
 	end
 end
 
@@ -1640,6 +1793,7 @@ RunService.RenderStepped:Connect(function(dtRaw)
 			end
 		end
 		G.players = plist
+		predictHits()
 		if me then
 			me.beamOn = me.alive and me.weapon ~= nil and me.weapon.kind == "beam" and inp.attack == 1 and me.ammo > 0
 		end
@@ -1745,7 +1899,12 @@ RunService.RenderStepped:Connect(function(dtRaw)
 		for i = #corpses, 1, -1 do
 			local c = corpses[i]
 			c.t += dt
-			c.rag:update(dt)
+			-- a killing blow hangs for a moment before the body flies
+			if (c.wait or 0) > 0 then
+				c.wait -= dt
+			else
+				c.rag:update(dt)
+			end
 			local J = {}
 			for k = 1, 11 do
 				J[k] = c.rag.pts[k]

@@ -465,7 +465,6 @@ function Game.tagPass(from, to)
 	ev("spark", x, y, -math.pi / 2, math.pi, 18, to.colorHex)
 	ev("pop", to.x, to.y - 110, "TAGGED!", to.colorHex)
 	ev("snd", "punch", x, y)
-	ev("hitstop", 0.06)
 	ev("banner", string.upper(to.name) .. " IS IT!", to.colorHex)
 	return true
 end
@@ -617,6 +616,7 @@ function Game.step(dt)
 			Game.applyNetPos(p)
 		end
 		p:update(dt)
+		Game.trail(p, dt)
 	end
 	if G.mode == "tag" then
 		updateTag(dt)
@@ -645,6 +645,64 @@ function Game.step(dt)
 	end
 end
 
+-- the last quarter second of each fighter's path, so hits can be checked against what the attacker saw
+Game.MAX_LAG = 0.2
+function Game.trail(p, dt)
+	if not p.alive then
+		p.trail = nil
+		return
+	end
+	p.trailT = (p.trailT or 0) + dt
+	local tr = p.trail
+	if not tr then
+		tr = {}
+		p.trail = tr
+	elseif p.trailT < 0.016 then
+		return
+	end
+	p.trailT = 0
+	table.insert(tr, { p.x, p.y, G.t })
+	if #tr > 16 then
+		table.remove(tr, 1)
+	end
+end
+
+-- Is this position somewhere the player could really have got to? Each player has a travel budget that
+-- refills a bit faster than anyone can move (running is 440 px/s, flying kicks 680, falling 1150) and is
+-- topped up by every knock, so honest players never notice it and teleport / speed cheats get pulled back.
+local BUD = {
+	side = { rate = 1000, cap = 800 },
+	up = { rate = 1000, cap = 700 },
+	down = { rate = 1900, cap = 900 },
+}
+function Game.moveOk(p, n)
+	if n.x ~= n.x or n.y ~= n.y or math.abs(n.x) > 1e5 or math.abs(n.y) > 1e5 then
+		return false
+	end
+	local now = G.rt or 0
+	local M = p.moveB
+	if not M or M.kb ~= p.kb then
+		-- spawned or knocked: start again from wherever the server and the player agreed
+		M = { kb = p.kb, x = n.x, y = n.y, t = now, side = BUD.side.cap, up = BUD.up.cap, down = BUD.down.cap }
+		p.moveB = M
+		return true
+	end
+	local dt = math.max(0, now - M.t)
+	M.t = now
+	for k, b in BUD do
+		M[k] = math.min(b.cap, M[k] + b.rate * dt)
+	end
+	local dx, dy = math.abs(n.x - M.x), n.y - M.y
+	local v = dy < 0 and "up" or "down"
+	if dx > M.side or math.abs(dy) > M[v] then
+		return false
+	end
+	M.side -= dx
+	M[v] -= math.abs(dy)
+	M.x, M.y = n.x, n.y
+	return true
+end
+
 -- a real player's own machine runs their movement; follow it unless the server knocked them since
 function Game.applyNetPos(p)
 	local n = p.netPos
@@ -658,6 +716,23 @@ function Game.applyNetPos(p)
 		else
 			return
 		end
+	end
+	if n ~= p.seenNet then
+		p.seenNet = n
+		n.vx, n.vy = clamp(n.vx, -1800, 1800), clamp(n.vy, -1800, 1800)
+		n.ok = Game.moveOk(p, n)
+		if not n.ok then
+			p.badMoves = (p.badMoves or 0) + 1
+			p.kb += 1 -- the player's screen takes the server's position again
+			-- the budget carries over, so being pulled back never earns more travel
+			local M = p.moveB
+			if M then
+				M.kb, M.x, M.y = p.kb, p.x, p.y
+			end
+		end
+	end
+	if not n.ok then
+		return
 	end
 	local lead = math.min(0.15, (n.ping or 0) / 2)
 	local tx, ty = n.x + n.vx * lead, n.y + n.vy * lead

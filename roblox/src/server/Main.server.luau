@@ -560,11 +560,27 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------- input and requests
+local inBudget = {} -- [player] = { tokens, last time }: more than 300 input packets a second are dropped
+Players.PlayerRemoving:Connect(function(pl)
+	inBudget[pl] = nil
+end)
 In.OnServerEvent:Connect(function(pl, b)
 	local p = fighterOf[pl]
 	if not p then
 		return
 	end
+	local now = os.clock()
+	local q = inBudget[pl]
+	if not q then
+		q = { 300, now }
+		inBudget[pl] = q
+	end
+	q[1] = math.min(300, q[1] + (now - q[2]) * 300)
+	q[2] = now
+	if q[1] < 1 then
+		return
+	end
+	q[1] -= 1
 	local msg = Net.decodeInput(b)
 	if not msg then
 		return
@@ -608,11 +624,21 @@ end
 ---------------------------------------------------------------- the loop
 local snapT = 0
 local rosterT = 0
+local lagT = 0
 RunService.Heartbeat:Connect(function(dt)
 	if not G.map then
 		return
 	end
 	dt = math.min(dt, 0.1)
+	-- how far in the past each player sees the others: their connection (measured here, by the server)
+	-- plus the 75 ms the client smooths over
+	lagT -= dt
+	if lagT <= 0 then
+		lagT = 0.5
+		for pl, p in fighterOf do
+			p.lag = math.clamp(pl:GetNetworkPing() + 0.075, 0, Game.MAX_LAG)
+		end
+	end
 	local ok, err = pcall(Game.frame, dt, function(p)
 		return inputs[p]
 	end)
