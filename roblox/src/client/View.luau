@@ -25,6 +25,13 @@ function View.zoomPunch(k)
 	View.cam.punch = math.min(0.08, View.cam.punch + k)
 end
 
+-- a shove of the camera in the direction of a blow; it springs straight back
+function View.kick(x, y)
+	local C, m = View.cam, math.min(1, View.shakeMul or 1)
+	C.kx = math.clamp((C.kx or 0) + x * m, -26, 26)
+	C.ky = math.clamp((C.ky or 0) + y * m, -26, 26)
+end
+
 ---------------------------------------------------------------- palettes
 local STYLE = {
 	wood = { body = "#7a4e2c", lip = "#a8743e", mat = Enum.Material.WoodPlanks },
@@ -128,6 +135,10 @@ function View.updateCamera(dt, fighters)
 	local wDraw = C.w * (1 - C.punch)
 	local sh = C.trauma * C.trauma * 22
 	local ox, oy = (math.noise(os.clock() * 25, 1) * 2) * sh, (math.noise(os.clock() * 25, 7) * 2) * sh
+	local kf = math.exp(-dt * 14)
+	C.kx, C.ky = (C.kx or 0) * kf, (C.ky or 0) * kf
+	ox += C.kx
+	oy += C.ky
 	local hS = wDraw / aspect * S
 	local dist = (hS / 2) / math.tan(math.rad(FOV / 2))
 	C.dist = dist

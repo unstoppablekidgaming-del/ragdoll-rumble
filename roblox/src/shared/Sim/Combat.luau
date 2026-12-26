@@ -94,7 +94,6 @@ function Combat.reflectProj(q, by)
 	q.t = math.min(q.t, 0.05)
 	q.reflected = true
 	ev("parry", q.x, q.y, by.face)
-	ev("hitstop", 0.05)
 	if by.blocking then
 		ev("pop", by.x, by.y - 100, "PARRY!", "#ffffff")
 	end
